@@ -1,0 +1,38 @@
+# Not needed to build or run on Vercel (see vercel.json).
+# Local tooling, caches, secrets
+.git
+.github
+.claude
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/*.db
+**/*.log
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Build output is rebuilt by Vercel
+frontend/dist
+
+# Tests, results, benchmarks
+backend/tests
+frontend/src/test
+frontend/src/**/*.test.ts
+frontend/src/**/*.test.tsx
+results
+scripts
+
+# Docker / nginx deploy only (a Dockerfile could also make Vercel pick the container runtime)
+docker-compose.yml
+backend/Dockerfile
+backend/.dockerignore
+frontend/Dockerfile
+frontend/nginx.conf
+frontend/.dockerignore
+
+# Docs
+*.md

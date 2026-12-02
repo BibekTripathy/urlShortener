@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 05:35 UTC_
+_Last run: 2026-12-02 18:00 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 232 | 232 | 0 | 19.54s | ✅ pass |
-| Frontend (vitest) | 80 | 80 | 0 | 7.18s | ✅ pass |
+| Backend (pytest) | 261 | 261 | 0 | 16.71s | ✅ pass |
+| Frontend (vitest) | 80 | 80 | 0 | 5.75s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -229,11 +229,97 @@ docker compose up -d --build
 The API container runs `python -m app.init_db` (Alembic `upgrade head`) before starting the workers.
 The app is served on `PORT` (default 8080). Put it behind a TLS-terminating proxy (Caddy, Traefik, Cloudflare) on any VPS.
 
+## Deploy on Vercel
+
+The whole app (React SPA + FastAPI API) deploys as **one Vercel project** using
+[Vercel Services](https://vercel.com/docs/services) (beta). The Docker deploy above is unchanged:
+every Vercel-specific behaviour is switched on only when `VERCEL` is set (Vercel sets it).
+
+**How it is wired** (`vercel.json`): two services, `frontend` (root `frontend/`, Vite, output
+`dist`) and `backend` (root `backend/`, FastAPI, entrypoint `app.main:app`, one Python function on
+Fluid compute; dependencies from `pyproject.toml` + `uv.lock`, dev group not installed).
+Top-level rewrites reproduce the nginx routing; the first match wins:
+
+| Path | Service |
+|---|---|
+| `/api/(.*)`, `/healthz`, `/docs`, `/redoc`, `/openapi.json` | backend |
+| `/`, `/app`, `/app/(.*)`, `/assets/(.*)` | frontend (`/app*` falls back to `index.html`) |
+| `/([A-Za-z0-9_-]{3,32})` (short codes: no dots, no slashes) | backend |
+| everything else (`/favicon.svg`, …) | frontend |
+
+`/app` is listed before the short-code rule (`app` is a reserved alias). `index.html`, `/` and
+`/app*` are served with `Cache-Control: no-cache`; hashed `/assets/*` are immutable for a year.
+`.vercelignore` keeps tests, results, scripts, Docker/nginx files and docs out of the upload.
+
+**Setup**
+
+1. Import the repo into Vercel (root directory = repository root; `vercel.json` selects the
+   services, so no framework preset is needed).
+2. Add **Neon Postgres** from the Vercel Marketplace. It sets `DATABASE_URL` (pooled, PgBouncer)
+   and `DATABASE_URL_UNPOOLED` (direct). Make sure both are available to the **build** too.
+3. Set the env vars below and deploy.
+
+| Var | Required | |
+|---|---|---|
+| `DATABASE_URL` | yes (Neon) | pooled URL used at runtime. `postgres://…?sslmode=require&channel_binding=require` is accepted as is |
+| `DATABASE_URL_UNPOOLED` | recommended (Neon) | direct URL used for migrations |
+| `SECRET_KEY` | yes | `openssl rand -base64 48`; same value for every environment that shares the DB |
+| `BASE_URL` | yes | your public URL, e.g. `https://sho.rt`. Defaults to `https://$VERCEL_PROJECT_PRODUCTION_URL` if unset. Keep it identical in every deployment that shares a database (a changed host renames the primary domain) |
+| `COOKIE_SECURE` | – | already `true` by default; keep it |
+| `CORS_ORIGINS` | only for a cross-origin frontend | the SPA and the API share one origin on Vercel |
+| `REDIS_URL` | optional | e.g. Upstash Redis from the Vercel Marketplace (`rediss://…`) |
+| `CUSTOM_DOMAIN_TARGET` | for custom domains | `cname.vercel-dns.com` |
+
+What changes automatically when `VERCEL` is set (each can be overridden with its env var):
+
+- **Database**: `postgres://` / `postgresql://` URLs are rewritten to `postgresql+asyncpg://`;
+  `sslmode` becomes asyncpg's `ssl`, `channel_binding` is dropped (asyncpg authenticates with
+  SCRAM without channel binding, which Neon accepts). A Neon `-pooler` host (or `DB_PGBOUNCER=true`,
+  or `?pgbouncer=true`) disables asyncpg's prepared statement caches, as PgBouncer transaction
+  pooling requires. `DB_POOL=null` (NullPool): no idle connections are kept per function instance.
+- **Migrations** run at **build time**, not on cold starts (`RUN_MIGRATIONS_ON_STARTUP=false`,
+  `AUTO_CREATE_TABLES=false`). The backend's build script (`[tool.vercel.scripts] build` in
+  `backend/pyproject.toml` → `python -m app.vercel_build`) runs `alembic upgrade head` over
+  `DATABASE_URL_UNPOOLED` (else `POSTGRES_URL_NON_POOLING`, else `DATABASE_URL`). A failing
+  migration fails the build. If **no database URL is visible at build time**, the build prints a
+  `WARNING … migrations were NOT run` line and still succeeds; set `MIGRATIONS_REQUIRED=true` to
+  fail it instead, or `SKIP_BUILD_MIGRATIONS=true` to skip on purpose. Preview deployments migrate
+  whatever database their environment points at (Neon's integration can give each preview its own
+  branch). **Manual fallback** (from your machine, with the direct URL):
+
+  ```bash
+  cd backend && DATABASE_URL="<DATABASE_URL_UNPOOLED>" uv run python -m app.init_db --force
+  ```
+
+- **Clicks**: `CLICK_MODE=direct`. There is no long-lived flusher on serverless, so each redirect
+  records its click as a Starlette background task after the response is sent (click row + counter
+  bump in one transaction; bots stored but not counted). Docker keeps the buffered mode.
+- **Hosts**: redirects also resolve on the deployment's `VERCEL_URL`, `VERCEL_BRANCH_URL` and
+  `VERCEL_PROJECT_PRODUCTION_URL` hosts, as aliases of the primary domain (so previews and
+  `*.vercel.app` work). They are not custom domains: Caddy's `allowed` endpoint does not accept them.
+- **Client IP** for login rate limits comes from Vercel's `X-Real-IP` header.
+
+**Custom domains on Vercel.** Set `CUSTOM_DOMAIN_TARGET=cname.vercel-dns.com` so the domains page
+asks users for that CNAME (or an A record sharing its address). Verification in the app only
+proves ownership: Vercel serves a hostname only after it has been **added to the Vercel project**
+too (dashboard → Settings → Domains, or the Vercel REST API). Do that by hand for each verified
+domain for now; the app does not call the Vercel API. The `/api/v1/domains/allowed` endpoint stays
+for Caddy on-demand TLS in self-hosted deploys.
+
+**Limitations without Redis.** The link cache and the rate limits fall back to in-memory, so they
+are per function instance: limits are approximate and an edited/deleted link can be served from
+another instance's cache for up to `CACHE_TTL_SECONDS` (default 1 h; lower it if that matters).
+Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them. Services are in
+beta; the local `vercel build` of this config succeeded, but it has not been deployed yet.
+
 ## Configuration (backend env vars)
 
 | Var | Default | |
 |---|---|---|
-| `DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | `postgresql+asyncpg://…` in prod |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | `postgresql+asyncpg://…` in prod; `postgres://` / `postgresql://` and libpq params (`sslmode`, `channel_binding`) are accepted too |
+| `DATABASE_URL_UNPOOLED` | – | direct (non-PgBouncer) URL used for migrations when set |
+| `DB_PGBOUNCER` | auto | `true` disables asyncpg statement caches (auto: Neon `-pooler` host or `?pgbouncer=true`) |
+| `DB_POOL` | `queue` (`null` on Vercel) | `null` = NullPool, no connections kept between requests |
 | `REDIS_URL` | – | unset → in-process LRU cache |
 | `BASE_URL` | `http://localhost:8000` | used to build `short_url`; its host is the primary domain (redirects only resolve on it and on verified custom domains) |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list of explicit origins (`*` rejected: credentials are allowed) |
@@ -243,7 +329,9 @@ The app is served on `PORT` (default 8080). Put it behind a TLS-terminating prox
 | `SESSION_DAYS` | `7` | session cookie / JWT lifetime |
 | `COOKIE_SECURE` | `true` | `Secure` flag on the session cookie; set `false` only for plain-HTTP dev on a non-localhost host |
 | `LOGIN_RATE_LIMIT_PER_MINUTE` | `10` | login and register attempts, per IP and per email |
-| `AUTO_CREATE_TABLES` | `true` | `create_all` on startup (dev/tests); `false` in Docker, where migrations run instead |
+| `AUTO_CREATE_TABLES` | `true` (`false` on Vercel) | `create_all` on startup (dev/tests); `false` in Docker, where migrations run instead |
+| `RUN_MIGRATIONS_ON_STARTUP` | `true` (`false` on Vercel) | whether `python -m app.init_db` (the Docker entrypoint) migrates; `--force` overrides |
+| `CLICK_MODE` | `buffered` (`direct` on Vercel) | `direct`: each redirect writes its click after the response |
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |
-| `CUSTOM_DOMAIN_TARGET` | `BASE_URL` host | the host custom domains must CNAME to |
+| `CUSTOM_DOMAIN_TARGET` | `BASE_URL` host | the host custom domains must CNAME to (`cname.vercel-dns.com` on Vercel) |
 | `DNS_TIMEOUT_SECONDS` | `5` | per-lookup timeout for domain verification |

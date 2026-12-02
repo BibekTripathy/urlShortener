@@ -29,3 +29,8 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
+
+# Vercel (see README "Deploy on Vercel"): runs after the dependencies are installed.
+# Applies the Alembic migrations once per deployment instead of on every cold start.
+[tool.vercel.scripts]
+build = "python -m app.vercel_build"

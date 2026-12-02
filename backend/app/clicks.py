@@ -4,6 +4,10 @@ analytics rows and bumps the fast `links.clicks` counters (one UPDATE per link p
 
 Batching avoids one UPDATE per redirect (row-lock contention on popular links, pool
 starvation). Bots are recorded as rows but never counted in `links.clicks`.
+
+Serverless (CLICK_MODE=direct, the default on Vercel) has no long-lived flusher: each
+redirect writes its own click with `write_click`, as a background task that runs after the
+response has been sent. Same transaction shape, a batch of one.
 """
 
 import asyncio
@@ -116,6 +120,21 @@ async def flush(buf: ClickBuffer, sessionmaker: async_sessionmaker) -> int:
     batch = await buf.drain()
     if not batch:
         return 0
+    return await write_batch(batch, sessionmaker)
+
+
+async def write_click(event: ClickEvent, sessionmaker: async_sessionmaker) -> None:
+    """Direct mode: write one click (row + counter) now. Errors are logged, not raised:
+    this runs after the redirect response was sent."""
+    batch = Batch([event], {event.link_id: 1} if event.counted else {})
+    try:
+        await write_batch(batch, sessionmaker)
+    except Exception:
+        log.exception("click write failed (link %s)", event.link_id)
+
+
+async def write_batch(batch: Batch, sessionmaker: async_sessionmaker) -> int:
+    """Insert the batch's click rows and bump the counters in one transaction."""
     async with sessionmaker() as s, s.begin():  # one transaction: rows + counters
         wanted = {e.link_id for e in batch.events} | set(batch.counts)
         ids: set[int] = set()

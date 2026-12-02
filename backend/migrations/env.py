@@ -4,11 +4,10 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
+from app.db import make_engine, prepare_database_url
 from app.models import Base
 
 config = context.config
@@ -21,12 +20,12 @@ target_metadata = Base.metadata
 
 def get_url() -> str:
     # Tests (and init_db) may set the URL on the Config; otherwise use app Settings.
-    return config.get_main_option("sqlalchemy.url") or get_settings().database_url
+    return config.get_main_option("sqlalchemy.url") or get_settings().migration_url
 
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=get_url(),
+        url=prepare_database_url(get_url())[0],
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -45,7 +44,8 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    engine = create_async_engine(get_url(), poolclass=pool.NullPool)
+    # make_engine: postgres:// URLs and libpq params (sslmode, ...) work as for the app.
+    engine = make_engine(get_url(), null_pool=True)
     async with engine.connect() as connection:
         await connection.run_sync(do_run_migrations)
     await engine.dispose()

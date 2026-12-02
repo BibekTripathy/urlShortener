@@ -148,3 +148,22 @@ Export streams keyset pages from its own session with a `'` formula guard. Bulk,
 edit/delete suites also verified on a temporary local PostgreSQL (110 passed). Frontend `/app/bulk`
 page with CSV parser, preview validation, results table and client-side results CSV; dashboard
 Export CSV link. 232 backend and 80 frontend tests passing; ruff, oxlint and build clean.
+
+## Vercel — single-project deploy (frontend + API)
+
+### tests/test_vercel.py::test_direct_mode_writes_click_after_response
+- Error: `assert ['bot', 'other'] == ['bot', 'desktop']`.
+- Root cause: test bug. The human user agent used in the test (`Mozilla/5.0 Firefox/130.0`)
+  names no OS/platform, so `parse_ua` classifies the device as `other`, not `desktop`. Direct
+  mode itself wrote both rows and counted only the human click, as intended.
+- Fix: the test uses a full desktop Firefox UA (`X11; Linux x86_64`); `tests/test_vercel.py` green.
+
+Notes: one Vercel project with two services (`vercel.json`): Vite SPA + FastAPI function, rewrites
+reproducing the nginx routing (short-code rule after `/app`). Serverless defaults only when
+`VERCEL` is set: asyncpg-normalised DB URL (`postgres://`, `sslmode`/`channel_binding`), PgBouncer
+mode for Neon `-pooler` hosts, NullPool, direct click writes via BackgroundTasks, migrations in the
+backend build step (`app.vercel_build`, unpooled URL; warns and continues without a DB URL), Vercel
+hosts as primary-domain aliases, `X-Real-IP` for login limits. Verified with a local `vercel build`
+(cached CLI 65.0.0, fake local project link, no login) and against a temporary local PostgreSQL:
+build-time migration to 0005, then redirects on the alias hosts with direct click rows (bot not
+counted). 261 backend and 80 frontend tests passing; ruff, oxlint and build clean.

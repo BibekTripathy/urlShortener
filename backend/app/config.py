@@ -1,6 +1,7 @@
 import logging
 import secrets
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -11,7 +12,17 @@ log = logging.getLogger(__name__)
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # postgres://, postgresql:// and postgresql+asyncpg:// URLs are accepted; libpq query
+    # params (sslmode, channel_binding, ...) are translated for asyncpg (see db.py).
     database_url: str = "sqlite+aiosqlite:///./dev.db"
+    # Direct (non-PgBouncer) URL for migrations, e.g. Neon's DATABASE_URL_UNPOOLED.
+    database_url_unpooled: str | None = None
+    # Behind PgBouncer (transaction pooling): disable asyncpg's prepared statement caches.
+    # None = auto: on for a Neon "-pooler" host or a `?pgbouncer=true` URL.
+    db_pgbouncer: bool | None = None
+    # "queue" = SQLAlchemy's connection pool; "null" = NullPool (no connections kept between
+    # requests). None = "null" on Vercel (serverless), "queue" elsewhere.
+    db_pool: Literal["queue", "null"] | None = None
     redis_url: str | None = None
     base_url: str = "http://localhost:8000"
     cors_origins: list[str] = ["http://localhost:5173"]
@@ -20,7 +31,16 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 3600
     cache_max_items: int = 10_000
     rate_limit_per_minute: int = 30
-    auto_create_tables: bool = True
+    # create_all at startup (tests/dev). None = on, except on Vercel.
+    auto_create_tables: bool | None = None
+    # `python -m app.init_db` (the Docker entrypoint) runs Alembic when this is on.
+    # None = on, except on Vercel, where migrations run at build time instead
+    # (app.vercel_build).
+    run_migrations_on_startup: bool | None = None
+    # "buffered": redirects buffer clicks (memory/Redis) and a background task flushes them.
+    # "direct": each redirect writes its click after the response is sent (no long-lived
+    # flusher needed: serverless). None = "direct" on Vercel, "buffered" elsewhere.
+    click_mode: Literal["buffered", "direct"] | None = None
     click_flush_seconds: float = 2.0
     # Accounts / sessions
     secret_key: str = ""
@@ -31,6 +51,11 @@ class Settings(BaseSettings):
     # host). An A/AAAA record sharing an address with it is accepted too.
     custom_domain_target: str | None = None
     dns_timeout_seconds: float = 5.0
+    # Set by Vercel at build and run time (https://vercel.com/docs/environment-variables).
+    vercel: bool = False
+    vercel_url: str | None = None  # this deployment's *.vercel.app host
+    vercel_branch_url: str | None = None  # the git branch's *.vercel.app host (previews)
+    vercel_project_production_url: str | None = None  # production host (*.vercel.app or own)
 
     @model_validator(mode="after")
     def _check(self) -> "Settings":
@@ -41,7 +66,38 @@ class Settings(BaseSettings):
             # between workers. docker-compose refuses to start without SECRET_KEY.
             self.secret_key = secrets.token_urlsafe(32)
             log.warning("SECRET_KEY is not set; using a random key (dev only)")
+        serverless = self.vercel
+        if self.auto_create_tables is None:
+            self.auto_create_tables = not serverless
+        if self.run_migrations_on_startup is None:
+            self.run_migrations_on_startup = not serverless
+        if self.click_mode is None:
+            self.click_mode = "direct" if serverless else "buffered"
+        if self.db_pool is None:
+            self.db_pool = "null" if serverless else "queue"
+        if serverless and "base_url" not in self.model_fields_set and (
+            self.vercel_project_production_url
+        ):
+            # Never VERCEL_URL here: a changed BASE_URL host renames the primary domain.
+            self.base_url = f"https://{self.vercel_project_production_url}"
         return self
+
+    @property
+    def migration_url(self) -> str:
+        """DDL goes over a direct connection when one is configured (not via PgBouncer)."""
+        return self.database_url_unpooled or self.database_url
+
+    def primary_host_aliases(self, primary_host: str) -> set[str]:
+        """Vercel's own hostnames for this deployment: they serve the primary domain's
+        redirects too (previews, *.vercel.app). Not custom domains."""
+        if not self.vercel:
+            return set()
+        from .domains import request_host
+
+        raw = (self.vercel_url, self.vercel_branch_url, self.vercel_project_production_url)
+        # Vercel gives bare hosts; tolerate a scheme or path anyway.
+        hosts = {request_host(h.split("://")[-1].split("/")[0]) for h in raw if h}
+        return hosts - {"", primary_host}
 
 
 @lru_cache

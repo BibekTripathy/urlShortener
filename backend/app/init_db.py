@@ -1,5 +1,9 @@
 """Migrate the database once before starting multiple workers: python -m app.init_db
 
+Uses DATABASE_URL_UNPOOLED when set (DDL should not go through PgBouncer), else
+DATABASE_URL. Skipped when RUN_MIGRATIONS_ON_STARTUP is off (the default on Vercel, where
+app.vercel_build migrates at build time); `--force` runs it anyway (manual fallback).
+
 Runs `alembic upgrade head`. Databases created before migrations existed (no
 `alembic_version` table) are stamped first so their tables aren't re-created:
 - only `links` (a v0.1 DB)            -> stamp 0001, then upgrade
@@ -87,10 +91,16 @@ async def migrate(url: str, attempts: int = 30) -> str:
     return action
 
 
-async def main() -> None:
-    action = await migrate(get_settings().database_url)
+async def main(force: bool = False) -> None:
+    settings = get_settings()
+    if not (force or settings.run_migrations_on_startup):
+        print("migrations skipped (RUN_MIGRATIONS_ON_STARTUP is off; use --force to run)")
+        return
+    action = await migrate(settings.migration_url)
     print(f"database ready ({action})")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    import sys
+
+    asyncio.run(main(force="--force" in sys.argv[1:]))

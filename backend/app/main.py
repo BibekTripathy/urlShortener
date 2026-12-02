@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import ValidationError
@@ -23,6 +23,7 @@ from .clicks import (
     RedisClickBuffer,
     flush,
     flush_forever,
+    write_click,
 )
 from .config import Settings, get_settings
 from .db import Database
@@ -114,7 +115,12 @@ def create_app(
     settings: Settings | None = None, redis=None, resolver: Resolver | None = None
 ) -> FastAPI:
     settings = settings or get_settings()
-    db = Database(settings.database_url)
+    db = Database(
+        settings.database_url,
+        pgbouncer=settings.db_pgbouncer,
+        null_pool=settings.db_pool == "null",
+    )
+    direct_clicks = settings.click_mode == "direct"
     if redis is None and settings.redis_url:
         from redis.asyncio import Redis
 
@@ -134,6 +140,10 @@ def create_app(
         auth_limiter = MemoryRateLimiter(settings.login_rate_limit_per_minute)
         clicks = MemoryClickBuffer()
     own_host = host_of(settings.base_url)
+    # Vercel's deployment / branch / production *.vercel.app hosts serve the primary
+    # domain's links too. They are aliases, not custom domains.
+    aliases = settings.primary_host_aliases(own_host)
+    primary_hosts = {own_host} | aliases
     scheme = urlsplit(settings.base_url).scheme or "https"
     cname_target = (settings.custom_domain_target or own_host).rstrip(".").lower()
 
@@ -144,14 +154,17 @@ def create_app(
         app.state.primary_domain_id = await service.ensure_primary_domain(
             db.sessionmaker, own_host
         )
-        flusher = asyncio.create_task(
-            flush_forever(clicks, db.sessionmaker, settings.click_flush_seconds)
-        )
+        flusher = None
+        if not direct_clicks:  # direct mode writes each click itself: nothing to flush
+            flusher = asyncio.create_task(
+                flush_forever(clicks, db.sessionmaker, settings.click_flush_seconds)
+            )
         yield
-        flusher.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await flusher
-        await flush(clicks, db.sessionmaker)  # don't lose buffered clicks on shutdown
+        if flusher is not None:
+            flusher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await flusher
+            await flush(clicks, db.sessionmaker)  # don't lose buffered clicks on shutdown
         await cache.close()
         await db.dispose()
 
@@ -174,7 +187,7 @@ def create_app(
         # (internal names, health checks, Caddy's `ask`) still reach the API.
         if SERVICE_PATH_RE.match(request.url.path):
             host = request_host(request.headers.get("host"))
-            if host and host != own_host:
+            if host and host not in primary_hosts:
                 async with db.sessionmaker() as s:
                     custom = await service.is_custom_host(s, host)
                 if custom:
@@ -211,6 +224,12 @@ def create_app(
         return {"status": "ok"}
 
     def client_ip(request: Request) -> str:
+        if settings.vercel:
+            # Vercel's edge sets X-Real-IP (overwriting any client value); the function
+            # itself only sees the proxy as its peer.
+            real = request.headers.get("x-real-ip", "").strip()
+            if real:
+                return real
         return request.client.host if request.client else "unknown"
 
     async def current_user(request: Request, s: Session) -> User:
@@ -321,8 +340,8 @@ def create_app(
         )
 
     async def own_hosts(s: AsyncSession) -> set[str]:
-        # Loop check: neither the primary host nor any verified custom domain.
-        return await service.verified_hosts(s) | {own_host}
+        # Loop check: neither the primary host (or its aliases) nor any verified custom domain.
+        return await service.verified_hosts(s) | primary_hosts
 
     @app.post("/api/v1/links", status_code=201, response_model=LinkOut)
     async def create(body: LinkCreate, user: CurrentUser, s: Session) -> LinkOut:
@@ -558,6 +577,8 @@ def create_app(
             hostname = normalize_hostname(body.hostname, own_host)
         except DomainError as e:
             raise HTTPException(422, str(e)) from None
+        if hostname in aliases:
+            raise HTTPException(422, "that is this service's own host")
         domain = await guard(service.create_domain)(s, user.id, hostname, new_token())
         return domain_out(domain)
 
@@ -599,17 +620,21 @@ def create_app(
     async def root(request: Request) -> RedirectResponse:
         # A verified custom domain's bare host sends visitors to the main site.
         host = request_host(request.headers.get("host"))
-        if host and host != own_host:
+        if host and host not in primary_hosts:
             async with db.sessionmaker() as s:
                 if host in await service.verified_hosts(s):
                     return RedirectResponse(settings.base_url, status_code=302)
         raise HTTPException(404, "not found")
 
     @app.get("/{code}", include_in_schema=False)
-    async def redirect(code: str, request: Request) -> RedirectResponse:
+    async def redirect(
+        code: str, request: Request, background: BackgroundTasks
+    ) -> RedirectResponse:
         host = request_host(request.headers.get("host"))
         if not host or not ALIAS_RE.fullmatch(code):
             raise HTTPException(404, "link not found")
+        if host in aliases:
+            host = own_host  # same links, same cache entries
         key = link_key(host, code)
         entry = await cache.get(key)
         if entry is None:
@@ -629,8 +654,13 @@ def create_app(
             raise HTTPException(410, "link deleted")
         if service.is_expired(expires_at):
             raise HTTPException(410, "link expired")
-        # Only buffered here; the flusher task writes the row + counter in one transaction.
-        await clicks.record(click_event(link_id, request))
+        event = click_event(link_id, request)
+        if direct_clicks:
+            # Runs after the response is sent: row + counter in one transaction.
+            background.add_task(write_click, event, db.sessionmaker)
+        else:
+            # Only buffered here; the flusher task writes the row + counter in one transaction.
+            await clicks.record(event)
         return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
 
     return app
