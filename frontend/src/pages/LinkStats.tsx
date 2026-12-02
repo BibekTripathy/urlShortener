@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Link as RouterLink, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
+import {
+  Link as RouterLink, Navigate, useLocation, useNavigate, useParams, useSearchParams,
+} from 'react-router'
 import {
   ApiError, getLink, getLinkStats, STATS_RANGES,
   type Bucket, type Link, type LinkStats, type StatsRange,
 } from '../api'
 import { CopyButton } from '../components/CopyButton'
+import { LinkActions } from '../components/LinkActions'
 import { LineChart } from '../components/LineChart'
 import { QrCode } from '../components/QrCode'
 import { useAuth } from '../useAuth'
@@ -40,6 +43,7 @@ export default function LinkStatsPage() {
   const { code = '' } = useParams()
   const { user } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const days = parseRange(params.get('days'))
   const [link, setLink] = useState<Link | null>(null)
@@ -85,6 +89,8 @@ export default function LinkStatsPage() {
           </div>
           <span className="clicks">{link.clicks} clicks all time</span>
           <CopyButton text={link.short_url} />
+          <LinkActions link={link} onUpdated={setLink}
+            onDeleted={(c) => navigate('/app/dashboard', { state: { flash: `Deleted ${c}.` } })} />
         </div>
       ) : (
         !error && <p className="hint">{code}</p>

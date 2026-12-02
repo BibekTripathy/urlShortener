@@ -1,7 +1,7 @@
 import re
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from .auth import normalize_email
 
@@ -29,6 +29,46 @@ class LinkCreate(BaseModel):
         if v.lower() in RESERVED:
             raise ValueError("alias is reserved")
         return v
+
+
+MAX_EXPIRY_DAYS = 3650
+
+
+class LinkUpdate(BaseModel):
+    """PATCH body. Omitted fields stay unchanged; `expires_at: null` means never expires.
+    The code is immutable, so unknown fields (e.g. `code`) are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str | None = Field(default=None, min_length=1)
+    expires_at: datetime | None = None
+
+    @field_validator("url")
+    @classmethod
+    def strip_url(cls, v: str | None) -> str | None:
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("expires_at")
+    @classmethod
+    def check_expiry(cls, v: datetime | None) -> datetime | None:
+        if v is None:
+            return None
+        if v.tzinfo is None:  # naive timestamps are taken as UTC
+            v = v.replace(tzinfo=UTC)
+        now = datetime.now(UTC)
+        if v <= now:
+            raise ValueError("expires_at must be in the future")
+        if v > now + timedelta(days=MAX_EXPIRY_DAYS):
+            raise ValueError(f"expires_at must be within {MAX_EXPIRY_DAYS} days")
+        return v.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def check_fields(self) -> "LinkUpdate":
+        if not self.model_fields_set:
+            raise ValueError("nothing to update: send url and/or expires_at")
+        if "url" in self.model_fields_set and self.url is None:
+            raise ValueError("url cannot be null")
+        return self
 
 
 class LinkOut(BaseModel):

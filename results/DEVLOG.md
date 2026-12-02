@@ -61,3 +61,13 @@ server time zone set to `America/New_York`: `upgrade head` → `downgrade 0002` 
 No test failures. (One `ruff check` finding in the new test file, an unused `# noqa: E731`, and an oxlint
 `only-export-components` warning for a helper exported from `QrCode.tsx`; both fixed before the run.)
 142 backend and 40 frontend tests passing; `ruff check`, `npm run lint` and `npm run build` clean.
+
+## M4 — Edit / delete
+
+No test failures. Added `test_edit_delete.py` (owner/anonymous/CSRF checks, edit applied to the next
+redirect after priming the cache, 410 on a cached link after delete plus the tombstone hit, alias reuse
+409, validation incl. empty body, past/too-far `expires_at`, loop URL and an immutable `code`, Redis
+cache path) and 0003↔0004 / pre-M4 stamping migration tests; frontend `LinkActions.test.tsx` (dashboard
+and stats page: edit PATCH updates the row, delete removes it / navigates to the dashboard, cancel and
+Escape send nothing). 169 backend and 51 frontend tests passing; `ruff check`, `npm run lint` and
+`npm run build` clean.

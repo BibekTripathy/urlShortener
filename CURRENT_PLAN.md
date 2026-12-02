@@ -128,7 +128,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 - **Frontend:** QR preview on the stats page and dashboard, with SVG and PNG downloads.
 - **Tests:** valid SVG and PNG output, unknown code returns 404, bad format returns 422, `src=qr` is recorded.
 
-## M4 — Edit / delete (next)
+## M4 — Edit / delete
 
 - `PATCH /api/v1/links/{code}` accepts `url` and/or `expires_at` (null means never). The code itself can't change. It uses the same URL validation as create.
 - `DELETE /api/v1/links/{code}` is a soft delete (`deleted_at`). Redirects then return **410 Gone**, and the code stays reserved.
@@ -136,7 +136,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 - **Frontend:** edit dialog and a delete confirm, on the dashboard and stats page.
 - **Tests:** non-owner gets 404 or 403; an edit applies to the next redirect (cache invalidated); a deleted link returns 410 even on a cache hit; validation.
 
-## M5 — Custom domains
+## M5 — Custom domains (next)
 
 - `domains(id, hostname unique, owner_id, verified_at, verification_token, created_at)`. The primary `BASE_URL` host is seeded as the default row.
   - `links.domain_id` becomes NOT NULL, and uniqueness moves to `(domain_id, code)`. This needs a data migration.

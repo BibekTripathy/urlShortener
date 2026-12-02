@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import auth, qr, service
-from .cache import Cache, MemoryCache, RedisCache
+from .cache import TOMBSTONE, Cache, MemoryCache, RedisCache
 from .clicks import (
     ClickBuffer,
     ClickEvent,
@@ -30,6 +30,7 @@ from .schemas import (
     LinkList,
     LinkOut,
     LinkStats,
+    LinkUpdate,
     LoginIn,
     RegisterIn,
     UserOut,
@@ -239,8 +240,8 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
 
     async def owned_link(code: str, user: User, s: AsyncSession) -> Link:
         link = await service.get_link(s, code)
-        # Not yours (or owner-less v0.1 link) looks exactly like "doesn't exist".
-        if link is None or link.owner_id != user.id:
+        # Not yours (or owner-less v0.1 link, or deleted) looks exactly like "doesn't exist".
+        if link is None or link.owner_id != user.id or link.deleted_at is not None:
             raise HTTPException(404, "link not found")
         return link
 
@@ -248,6 +249,26 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
     async def info(code: str, user: CurrentUser, s: Session) -> LinkOut:
         link = await owned_link(code, user, s)
         return to_out(link, await clicks.pending(code))
+
+    @app.patch("/api/v1/links/{code}", response_model=LinkOut)
+    async def edit(code: str, body: LinkUpdate, user: CurrentUser, s: Session) -> LinkOut:
+        link = await owned_link(code, user, s)
+        changes = body.model_dump(include=body.model_fields_set)
+        if "url" in changes:
+            try:
+                service.validate_url(changes["url"], settings.max_url_length, own_host)
+            except service.LinkError as e:
+                raise HTTPException(e.status, e.detail) from None
+        link = await service.update_link(s, link, changes)
+        await cache.delete(code)  # next redirect reloads from the DB
+        return to_out(link, await clicks.pending(code))
+
+    @app.delete("/api/v1/links/{code}", status_code=204)
+    async def remove(code: str, user: CurrentUser, s: Session) -> Response:
+        link = await owned_link(code, user, s)
+        await service.soft_delete_link(s, link)
+        await cache.delete(code)  # the next redirect caches a tombstone -> 410
+        return Response(status_code=204)
 
     @app.get("/api/v1/links/{code}/stats", response_model=LinkStats)
     async def stats(
@@ -291,9 +312,11 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
                 link = await service.get_link(s, code)
             if link is None:
                 raise HTTPException(404, "link not found")
-            entry = (link.url, link.expires_at)
+            entry = TOMBSTONE if link.deleted_at is not None else (link.url, link.expires_at)
             await cache.set(code, entry)
         url, expires_at = entry
+        if url is None:
+            raise HTTPException(410, "link deleted")
         if service.is_expired(expires_at):
             raise HTTPException(410, "link expired")
         # Only buffered here; the flusher task writes the row + counter in one transaction.

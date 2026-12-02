@@ -164,18 +164,18 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## M4 — Edit / delete
 
 **Backend**
-- [ ] `links.deleted_at` column + migration `0004`
-- [ ] `PATCH /links/{code}`: `url` and/or `expires_at` (null = never), same URL validation, code immutable
-- [ ] `DELETE /links/{code}`: soft delete
-- [ ] Redirect returns 410 for deleted links (including on cache hit); code stays reserved
-- [ ] Both call `cache.delete(code)`
-- [ ] Tests: non-owner 404/403; edit visible on next redirect; deleted → 410 even when cached; validation
+- [x] `links.deleted_at` column + migration `0004`
+- [x] `PATCH /links/{code}`: `url` and/or `expires_at` (null = never), same URL validation, code immutable
+- [x] `DELETE /links/{code}`: soft delete
+- [x] Redirect returns 410 for deleted links (including on cache hit); code stays reserved
+- [x] Both call `cache.delete(code)`
+- [x] Tests: non-owner 404/403; edit visible on next redirect; deleted → 410 even when cached; validation
 
 **Frontend**
-- [ ] Edit dialog (dashboard + stats page)
-- [ ] Delete confirm (dashboard + stats page)
-- [ ] Tests for both
-- [ ] Finish: green checks, README, commit
+- [x] Edit dialog (dashboard + stats page)
+- [x] Delete confirm (dashboard + stats page)
+- [x] Tests for both
+- [x] Finish: green checks, README, commit
 
 ---
 

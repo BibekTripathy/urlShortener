@@ -93,15 +93,26 @@ async def test_init_db_stamps_v01_db(tmp_path):
         assert conn.execute("SELECT clicks FROM links WHERE code='old'").fetchone() == (5,)
 
 
-async def test_init_db_stamps_head_when_clicks_table_exists(tmp_path):
+async def test_init_db_stamps_head_for_current_dev_db(tmp_path):
     # A dev DB built by create_all with the current models: everything present, stamp head.
     path, url, _ = _urls(tmp_path)
     with sqlite3.connect(path) as conn:
         conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY)")
-        conn.execute("CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT)")
+        conn.execute("CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT)")
         conn.execute("CREATE TABLE clicks (id INTEGER PRIMARY KEY)")
     assert await migrate(url) == "stamped head"
     assert _version(path) == _head()
+
+
+async def test_init_db_stamps_0003_for_pre_m4_dev_db(tmp_path):
+    # A create_all dev DB from M2/M3 (clicks, no links.deleted_at): stamp 0003, then 0004.
+    path, url, sync_url = _urls(tmp_path)
+    await asyncio.to_thread(command.upgrade, alembic_config(url), "0003")
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE alembic_version")
+    assert await migrate(url) == "stamped 0003, upgraded"
+    assert _version(path) == _head()
+    assert "deleted_at" in _columns(sync_url, "links")
 
 
 async def test_init_db_stamps_0002_for_pre_analytics_dev_db(tmp_path):
@@ -209,3 +220,45 @@ def test_upgrade_0003_and_downgrade_to_0002(tmp_path):
 
     command.upgrade(cfg, "head")  # and back up again
     assert "clicks" in _tables(sync_url)
+
+
+def test_upgrade_0004_and_downgrade_to_0003(tmp_path):
+    path, url, sync_url = _urls(tmp_path)
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0003")
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO links (code, url, clicks, created_at) "
+            "VALUES ('old', 'https://old', 5, '2025-01-01')"
+        )
+        conn.execute(
+            "INSERT INTO clicks (link_id, ts, device, browser, os) "
+            "SELECT id, '2026-01-01', 'desktop', 'Firefox', 'Linux' FROM links"
+        )
+    assert "deleted_at" not in _columns(sync_url, "links")
+
+    command.upgrade(cfg, "0004")
+    assert _version(path) == "0004"
+    assert "deleted_at" in _columns(sync_url, "links")
+    eng = create_engine(sync_url)
+    try:
+        idx = {i["name"]: i for i in inspect(eng).get_indexes("links")}
+        assert idx["ix_links_code"]["unique"] and "ix_links_owner_id" in idx
+    finally:
+        eng.dispose()
+    with sqlite3.connect(path) as conn:  # survived the batch table rebuild, not deleted
+        assert conn.execute(
+            "SELECT clicks, deleted_at FROM links WHERE code='old'"
+        ).fetchone() == (5, None)
+        assert conn.execute("SELECT count(*) FROM clicks").fetchone() == (1,)
+        conn.execute("UPDATE links SET deleted_at='2026-02-01' WHERE code='old'")
+
+    command.downgrade(cfg, "0003")
+    assert _version(path) == "0003"
+    assert "deleted_at" not in _columns(sync_url, "links")
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT clicks FROM links WHERE code='old'").fetchone() == (5,)
+        assert conn.execute("SELECT count(*) FROM clicks").fetchone() == (1,)
+
+    command.upgrade(cfg, "head")  # and back up again
+    assert "deleted_at" in _columns(sync_url, "links")

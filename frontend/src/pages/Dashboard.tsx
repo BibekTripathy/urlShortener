@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { listLinks, type LinkPage } from '../api'
+import { listLinks, type Link, type LinkPage } from '../api'
 import { useAuth } from '../useAuth'
 import { LinkList } from '../components/LinkList'
 
@@ -24,6 +24,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('newest')
+  const [deleted, setDeleted] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user) return
@@ -45,6 +46,15 @@ export default function Dashboard() {
     return [...filtered].sort(SORTERS[sort])
   }, [data, query, sort])
 
+  const onUpdated = (l: Link) =>
+    setData((d) => d && { ...d, items: d.items.map((x) => (x.code === l.code ? l : x)) })
+  const onDeleted = (code: string) => {
+    setData((d) => d && { items: d.items.filter((x) => x.code !== code), total: d.total - 1 })
+    setDeleted(code)
+    // The last row of a later page went away: step back so the list isn't empty.
+    if (page > 0 && data?.items.length === 1) setPage((p) => p - 1)
+  }
+
   if (user === undefined) return <p className="hint" role="status">Loading…</p>
   if (!user) return <Navigate to="/app/login" replace state={{ from: location.pathname, expired: true }} />
 
@@ -52,7 +62,8 @@ export default function Dashboard() {
 
   return (
     <section className="dashboard">
-      {flash && <p role="status" className="notice">{flash}</p>}
+      {deleted ? <p role="status" className="notice">Deleted {deleted}.</p>
+        : flash && <p role="status" className="notice">{flash}</p>}
       <h2>My links{data ? ` (${data.total})` : ''}</h2>
       <div className="row toolbar">
         <input type="search" aria-label="Search links" placeholder="Search code or URL"
@@ -69,7 +80,8 @@ export default function Dashboard() {
       {!data && !error && <p className="hint" role="status">Loading links…</p>}
       {data && data.total === 0 && <p className="hint">No links yet. Shorten one from the home page.</p>}
       {data && data.total > 0 && shown.length === 0 && <p className="hint">No links match “{query}”.</p>}
-      <LinkList links={shown} title="Links" showDate showStats showQr />
+      <LinkList links={shown} title="Links" showDate showStats showQr
+        onUpdated={onUpdated} onDeleted={onDeleted} />
 
       {data && data.total > PAGE_SIZE && (
         <nav className="row pager" aria-label="Pagination">

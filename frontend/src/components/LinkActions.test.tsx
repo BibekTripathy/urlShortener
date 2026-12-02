@@ -1,0 +1,216 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { callsTo, loggedIn, mkLink, renderAt } from '../test/api-mock'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const linksRegion = () => screen.getByRole('region', { name: 'Links' })
+const bodyOf = (fetchMock: ReturnType<typeof loggedIn>, key: string, i = 0) =>
+  JSON.parse(callsTo(fetchMock, key)[i][1].body as string)
+
+const emptyStats = {
+  code: 'abc', days: 7, total: 0, bots: 0, by_day: [],
+  referrers: [], devices: [], browsers: [], os: [], sources: [],
+}
+
+describe('dashboard edit / delete', () => {
+  const twoLinks = () => ({
+    'GET /api/v1/links': [200, { items: [mkLink('aaa'), mkLink('bbb')], total: 2 }] as [number, unknown],
+  })
+
+  it('edit dialog submits a PATCH and updates the row', async () => {
+    const fetchMock = loggedIn({
+      ...twoLinks(),
+      'PATCH /api/v1/links/aaa': (_url, init) => {
+        const body = JSON.parse(init.body as string)
+        return [200, mkLink('aaa', { url: body.url })]
+      },
+    })
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
+    const input = within(dialog).getByLabelText('Destination URL')
+    expect(input).toHaveValue('https://example.com/aaa')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'https://new.example/path')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(within(linksRegion()).getByText('https://new.example/path')).toBeInTheDocument()
+    expect(within(linksRegion()).getByText('https://example.com/bbb')).toBeInTheDocument()
+
+    const [[url, init]] = callsTo(fetchMock, 'PATCH /api/v1/links/aaa')
+    expect(url).toBe('/api/v1/links/aaa')
+    expect((init.headers as Record<string, string>)['X-Requested-With']).toBe('XMLHttpRequest')
+    // only the changed field is sent; the code is never part of the body
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ url: 'https://new.example/path' })
+  })
+
+  it('can set and clear an expiry', async () => {
+    const fetchMock = loggedIn({
+      'GET /api/v1/links': [200, { items: [mkLink('aaa')], total: 1 }],
+      'PATCH /api/v1/links/aaa': (_url, init) =>
+        [200, mkLink('aaa', JSON.parse(init.body as string))],
+    })
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    let dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
+    expect(within(dialog).getByLabelText('Never expires')).toBeChecked()
+    await userEvent.click(within(dialog).getByLabelText('Never expires'))
+    const when = new Date(Date.now() + 5 * 86400000)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const local = `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T10:30`
+    await userEvent.type(within(dialog).getByLabelText('Expires at'), local)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({
+      expires_at: new Date(local).toISOString(),
+    })
+
+    // reopen: the stored expiry is shown; "never expires" sends explicit null
+    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
+    expect(within(dialog).getByLabelText('Expires at')).toHaveValue(local)
+    await userEvent.click(within(dialog).getByLabelText('Never expires'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(2))
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa', 1)).toEqual({ expires_at: null })
+  })
+
+  it('shows a server validation error and keeps the dialog open', async () => {
+    loggedIn({
+      ...twoLinks(),
+      'PATCH /api/v1/links/aaa': [422, { detail: 'cannot shorten links to this service' }],
+    })
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
+    const input = within(dialog).getByLabelText('Destination URL')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'https://sho.rt/xyz')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('cannot shorten links')
+    expect(within(linksRegion()).getByText('https://example.com/aaa')).toBeInTheDocument()
+  })
+
+  it('rejects a non-http URL without calling the API', async () => {
+    const fetchMock = loggedIn(twoLinks())
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
+    const input = within(dialog).getByLabelText('Destination URL')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'ftp://x')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('http(s)')
+    expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
+  })
+
+  it('cancelling the edit dialog sends nothing', async () => {
+    const fetchMock = loggedIn(twoLinks())
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
+    await userEvent.type(within(dialog).getByLabelText('Destination URL'), 'zzz')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
+    expect(within(linksRegion()).getByText('https://example.com/aaa')).toBeInTheDocument()
+  })
+
+  it('delete confirm calls DELETE and removes the row', async () => {
+    const fetchMock = loggedIn({ ...twoLinks(), 'DELETE /api/v1/links/aaa': [204, null] })
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete aaa' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete aaa' })
+    expect(dialog).toHaveTextContent('Delete sho.rt/aaa?')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(screen.queryByText('sho.rt/aaa')).not.toBeInTheDocument())
+    expect(screen.getByText('sho.rt/bbb')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'My links (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted aaa.')
+    const [[, init]] = callsTo(fetchMock, 'DELETE /api/v1/links/aaa')
+    expect((init.headers as Record<string, string>)['X-Requested-With']).toBe('XMLHttpRequest')
+  })
+
+  it('cancelling the delete confirm does nothing', async () => {
+    const fetchMock = loggedIn({ ...twoLinks(), 'DELETE /api/v1/links/aaa': [204, null] })
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete aaa' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(callsTo(fetchMock, 'DELETE /api/v1/links/aaa')).toHaveLength(0)
+    expect(screen.getByText('sho.rt/aaa')).toBeInTheDocument()
+  })
+
+  it('Escape closes the delete confirm', async () => {
+    const fetchMock = loggedIn({ ...twoLinks(), 'DELETE /api/v1/links/aaa': [204, null] })
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete aaa' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(callsTo(fetchMock, 'DELETE /api/v1/links/aaa')).toHaveLength(0)
+  })
+})
+
+describe('stats page edit / delete', () => {
+  const statsRoutes = () => ({
+    'GET /api/v1/links/abc': [200, mkLink('abc')] as [number, unknown],
+    'GET /api/v1/links/abc/stats': [200, emptyStats] as [number, unknown],
+    'GET /api/v1/links/abc/qr': [200, new Blob(['<svg/>'])] as [number, unknown],
+  })
+
+  it('edits the link from the stats page', async () => {
+    const fetchMock = loggedIn({
+      ...statsRoutes(),
+      'PATCH /api/v1/links/abc': [200, mkLink('abc', { url: 'https://edited.example' })],
+    })
+    renderAt('/app/links/abc')
+    await screen.findByText('https://example.com/abc')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit abc' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit abc' })
+    const input = within(dialog).getByLabelText('Destination URL')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'https://edited.example')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('https://edited.example')).toBeInTheDocument()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/abc')).toEqual({ url: 'https://edited.example' })
+  })
+
+  it('deleting from the stats page navigates to the dashboard', async () => {
+    const fetchMock = loggedIn({
+      ...statsRoutes(),
+      'DELETE /api/v1/links/abc': [204, null],
+      'GET /api/v1/links': [200, { items: [], total: 0 }],
+    })
+    renderAt('/app/links/abc')
+    await screen.findByText('https://example.com/abc')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete abc' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('heading', { name: /My links/ })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted abc.')
+    expect(callsTo(fetchMock, 'DELETE /api/v1/links/abc')).toHaveLength(1)
+  })
+
+  it('cancelling delete on the stats page stays put', async () => {
+    const fetchMock = loggedIn({ ...statsRoutes(), 'DELETE /api/v1/links/abc': [204, null] })
+    renderAt('/app/links/abc')
+    await screen.findByText('https://example.com/abc')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete abc' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText('https://example.com/abc')).toBeInTheDocument()
+    expect(callsTo(fetchMock, 'DELETE /api/v1/links/abc')).toHaveLength(0)
+  })
+})

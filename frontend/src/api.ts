@@ -24,6 +24,12 @@ export interface CreateLinkInput {
   expires_in_days?: number
 }
 
+/** PATCH body: omitted fields stay unchanged; `expires_at: null` means never expires. */
+export interface UpdateLinkInput {
+  url?: string
+  expires_at?: string | null
+}
+
 export interface Credentials {
   email: string
   password: string
@@ -115,6 +121,15 @@ export const listLinks = (limit = 20, offset = 0) =>
 
 export const getLink = (code: string) =>
   request<Link>(`/api/v1/links/${encodeURIComponent(code)}`)
+
+export const updateLink = (code: string, input: UpdateLinkInput) =>
+  request<Link>(`/api/v1/links/${encodeURIComponent(code)}`, {
+    method: 'PATCH', body: JSON.stringify(input),
+  })
+
+/** Soft delete: the short link then answers 410 Gone and its code can't be reused. */
+export const deleteLink = (code: string) =>
+  request<null>(`/api/v1/links/${encodeURIComponent(code)}`, { method: 'DELETE' })
 
 export type StatsRange = 7 | 30 | 90
 export const STATS_RANGES: StatsRange[] = [7, 30, 90]

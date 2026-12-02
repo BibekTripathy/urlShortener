@@ -6,7 +6,9 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Protocol
 
-CacheEntry = tuple[str, datetime | None]  # (url, expires_at)
+# (url, expires_at). A url of None is a tombstone: the link was deleted (410 Gone).
+CacheEntry = tuple[str | None, datetime | None]
+TOMBSTONE: CacheEntry = (None, None)
 
 
 class Cache(Protocol):

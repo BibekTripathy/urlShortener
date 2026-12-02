@@ -69,16 +69,31 @@ async def create_link(
 
 
 async def get_link(s: AsyncSession, code: str) -> Link | None:
+    """Any link with this code, deleted ones included (the redirect needs those for 410)."""
     return (await s.execute(select(Link).where(Link.code == code))).scalar_one_or_none()
+
+
+async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
+    for field in ("url", "expires_at"):
+        if field in changes:
+            setattr(link, field, changes[field])
+    await s.commit()
+    return link
+
+
+async def soft_delete_link(s: AsyncSession, link: Link) -> None:
+    link.deleted_at = datetime.now(UTC)
+    await s.commit()
 
 
 async def list_links(
     s: AsyncSession, owner_id: int, limit: int, offset: int
 ) -> tuple[list[Link], int]:
-    total = await s.scalar(select(func.count()).select_from(Link).where(Link.owner_id == owner_id))
+    mine = (Link.owner_id == owner_id, Link.deleted_at.is_(None))
+    total = await s.scalar(select(func.count()).select_from(Link).where(*mine))
     rows = await s.scalars(
         select(Link)
-        .where(Link.owner_id == owner_id)
+        .where(*mine)
         .order_by(Link.created_at.desc(), Link.id.desc())
         .limit(limit)
         .offset(offset)

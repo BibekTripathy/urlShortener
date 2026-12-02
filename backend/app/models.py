@@ -35,6 +35,8 @@ class Link(Base):
     owner_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id"), nullable=True, index=True
     )
+    # Soft delete: the row (and so the code) stays reserved; redirects return 410.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Click(Base):

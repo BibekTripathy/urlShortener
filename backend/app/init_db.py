@@ -4,7 +4,8 @@ Runs `alembic upgrade head`. Databases created before migrations existed (no
 `alembic_version` table) are stamped first so their tables aren't re-created:
 - only `links` (a v0.1 DB)            -> stamp 0001, then upgrade
 - `users` too, no `clicks` (dev DB from create_all, pre-M2) -> stamp 0002, then upgrade
-- `clicks` too (a current dev DB from create_all)       -> stamp head
+- `clicks` too, no `links.deleted_at` (pre-M4 dev DB)    -> stamp 0003, then upgrade
+- `links.deleted_at` too (a current dev DB from create_all) -> stamp head
 """
 
 import asyncio
@@ -34,6 +35,13 @@ async def table_names(db: Database) -> set[str]:
         return set(await conn.run_sync(lambda c: inspect(c).get_table_names()))
 
 
+async def column_names(db: Database, table: str) -> set[str]:
+    async with db.engine.connect() as conn:
+        return {
+            c["name"] for c in await conn.run_sync(lambda c: inspect(c).get_columns(table))
+        }
+
+
 async def wait_for_db(db: Database, attempts: int = 30, delay: float = 1.0) -> set[str]:
     for _ in range(attempts):  # wait for the database to come up
         try:
@@ -48,6 +56,7 @@ async def migrate(url: str, attempts: int = 30) -> str:
     db = Database(url)
     try:
         tables = await wait_for_db(db, attempts)
+        link_cols = await column_names(db, "links") if "links" in tables else set()
     finally:
         await db.dispose()
 
@@ -55,9 +64,12 @@ async def migrate(url: str, attempts: int = 30) -> str:
     # env.py calls asyncio.run(), which can't run inside this loop -> use a thread.
     action = "upgraded"
     if "alembic_version" not in tables:
-        if "clicks" in tables:
+        if "deleted_at" in link_cols:
             await asyncio.to_thread(command.stamp, cfg, "head")
             action = "stamped head"
+        elif "clicks" in tables:
+            await asyncio.to_thread(command.stamp, cfg, "0003")
+            action = "stamped 0003, upgraded"
         elif "users" in tables:
             await asyncio.to_thread(command.stamp, cfg, "0002")
             action = "stamped 0002, upgraded"
