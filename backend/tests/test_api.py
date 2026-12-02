@@ -49,6 +49,14 @@ async def test_invalid_alias(client, alias):
     assert (await shorten(client, url="https://example.com", alias=alias)).status_code == 422
 
 
+@pytest.mark.parametrize("alias", ["app", "APP", "App"])
+async def test_app_alias_reserved(client, alias):
+    # /app/* is the SPA's namespace in nginx, so it can never be a short code
+    r = await shorten(client, url="https://example.com", alias=alias)
+    assert r.status_code == 422
+    assert "reserved" in r.text
+
+
 @pytest.mark.parametrize(
     "url", ["ftp://example.com", "javascript:alert(1)", "example.com", "http://", "",
             "https://sho.rt/abc", "https://e.com/" + "a" * 2100],

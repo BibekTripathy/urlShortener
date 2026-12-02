@@ -39,23 +39,23 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## M0b — Routing (frontend + nginx)
 
 **Backend**
-- [ ] Add `"app"` to `RESERVED` in `schemas.py`
-- [ ] Test: alias `app` / `APP` / `App` → 422
+- [x] Add `"app"` to `RESERVED` in `schemas.py`
+- [x] Test: alias `app` / `APP` / `App` → 422
 
 **Frontend router**
-- [ ] `npm install react-router@7` (pin v7)
-- [ ] Move current `App` body into `pages/Home.tsx`
-- [ ] `App.tsx` becomes router shell with shared header/footer
-- [ ] Wrap in `BrowserRouter` in `main.tsx`
-- [ ] Routes: `/` → Home, `/app` → redirect to `/`, `*` → `pages/NotFound.tsx` (with link home)
-- [ ] Wrap existing tests in `MemoryRouter`
-- [ ] Tests: `/` renders form; `/app` renders home; `/app/does-not-exist` renders NotFound
+- [x] `npm install react-router@7` (pin v7)
+- [x] Move current `App` body into `pages/Home.tsx`
+- [x] `App.tsx` becomes router shell with shared header/footer
+- [x] Wrap in `BrowserRouter` in `main.tsx`
+- [x] Routes: `/` → Home, `/app` → redirect to `/`, `*` → `pages/NotFound.tsx` (with link home)
+- [x] Wrap existing tests in `MemoryRouter`
+- [x] Tests: `/` renders form; `/app` renders home; `/app/does-not-exist` renders NotFound
 
 **nginx**
-- [ ] Add `location = /app` with `try_files … /index.html` + `Cache-Control: no-cache`
-- [ ] Add `location ^~ /app/` the same way (NOT bare `^~ /app` — would swallow `/apple`)
-- [ ] Manually check `/apple`-style short code still hits the API
-- [ ] Finish: green checks, README, commit
+- [x] Add `location = /app` with `try_files … /index.html` + `Cache-Control: no-cache`
+- [x] Add `location ^~ /app/` the same way (NOT bare `^~ /app` — would swallow `/apple`)
+- [ ] Manually check `/apple`-style short code still hits the API _(not run: no Docker daemon/nginx available locally; by nginx precedence `/apple` matches neither `= /app` nor `^~ /app/`, so it still falls to the short-code regex — verify on next `docker compose up`)_
+- [x] Finish: green checks, README, commit
 
 ---
 

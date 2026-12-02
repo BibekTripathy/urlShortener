@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 04:38 UTC_
+_Last run: 2026-12-02 04:39 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 45 | 45 | 0 | 0.41s | ✅ pass |
-| Frontend (vitest) | 8 | 8 | 0 | 0.41s | ✅ pass |
+| Backend (pytest) | 48 | 48 | 0 | 0.43s | ✅ pass |
+| Frontend (vitest) | 11 | 11 | 0 | 0.46s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -28,10 +28,12 @@ How the hot path stays fast:
 
 ```
 browser ──► nginx (web)
-             ├─ /, /assets/*         → static React build
-             └─ /api/*, /{code}, /docs → FastAPI (api) ──► Redis (hot redirects)
-                                                     └──► PostgreSQL (links)
+             ├─ /, /app, /app/*, /assets/* → static React build (SPA)
+             └─ /api/*, /{code}, /docs     → FastAPI (api) ──► Redis (hot redirects)
+                                                         └──► PostgreSQL (links)
 ```
+
+- **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the API as a short code, so all frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
 
 - **Backend** (`backend/`): Python 3.14, FastAPI, SQLAlchemy 2 async, Postgres / SQLite, Redis / in-memory LRU cache.
 - **Frontend** (`frontend/`): Vite, React 19, TypeScript, plain CSS with the Catppuccin Latte/Mocha palettes (follows system theme).

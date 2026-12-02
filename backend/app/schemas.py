@@ -4,7 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, field_validator
 
 ALIAS_RE = re.compile(r"^[A-Za-z0-9_-]{3,32}$")
-RESERVED = {"api", "docs", "redoc", "openapi.json", "healthz", "assets", "static", "favicon.ico"}
+RESERVED = {"api", "app", "docs", "redoc", "openapi.json", "healthz", "assets", "static", "favicon.ico"}
 
 
 class LinkCreate(BaseModel):

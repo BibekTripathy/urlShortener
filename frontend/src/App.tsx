@@ -1,32 +1,21 @@
-import { useEffect, useState } from 'react'
-import { getLink, type Link } from './api'
-import { LinkList } from './components/LinkList'
-import { ShortenForm } from './components/ShortenForm'
-import { loadRecent, saveRecent } from './storage'
+import { Link, Navigate, Route, Routes } from 'react-router'
+import Home from './pages/Home'
+import NotFound from './pages/NotFound'
 
+// Router shell. SPA pages live under /app/* because nginx sends every other
+// /[A-Za-z0-9_-]{3,32} path to the API as a short code.
 export default function App() {
-  const [links, setLinks] = useState<Link[]>(loadRecent)
-
-  // refresh click counts once on load
-  useEffect(() => {
-    const initial = loadRecent()
-    if (initial.length === 0) return
-    Promise.allSettled(initial.map((l) => getLink(l.code))).then((rs) => {
-      const fresh = rs.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-      setLinks(saveRecent(fresh))
-    })
-  }, [])
-
-  const add = (l: Link) => setLinks((prev) => saveRecent([l, ...prev.filter((p) => p.code !== l.code)]))
-
   return (
     <main>
       <header>
-        <h1>shrt</h1>
+        <h1><Link to="/">shrt</Link></h1>
         <p className="sub">Short links, fast redirects.</p>
       </header>
-      <ShortenForm onCreated={add} />
-      <LinkList links={links} />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/app" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
       <footer>
         <a href="/docs">API</a>
       </footer>

@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -14,11 +15,15 @@ function mockFetch(status: number, body: unknown) {
   return fn
 }
 
+function renderAt(path = '/') {
+  return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+}
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
   it('renders the form with submit disabled until a URL is typed', async () => {
-    render(<App />)
+    renderAt()
     const btn = screen.getByRole('button', { name: 'Shorten' })
     expect(btn).toBeDisabled()
     await userEvent.type(screen.getByLabelText('Long URL'), 'https://example.com')
@@ -27,7 +32,7 @@ describe('App', () => {
 
   it('creates a link via the API and lists it', async () => {
     const fetchMock = mockFetch(201, link)
-    render(<App />)
+    renderAt()
     await userEvent.type(screen.getByLabelText('Long URL'), 'https://example.com/long')
     await userEvent.click(screen.getByRole('button', { name: 'Shorten' }))
     expect(await screen.findByText('sho.rt/abc1234')).toBeInTheDocument()
@@ -39,7 +44,7 @@ describe('App', () => {
 
   it('sends alias and expiry options', async () => {
     const fetchMock = mockFetch(201, { ...link, code: 'mine' })
-    render(<App />)
+    renderAt()
     await userEvent.type(screen.getByLabelText('Long URL'), 'https://example.com')
     await userEvent.click(screen.getByRole('button', { name: '+ Options' }))
     await userEvent.type(screen.getByLabelText('Custom alias'), 'mine')
@@ -53,7 +58,7 @@ describe('App', () => {
 
   it('shows API error messages', async () => {
     mockFetch(409, { detail: 'alias already taken' })
-    render(<App />)
+    renderAt()
     await userEvent.type(screen.getByLabelText('Long URL'), 'https://example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Shorten' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('alias already taken')
@@ -61,7 +66,7 @@ describe('App', () => {
 
   it('formats validation errors', async () => {
     mockFetch(422, { detail: [{ msg: 'Value error, alias is reserved' }] })
-    render(<App />)
+    renderAt()
     await userEvent.type(screen.getByLabelText('Long URL'), 'https://example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Shorten' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('alias is reserved')
@@ -70,7 +75,31 @@ describe('App', () => {
   it('refreshes click counts for stored links on load', async () => {
     localStorage.setItem('shrt.recent', JSON.stringify([link]))
     mockFetch(200, { ...link, clicks: 42 })
-    render(<App />)
+    renderAt()
     expect(await screen.findByText('42 clicks')).toBeInTheDocument()
+  })
+})
+
+describe('routing', () => {
+  it('renders the shorten form at /', () => {
+    renderAt('/')
+    expect(screen.getByLabelText('Long URL')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Shorten' })).toBeInTheDocument()
+  })
+
+  it('redirects /app to home', () => {
+    renderAt('/app')
+    expect(screen.getByLabelText('Long URL')).toBeInTheDocument()
+    expect(screen.queryByText('Page not found')).not.toBeInTheDocument()
+  })
+
+  it('shows NotFound with a link home for unknown /app/* paths', async () => {
+    renderAt('/app/does-not-exist')
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Long URL')).not.toBeInTheDocument()
+    const home = screen.getByRole('link', { name: 'Back home' })
+    expect(home).toHaveAttribute('href', '/')
+    await userEvent.click(home)
+    expect(screen.getByLabelText('Long URL')).toBeInTheDocument()
   })
 })
