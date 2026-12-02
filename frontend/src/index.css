@@ -108,3 +108,32 @@ select { font: inherit; color: var(--text); background: var(--base); border: 1px
   .links li { flex-wrap: wrap; }
   .account .email { max-width: 140px; }
 }
+
+/* analytics (M2) */
+.stats-link { color: var(--subtext0); font-size: 13px; text-decoration: none; }
+.stats-link:hover { color: var(--accent); }
+.stats .back { margin: 0 0 12px; font-size: 14px; }
+.stats .back a { color: var(--subtext0); text-decoration: none; }
+.stats .back a:hover { color: var(--accent); }
+.stats .title { align-items: center; gap: 12px; }
+.range { margin-top: 20px; }
+.range button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.total { margin: 0 0 8px; }
+.total strong { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.chart { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--surface0); stroke-dasharray: 3 4; }
+.chart .axis { stroke: var(--surface1); }
+.chart .tick { fill: var(--overlay0); font-size: 11px; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.chart .area { fill: var(--accent); opacity: .12; }
+.chart .dot { fill: var(--accent); }
+.breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 24px; }
+.breakdown ul { list-style: none; padding: 0; margin: 0; }
+.breakdown li { position: relative; display: flex; justify-content: space-between; gap: 8px;
+                padding: 4px 8px; font-size: 14px; isolation: isolate; }
+.breakdown .bar { position: absolute; inset: 0 auto 0 0; background: var(--mantle); border-radius: 4px; z-index: -1; }
+.breakdown .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) {
+  .stats .title { flex-direction: row; flex-wrap: wrap; }
+  .range { flex-direction: row; }
+}

@@ -1,7 +1,8 @@
 import asyncio
 import contextlib
+import re
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -11,12 +12,50 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import auth, service
 from .cache import Cache, MemoryCache, RedisCache
-from .clicks import ClickBuffer, MemoryClickBuffer, RedisClickBuffer, flush, flush_forever
+from .clicks import (
+    ClickBuffer,
+    ClickEvent,
+    MemoryClickBuffer,
+    RedisClickBuffer,
+    flush,
+    flush_forever,
+)
 from .config import Settings, get_settings
 from .db import Database
 from .models import Link, User
 from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter
-from .schemas import ALIAS_RE, LinkCreate, LinkList, LinkOut, LoginIn, RegisterIn, UserOut
+from .schemas import (
+    ALIAS_RE,
+    LinkCreate,
+    LinkList,
+    LinkOut,
+    LinkStats,
+    LoginIn,
+    RegisterIn,
+    UserOut,
+)
+from .useragent import parse_ua
+
+SOURCE_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def click_event(code: str, request: Request) -> ClickEvent:
+    """Reduce a redirect request to analytics buckets: no IP, no raw user agent."""
+    ua = parse_ua(request.headers.get("user-agent"))
+    referer = request.headers.get("referer")
+    try:
+        ref_host = urlsplit(referer).hostname if referer else None
+    except ValueError:
+        ref_host = None
+    src = request.query_params.get("src", "").strip()
+    return ClickEvent(
+        code=code,
+        device=ua.device,
+        browser=ua.browser,
+        os=ua.os,
+        referrer_host=ref_host[:255] if ref_host else None,
+        source=src.lower() if SOURCE_RE.fullmatch(src) else None,
+    )
 
 
 def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
@@ -198,16 +237,31 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
         items = [to_out(link, await clicks.pending(link.code)) for link in links]
         return LinkList(items=items, total=total)
 
-    @app.get("/api/v1/links/{code}", response_model=LinkOut)
-    async def info(code: str, user: CurrentUser, s: Session) -> LinkOut:
+    async def owned_link(code: str, user: User, s: AsyncSession) -> Link:
         link = await service.get_link(s, code)
         # Not yours (or owner-less v0.1 link) looks exactly like "doesn't exist".
         if link is None or link.owner_id != user.id:
             raise HTTPException(404, "link not found")
+        return link
+
+    @app.get("/api/v1/links/{code}", response_model=LinkOut)
+    async def info(code: str, user: CurrentUser, s: Session) -> LinkOut:
+        link = await owned_link(code, user, s)
         return to_out(link, await clicks.pending(code))
 
+    @app.get("/api/v1/links/{code}/stats", response_model=LinkStats)
+    async def stats(
+        code: str,
+        user: CurrentUser,
+        s: Session,
+        # str literals: pydantic won't coerce the query string "7" to an int Literal.
+        days: Annotated[Literal["7", "30", "90"], Query()] = "7",
+    ) -> LinkStats:
+        link = await owned_link(code, user, s)
+        return LinkStats(code=code, **await service.link_stats(s, link.id, int(days)))
+
     @app.get("/{code}", include_in_schema=False)
-    async def redirect(code: str) -> RedirectResponse:
+    async def redirect(code: str, request: Request) -> RedirectResponse:
         if not ALIAS_RE.fullmatch(code):
             raise HTTPException(404, "link not found")
         entry = await cache.get(code)
@@ -221,7 +275,8 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
         url, expires_at = entry
         if service.is_expired(expires_at):
             raise HTTPException(410, "link expired")
-        await clicks.incr(code)
+        # Only buffered here; the flusher task writes the row + counter in one transaction.
+        await clicks.record(click_event(code, request))
         return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
 
     return app

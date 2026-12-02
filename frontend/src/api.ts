@@ -108,3 +108,32 @@ export const listLinks = (limit = 20, offset = 0) =>
 
 export const getLink = (code: string) =>
   request<Link>(`/api/v1/links/${encodeURIComponent(code)}`)
+
+export type StatsRange = 7 | 30 | 90
+export const STATS_RANGES: StatsRange[] = [7, 30, 90]
+
+export interface DayCount {
+  date: string // YYYY-MM-DD, UTC
+  count: number
+}
+
+export interface Bucket {
+  name: string
+  count: number
+}
+
+export interface LinkStats {
+  code: string
+  days: number
+  total: number
+  bots: number
+  by_day: DayCount[]
+  referrers: Bucket[]
+  devices: Bucket[]
+  browsers: Bucket[]
+  os: Bucket[]
+  sources: Bucket[]
+}
+
+export const getLinkStats = (code: string, days: StatsRange = 7) =>
+  request<LinkStats>(`/api/v1/links/${encodeURIComponent(code)}/stats?days=${days}`)

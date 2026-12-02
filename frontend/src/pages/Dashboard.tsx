@@ -69,7 +69,7 @@ export default function Dashboard() {
       {!data && !error && <p className="hint" role="status">Loading links…</p>}
       {data && data.total === 0 && <p className="hint">No links yet. Shorten one from the home page.</p>}
       {data && data.total > 0 && shown.length === 0 && <p className="hint">No links match “{query}”.</p>}
-      <LinkList links={shown} title="Links" showDate />
+      <LinkList links={shown} title="Links" showDate showStats />
 
       {data && data.total > PAGE_SIZE && (
         <nav className="row pager" aria-label="Pagination">

@@ -35,3 +35,23 @@ Migrations verified on a temporary local PostgreSQL (Docker daemon unavailable):
 - Fix (flash race): Login/Register no longer `navigate()` after `await`; they set the flash message in state
   before calling the API and the existing logged-in guard redirects with `state: { flash }` (Login keeps the
   `from` target). Suite green (31 frontend tests).
+
+## M2 — Click analytics
+
+### tests/test_analytics.py::test_stats_aggregation_and_zero_fill
+- Error: `422 {"type":"literal_error","loc":["query","days"],"msg":"Input should be 7, 30 or 90","input":"7"}`
+- Root cause: real bug. `days: Literal[7, 30, 90]` — pydantic v2 validates int literals strictly,
+  so the query-string value `"7"` never equals the int `7` (no lax str→int coercion for `Literal`).
+
+### tests/test_analytics.py::test_parse_ua[HeadlessChrome UA]
+- Error: `('bot', 'Other', 'Linux') != ('bot', 'Chrome', 'Linux')`
+- Root cause: real (minor) parser bug. The Chrome pattern `\bChrome/` has no word boundary inside
+  `HeadlessChrome/`, so headless Chrome fell through to "Other".
+- Fix (days 422): the query parameter is `Literal["7", "30", "90"]` (still an enum in OpenAPI, still 422
+  for anything else) and is converted with `int()` before aggregating.
+- Fix (HeadlessChrome): Chrome pattern is `Chrome/` without the leading `\b`. Backend green (127 passed).
+
+No other failures (127 backend, 37 frontend passing). Verified on a temporary local PostgreSQL with the
+server time zone set to `America/New_York`: `upgrade head` → `downgrade 0002` → `upgrade head`,
+`compare_metadata` reports no drift, a redirect + flush writes the click row, and `by_day` buckets a
+02:00 UTC click on the UTC day (the `date(timezone('UTC', ts))` GROUP BY works with asyncpg).

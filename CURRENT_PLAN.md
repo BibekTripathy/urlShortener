@@ -111,7 +111,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 - The shorten form appears only when logged in; otherwise show a prompt to log in. The local-storage "recent" list is replaced by the dashboard.
 - **Tests:** form validation, login success and failure messages, redirect on 401, dashboard rendering and pagination, header state.
 
-## M2 — Click analytics (next)
+## M2 — Click analytics
 
 - **Data:**
   - `clicks(id, link_id FK indexed, ts indexed, referrer_host, device, browser, os, source)`. No IP and no full user agent.
@@ -122,7 +122,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 - **Frontend:** `/app/links/:code` stats page with an inline SVG line chart (no chart library), breakdown lists and a range toggle. It's linked from the dashboard.
 - **Tests:** user-agent parsing table, click row written on redirect, bot excluded from the count, aggregation and zero-fill, owner-only access, frontend render.
 
-## M3 — QR codes
+## M3 — QR codes (next)
 
 - `GET /api/v1/links/{code}/qr?format=svg|png&size=…` using `segno` (pure Python). It encodes `short_url?src=qr`, so the redirect records the source as "qr" in analytics. It's owner only and cacheable.
 - **Frontend:** QR preview on the stats page and dashboard, with SVG and PNG downloads.

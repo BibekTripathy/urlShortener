@@ -71,3 +71,29 @@ class UserOut(BaseModel):
     id: int
     email: str
     created_at: datetime
+
+
+class DayCount(BaseModel):
+    date: str  # YYYY-MM-DD (UTC)
+    count: int
+
+
+class Bucket(BaseModel):
+    name: str
+    count: int
+
+
+class LinkStats(BaseModel):
+    """Human clicks in the last `days` UTC days (today included). Bots are excluded from
+    every figure and reported separately in `bots`."""
+
+    code: str
+    days: int
+    total: int
+    bots: int
+    by_day: list[DayCount]
+    referrers: list[Bucket]
+    devices: list[Bucket]
+    browsers: list[Bucket]
+    os: list[Bucket]
+    sources: list[Bucket]

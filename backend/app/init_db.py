@@ -3,7 +3,8 @@
 Runs `alembic upgrade head`. Databases created before migrations existed (no
 `alembic_version` table) are stamped first so their tables aren't re-created:
 - only `links` (a v0.1 DB)            -> stamp 0001, then upgrade
-- `users` too (a dev DB from create_all) -> stamp head
+- `users` too, no `clicks` (dev DB from create_all, pre-M2) -> stamp 0002, then upgrade
+- `clicks` too (a current dev DB from create_all)       -> stamp head
 """
 
 import asyncio
@@ -54,9 +55,12 @@ async def migrate(url: str, attempts: int = 30) -> str:
     # env.py calls asyncio.run(), which can't run inside this loop -> use a thread.
     action = "upgraded"
     if "alembic_version" not in tables:
-        if "users" in tables:
+        if "clicks" in tables:
             await asyncio.to_thread(command.stamp, cfg, "head")
             action = "stamped head"
+        elif "users" in tables:
+            await asyncio.to_thread(command.stamp, cfg, "0002")
+            action = "stamped 0002, upgraded"
         elif "links" in tables:
             await asyncio.to_thread(command.stamp, cfg, BASELINE)
             action = f"stamped {BASELINE}, upgraded"

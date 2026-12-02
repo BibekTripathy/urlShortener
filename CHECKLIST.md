@@ -129,24 +129,24 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## M2 — Click analytics
 
 **Backend**
-- [ ] UA parser: device (desktop/mobile/tablet/bot), browser, os
-- [ ] Test: UA parsing table
-- [ ] `Click` model `(id, link_id FK idx, ts idx, referrer_host, device, browser, os, source)` — no IP, no full UA
-- [ ] Migration `0003`
-- [ ] Redirect: background task inserts click + bumps `links.clicks` in one transaction (bots recorded, not counted)
-- [ ] Read `?src=` into `source`
-- [ ] Tests: click row written on redirect; bot not counted
-- [ ] `GET /links/{code}/stats?days=7|30|90`, owner only
-- [ ] Aggregation queries via SQL `GROUP BY`: by_day (zero-filled), referrers, devices, browsers, os, sources
-- [ ] Tests: aggregation, zero-fill, owner-only
+- [x] UA parser: device (desktop/mobile/tablet/bot), browser, os
+- [x] Test: UA parsing table
+- [x] `Click` model `(id, link_id FK idx, ts idx, referrer_host, device, browser, os, source)` — no IP, no full UA
+- [x] Migration `0003`
+- [x] Redirect: background task inserts click + bumps `links.clicks` in one transaction (bots recorded, not counted)
+- [x] Read `?src=` into `source`
+- [x] Tests: click row written on redirect; bot not counted
+- [x] `GET /links/{code}/stats?days=7|30|90`, owner only
+- [x] Aggregation queries via SQL `GROUP BY`: by_day (zero-filled), referrers, devices, browsers, os, sources
+- [x] Tests: aggregation, zero-fill, owner-only
 
 **Frontend**
-- [ ] `/app/links/:code` stats page skeleton + range toggle
-- [ ] Inline SVG line chart component (no library)
-- [ ] Breakdown lists
-- [ ] Link from dashboard rows
-- [ ] Frontend render test
-- [ ] Finish: green checks, README, commit
+- [x] `/app/links/:code` stats page skeleton + range toggle
+- [x] Inline SVG line chart component (no library)
+- [x] Breakdown lists
+- [x] Link from dashboard rows
+- [x] Frontend render test
+- [x] Finish: green checks, README, commit
 
 ---
 

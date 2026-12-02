@@ -4,7 +4,7 @@ import pytest
 from conftest import login_as, make_client
 from fakeredis import FakeAsyncRedis
 
-from app.clicks import MemoryClickBuffer, RedisClickBuffer, flush
+from app.clicks import ClickEvent, MemoryClickBuffer, RedisClickBuffer, flush
 
 
 @pytest.fixture(params=["memory", "redis"])
@@ -14,30 +14,41 @@ def buf(request):
 
 async def test_buffer_counts_and_drains(buf):
     for c in ["a", "a", "b"]:
-        await buf.incr(c)
+        await buf.record(ClickEvent(c, device="desktop", source="qr"))
+    await buf.record(ClickEvent("a", device="bot"))  # stored, but not counted
     assert await buf.pending("a") == 2
-    assert await buf.drain() == {"a": 2, "b": 1}
-    assert await buf.drain() == {}
+    batch = await buf.drain()
+    assert batch.counts == {"a": 2, "b": 1}
+    assert [(e.code, e.device) for e in batch.events] == [
+        ("a", "desktop"), ("a", "desktop"), ("b", "desktop"), ("a", "bot")
+    ]
+    assert batch.events[0].source == "qr"
+    empty = await buf.drain()
+    assert not empty and empty.counts == {} and empty.events == []
     assert await buf.pending("a") == 0
 
 
 async def test_concurrent_incr_while_draining_loses_nothing(buf):
-    total = 0
+    total, events = 0, 0
 
     async def clicker():
         for _ in range(200):
-            await buf.incr("x")
+            await buf.record(ClickEvent("x"))
             await asyncio.sleep(0)
 
     async def drainer():
-        nonlocal total
+        nonlocal total, events
         for _ in range(20):
-            total += (await buf.drain()).get("x", 0)
+            batch = await buf.drain()
+            total += batch.counts.get("x", 0)
+            events += len(batch.events)
             await asyncio.sleep(0)
 
     await asyncio.gather(clicker(), clicker(), drainer())
-    total += (await buf.drain()).get("x", 0)
-    assert total == 400
+    batch = await buf.drain()
+    total += batch.counts.get("x", 0)
+    events += len(batch.events)
+    assert total == events == 400
 
 
 async def test_flush_writes_batched_counts(auth_client):

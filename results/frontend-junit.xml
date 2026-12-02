@@ -1,73 +1,87 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="31" failures="0" errors="0" time="1.585740617">
-    <testsuite name="src/App.test.tsx" timestamp="2026-12-02T04:50:40.550Z" hostname="ArchLOQ" tests="9" failures="0" errors="0" skipped="0" time="0.538467136">
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; renders the form with submit disabled until a URL is typed" time="0.144386035">
+<testsuites name="vitest tests" tests="37" failures="0" errors="0" time="1.899420131">
+    <testsuite name="src/App.test.tsx" timestamp="2026-12-02T04:57:50.817Z" hostname="ArchLOQ" tests="9" failures="0" errors="0" skipped="0" time="0.541766427">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; renders the form with submit disabled until a URL is typed" time="0.145706912">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; creates a link with cookies + CSRF header and lists it" time="0.085896303">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; creates a link with cookies + CSRF header and lists it" time="0.089143865">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; sends alias and expiry options" time="0.10385459">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; sends alias and expiry options" time="0.102544731">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; shows API error messages" time="0.059650465">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; shows API error messages" time="0.061093688">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; formats validation errors" time="0.058981161">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; formats validation errors" time="0.057451226">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; redirects to login when creating a link returns 401 (session expired)" time="0.058543398">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; redirects to login when creating a link returns 401 (session expired)" time="0.059709477">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged out) &gt; shows a login prompt instead of the shorten form" time="0.006213181">
+        <testcase classname="src/App.test.tsx" name="Home (logged out) &gt; shows a login prompt instead of the shorten form" time="0.006552136">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="routing &gt; redirects /app to home" time="0.005942539">
+        <testcase classname="src/App.test.tsx" name="routing &gt; redirects /app to home" time="0.004744585">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="routing &gt; shows NotFound with a link home for unknown /app/* paths" time="0.01343066">
-        </testcase>
-    </testsuite>
-    <testsuite name="src/api.test.ts" timestamp="2026-12-02T04:50:40.552Z" hostname="ArchLOQ" tests="4" failures="0" errors="0" skipped="0" time="0.008198688">
-        <testcase classname="src/api.test.ts" name="api client &gt; me() returns null on 401 without triggering the redirect" time="0.004010371">
-        </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; me() returns the user when logged in" time="0.000829624">
-        </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; calls the unauthorized handler on 401 from authenticated endpoints" time="0.000717079">
-        </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; falls back to a full navigation to /app/login without a handler" time="0.00120387">
+        <testcase classname="src/App.test.tsx" name="routing &gt; shows NotFound with a link home for unknown /app/* paths" time="0.013145817">
         </testcase>
     </testsuite>
-    <testsuite name="src/auth.test.tsx" timestamp="2026-12-02T04:50:40.553Z" hostname="ArchLOQ" tests="12" failures="0" errors="0" skipped="0" time="0.735416022">
-        <testcase classname="src/auth.test.tsx" name="validation &gt; validates login input" time="0.002363961">
+    <testsuite name="src/api.test.ts" timestamp="2026-12-02T04:57:50.819Z" hostname="ArchLOQ" tests="4" failures="0" errors="0" skipped="0" time="0.00758238">
+        <testcase classname="src/api.test.ts" name="api client &gt; me() returns null on 401 without triggering the redirect" time="0.003417788">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="validation &gt; validates register input" time="0.000409125">
+        <testcase classname="src/api.test.ts" name="api client &gt; me() returns the user when logged in" time="0.000838899">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="header &gt; shows login/register links when logged out" time="0.08125432">
+        <testcase classname="src/api.test.ts" name="api client &gt; calls the unauthorized handler on 401 from authenticated endpoints" time="0.000770416">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="header &gt; shows the email and a logout button when logged in" time="0.047304014">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows validation errors and does not call the API" time="0.077418833">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows a clear message on wrong credentials and stays on the page" time="0.077114178">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows rate-limit errors from the API" time="0.080343274">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; logs in, redirects to the dashboard and updates the header" time="0.091690338">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; redirects an already logged-in user to the dashboard" time="0.009389293">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; validates password length and confirmation" time="0.07987679">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; shows a message when the email is taken" time="0.094350168">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; registers and lands on the dashboard" time="0.092197407">
+        <testcase classname="src/api.test.ts" name="api client &gt; falls back to a full navigation to /app/login without a handler" time="0.001275595">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/Dashboard.test.tsx" timestamp="2026-12-02T04:50:40.555Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.303658771">
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; lists my links from the API" time="0.10227939">
+    <testsuite name="src/auth.test.tsx" timestamp="2026-12-02T04:57:50.820Z" hostname="ArchLOQ" tests="12" failures="0" errors="0" skipped="0" time="0.735194793">
+        <testcase classname="src/auth.test.tsx" name="validation &gt; validates login input" time="0.002494568">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows an empty state" time="0.010161816">
+        <testcase classname="src/auth.test.tsx" name="validation &gt; validates register input" time="0.000460709">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; paginates with limit/offset" time="0.066270984">
+        <testcase classname="src/auth.test.tsx" name="header &gt; shows login/register links when logged out" time="0.075880877">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; searches and sorts by clicks or date client-side" time="0.091673919">
+        <testcase classname="src/auth.test.tsx" name="header &gt; shows the email and a logout button when logged in" time="0.049068596">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects to login when the links request returns 401" time="0.019141549">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows validation errors and does not call the API" time="0.079074492">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects anonymous visitors to login without loading links" time="0.012378848">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows a clear message on wrong credentials and stays on the page" time="0.084787208">
+        </testcase>
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows rate-limit errors from the API" time="0.082065082">
+        </testcase>
+        <testcase classname="src/auth.test.tsx" name="login page &gt; logs in, redirects to the dashboard and updates the header" time="0.085233571">
+        </testcase>
+        <testcase classname="src/auth.test.tsx" name="login page &gt; redirects an already logged-in user to the dashboard" time="0.008957513">
+        </testcase>
+        <testcase classname="src/auth.test.tsx" name="register page &gt; validates password length and confirmation" time="0.079566938">
+        </testcase>
+        <testcase classname="src/auth.test.tsx" name="register page &gt; shows a message when the email is taken" time="0.094883589">
+        </testcase>
+        <testcase classname="src/auth.test.tsx" name="register page &gt; registers and lands on the dashboard" time="0.091068517">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/Dashboard.test.tsx" timestamp="2026-12-02T04:57:50.821Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.332026721">
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; lists my links from the API" time="0.106817667">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows an empty state" time="0.010754615">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; paginates with limit/offset" time="0.073327985">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; searches and sorts by clicks or date client-side" time="0.106161647">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects to login when the links request returns 401" time="0.020433015">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects anonymous visitors to login without loading links" time="0.01313076">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/LinkStats.test.tsx" timestamp="2026-12-02T04:57:50.822Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.28284981">
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; renders totals, the chart and breakdowns" time="0.12575414">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; switches the range" time="0.084801043">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; reads the range from the URL" time="0.014462155">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; shows not found for a link that is not mine" time="0.009091785">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; redirects anonymous visitors to login" time="0.01625521">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; is linked from dashboard rows" time="0.031047389">
         </testcase>
     </testsuite>
 </testsuites>

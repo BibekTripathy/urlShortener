@@ -7,7 +7,8 @@ import { PAGE_SIZE } from './Dashboard'
 afterEach(() => vi.unstubAllGlobals())
 
 const shortTexts = () =>
-  within(screen.getByRole('region', { name: 'Links' })).getAllByRole('link').map((a) => a.textContent)
+  within(screen.getByRole('region', { name: 'Links' })).getAllByRole('link')
+    .filter((a) => a.classList.contains('short')).map((a) => a.textContent)
 
 describe('dashboard', () => {
   it('lists my links from the API', async () => {

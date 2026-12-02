@@ -35,3 +35,20 @@ class Link(Base):
     owner_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id"), nullable=True, index=True
     )
+
+
+class Click(Base):
+    """One redirect. No IP and no raw user agent: only coarse buckets (see useragent.py)."""
+
+    __tablename__ = "clicks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    link_id: Mapped[int] = mapped_column(
+        ForeignKey("links.id", ondelete="CASCADE"), index=True
+    )
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    referrer_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    device: Mapped[str] = mapped_column(String(16))
+    browser: Mapped[str] = mapped_column(String(32))
+    os: Mapped[str] = mapped_column(String(32))
+    source: Mapped[str | None] = mapped_column(String(64), nullable=True)

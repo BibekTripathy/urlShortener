@@ -3,6 +3,7 @@ import { AuthProvider } from './auth'
 import { Header } from './components/Header'
 import Dashboard from './pages/Dashboard'
 import Home from './pages/Home'
+import LinkStatsPage from './pages/LinkStats'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
 import Register from './pages/Register'
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="/app/login" element={<Login />} />
           <Route path="/app/register" element={<Register />} />
           <Route path="/app/dashboard" element={<Dashboard />} />
+          <Route path="/app/links/:code" element={<LinkStatsPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         <footer>
