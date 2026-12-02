@@ -7,8 +7,10 @@ usage: backend/.venv/bin/python scripts/bench.py [base_url] [seconds] [procs] [c
 import asyncio
 import multiprocessing as mp
 import os
+import secrets
 import sys
 import time
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -60,7 +62,12 @@ def bench(path: str, expect: int) -> dict:
 
 
 if __name__ == "__main__":
-    r = httpx.post(f"{BASE}/api/v1/links", json={"url": "https://example.com/bench"})
+    # Creating links requires a logged-in session (cookie) plus the CSRF header.
+    api = httpx.Client(base_url=BASE, headers={"X-Requested-With": "XMLHttpRequest"})
+    creds = {"email": f"bench-{uuid.uuid4().hex[:12]}@example.com",
+             "password": secrets.token_urlsafe(16)}
+    api.post("/api/v1/auth/register", json=creds).raise_for_status()
+    r = api.post("/api/v1/links", json={"url": "https://example.com/bench"})
     r.raise_for_status()
     code = r.json()["code"]
     for _ in range(50):
@@ -72,7 +79,8 @@ if __name__ == "__main__":
         s = bench(path, expect)
         rows.append(f"| {label} | {s['rps']:,.0f} | {s['p50']:.1f} | {s['p95']:.1f} | "
                     f"{s['p99']:.1f} | {s['n']:,} | {s['errs']} |")
-    clicks = httpx.get(f"{BASE}/api/v1/links/{code}").json()["clicks"]
+    time.sleep(3)  # clicks are flushed to the DB in batches
+    clicks = api.get(f"/api/v1/links/{code}").json()["clicks"]
 
     table = "\n".join([
         "| Endpoint | req/s | p50 ms | p95 ms | p99 ms | requests | errors |",
