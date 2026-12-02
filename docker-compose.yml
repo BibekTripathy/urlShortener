@@ -24,6 +24,9 @@ services:
       BASE_URL: ${BASE_URL:-http://localhost:8080}
       CORS_ORIGINS: '["${BASE_URL:-http://localhost:8080}"]'
       WORKERS: ${WORKERS:-4}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (e.g. openssl rand -base64 48)}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_DAYS: ${SESSION_DAYS:-7}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }

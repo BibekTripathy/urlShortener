@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+from conftest import login_as, make_client
 from fakeredis import FakeAsyncRedis
 
 from app.clicks import MemoryClickBuffer, RedisClickBuffer, flush
@@ -39,7 +40,8 @@ async def test_concurrent_incr_while_draining_loses_nothing(buf):
     assert total == 400
 
 
-async def test_flush_writes_batched_counts(client):
+async def test_flush_writes_batched_counts(auth_client):
+    client = auth_client
     code = (await client.post("/api/v1/links", json={"url": "https://e.com"})).json()["code"]
     for _ in range(5):
         await client.get(f"/{code}")
@@ -53,20 +55,13 @@ async def test_flush_writes_batched_counts(client):
 
 
 async def test_buffered_clicks_flushed_on_shutdown(settings):
-    from httpx import ASGITransport, AsyncClient
-
-    from app.main import create_app
-
     settings.click_flush_seconds = 3600  # periodic flush never fires during the test
-    app = create_app(settings)
-    async with app.router.lifespan_context(app), AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://t"
-    ) as c:
+    async with make_client(settings) as c:
+        await login_as(c)
+        auth = dict(c.headers)
         code = (await c.post("/api/v1/links", json={"url": "https://e.com"})).json()["code"]
         await c.get(f"/{code}")
         await c.get(f"/{code}")
-    app2 = create_app(settings)  # fresh process, empty buffer → reads DB only
-    async with app2.router.lifespan_context(app2), AsyncClient(
-        transport=ASGITransport(app=app2), base_url="http://t"
-    ) as c:
-        assert (await c.get(f"/api/v1/links/{code}")).json()["clicks"] == 2
+    async with make_client(settings) as c:  # fresh process, empty buffer → reads DB only
+        r = await c.get(f"/api/v1/links/{code}", headers=auth)  # same secret → same session
+        assert r.json()["clicks"] == 2

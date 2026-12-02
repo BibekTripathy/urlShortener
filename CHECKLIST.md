@@ -62,50 +62,50 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## M1a — Accounts backend
 
 **Setup**
-- [ ] `uv add argon2-cffi pyjwt email-validator`
-- [ ] Config: `SECRET_KEY` (random + warning if unset in dev), `SESSION_DAYS=7`, `COOKIE_SECURE=true`, `LOGIN_RATE_LIMIT_PER_MINUTE=10`
-- [ ] Make compose require `SECRET_KEY`
+- [x] `uv add argon2-cffi pyjwt email-validator`
+- [x] Config: `SECRET_KEY` (random + warning if unset in dev), `SESSION_DAYS=7`, `COOKIE_SECURE=true`, `LOGIN_RATE_LIMIT_PER_MINUTE=10`
+- [x] Make compose require `SECRET_KEY`
 
 **Model + migration**
-- [ ] `User` model: `id, email (unique), password_hash, created_at` (leave room for `email_verified_at`)
-- [ ] `links.owner_id`: nullable FK → users, indexed
-- [ ] Migration `0002`
-- [ ] Test: upgrade to `0002` and downgrade to `0001`
+- [x] `User` model: `id, email (unique), password_hash, created_at` (leave room for `email_verified_at`)
+- [x] `links.owner_id`: nullable FK → users, indexed
+- [x] Migration `0002`
+- [x] Test: upgrade to `0002` and downgrade to `0001`
 
 **Auth core**
-- [ ] Email normalisation (strip + lowercase)
-- [ ] Password hash/verify with Argon2 in a thread; length 8–128
-- [ ] JWT encode/decode (HS256, `sub`, `exp`)
-- [ ] Cookie helper: `shrt_session`, httpOnly, SameSite=Lax, Path=/, Secure per config
-- [ ] `current_user` / `optional_user` dependencies
-- [ ] CSRF check: cookie-auth mutating requests need `X-Requested-With: XMLHttpRequest` else 403
+- [x] Email normalisation (strip + lowercase)
+- [x] Password hash/verify with Argon2 in a thread; length 8–128
+- [x] JWT encode/decode (HS256, `sub`, `exp`)
+- [x] Cookie helper: `shrt_session`, httpOnly, SameSite=Lax, Path=/, Secure per config
+- [x] `current_user` / `optional_user` dependencies
+- [x] CSRF check: cookie-auth mutating requests need `X-Requested-With: XMLHttpRequest` else 403
 
 **Endpoints**
-- [ ] `POST /auth/register` → 201 + cookie; duplicate → 409
-- [ ] `POST /auth/login` → same 401 for wrong pw & unknown email (verify dummy hash for timing)
-- [ ] `POST /auth/logout` → 204
-- [ ] `GET /auth/me` → user or 401
-- [ ] Rate-limit login/register per IP **and** per email (429)
+- [x] `POST /auth/register` → 201 + cookie; duplicate → 409
+- [x] `POST /auth/login` → same 401 for wrong pw & unknown email (verify dummy hash for timing)
+- [x] `POST /auth/logout` → 204
+- [x] `GET /auth/me` → user or 401
+- [x] Rate-limit login/register per IP **and** per email (429)
 
 **Links changes**
-- [ ] `POST /links` requires login + CSRF, sets `owner_id`, rate limit keyed by user id
-- [ ] `GET /links?limit&offset` → `{items, total}`, own only, newest first, max 100
-- [ ] `GET /links/{code}` owner only; others & owner-less → 404
-- [ ] Confirm `GET /{code}` redirect still public
+- [x] `POST /links` requires login + CSRF, sets `owner_id`, rate limit keyed by user id
+- [x] `GET /links?limit&offset` → `{items, total}`, own only, newest first, max 100
+- [x] `GET /links/{code}` owner only; others & owner-less → 404
+- [x] Confirm `GET /{code}` redirect still public
 
 **CORS**
-- [ ] `allow_credentials=True`, methods GET/POST/PATCH/DELETE, headers Content-Type + X-Requested-With, explicit origins
+- [x] `allow_credentials=True`, methods GET/POST/PATCH/DELETE, headers Content-Type + X-Requested-With, explicit origins
 
 **Tests** (set JWT via explicit `Cookie` header; `from conftest import …`)
-- [ ] Register: ok, duplicate, weak password, bad email
-- [ ] Login: ok, wrong pw, unknown email
-- [ ] Cookie attributes; logout; `/me`
-- [ ] Anonymous create → 401; missing CSRF → 403; `owner_id` set
-- [ ] Other user's link → 404; pagination
-- [ ] Login rate limit
-- [ ] Expired / tampered JWT → 401, plus a valid-token → 200 sanity check
-- [ ] Verify migrations on real Postgres: `upgrade head` → `downgrade base` → `upgrade head`
-- [ ] Finish: green checks, README, commit
+- [x] Register: ok, duplicate, weak password, bad email
+- [x] Login: ok, wrong pw, unknown email
+- [x] Cookie attributes; logout; `/me`
+- [x] Anonymous create → 401; missing CSRF → 403; `owner_id` set
+- [x] Other user's link → 404; pagination
+- [x] Login rate limit
+- [x] Expired / tampered JWT → 401, plus a valid-token → 200 sanity check
+- [x] Verify migrations on real Postgres: `upgrade head` → `downgrade base` → `upgrade head`
+- [x] Finish: green checks, README, commit
 
 ---
 

@@ -1,6 +1,11 @@
+import logging
+import secrets
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+log = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -17,6 +22,22 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 30
     auto_create_tables: bool = True
     click_flush_seconds: float = 2.0
+    # Accounts / sessions
+    secret_key: str = ""
+    session_days: int = 7
+    cookie_secure: bool = True
+    login_rate_limit_per_minute: int = 10
+
+    @model_validator(mode="after")
+    def _check(self) -> "Settings":
+        if "*" in self.cors_origins:
+            raise ValueError("CORS_ORIGINS must list explicit origins ('*' not allowed)")
+        if not self.secret_key:
+            # Dev convenience only: sessions won't survive a restart and aren't shared
+            # between workers. docker-compose refuses to start without SECRET_KEY.
+            self.secret_key = secrets.token_urlsafe(32)
+            log.warning("SECRET_KEY is not set; using a random key (dev only)")
+        return self
 
 
 @lru_cache

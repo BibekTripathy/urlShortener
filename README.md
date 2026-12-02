@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 04:39 UTC_
+_Last run: 2026-12-02 04:45 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 48 | 48 | 0 | 0.43s | ✅ pass |
-| Frontend (vitest) | 11 | 11 | 0 | 0.46s | ✅ pass |
+| Backend (pytest) | 90 | 90 | 0 | 4.13s | ✅ pass |
+| Frontend (vitest) | 11 | 11 | 0 | 0.44s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -30,7 +30,7 @@ How the hot path stays fast:
 browser ──► nginx (web)
              ├─ /, /app, /app/*, /assets/* → static React build (SPA)
              └─ /api/*, /{code}, /docs     → FastAPI (api) ──► Redis (hot redirects)
-                                                         └──► PostgreSQL (links)
+                                                         └──► PostgreSQL (users, links)
 ```
 
 - **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the API as a short code, so all frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
@@ -41,14 +41,27 @@ browser ──► nginx (web)
 
 ## API (v1)
 
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/api/v1/links` | body `{url, alias?, expires_in_days?}` → `201` link |
-| `GET` | `/api/v1/links/{code}` | link info and click count |
-| `GET` | `/{code}` | `302` to target · `404` unknown · `410` expired |
-| `GET` | `/healthz` | liveness |
+Creating and viewing links requires an account. Sessions are a JWT (HS256, `sub` + `exp`)
+in the cookie `shrt_session` (httpOnly, `SameSite=Lax`, `Path=/`, `Secure` unless
+`COOKIE_SECURE=false`). **CSRF:** every cookie-authenticated `POST`/`PATCH`/`PUT`/`DELETE`
+must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 
-Interactive docs at `/docs`. Errors: `409` alias taken, `422` invalid input, `429` rate limited.
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/auth/register` | – | body `{email, password}` (8–128 chars) → `201` user + session cookie · `409` email taken |
+| `POST` | `/api/v1/auth/login` | – | body `{email, password}` → `200` user + cookie · `401` "invalid email or password" (same for unknown email) |
+| `POST` | `/api/v1/auth/logout` | cookie | `204`, clears the cookie |
+| `GET` | `/api/v1/auth/me` | cookie | current user · `401` if not logged in |
+| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?}` → `201` link owned by you |
+| `GET` | `/api/v1/links?limit=20&offset=0` | cookie | `{items, total}`: your links, newest first, `limit` ≤ 100 |
+| `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it |
+| `GET` | `/{code}` | public | `302` to target · `404` unknown · `410` expired |
+| `GET` | `/healthz` | public | liveness |
+
+Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF header, `409` alias/email taken,
+`422` invalid input, `429` rate limited. Emails are stored stripped and lower-cased; passwords are hashed
+with Argon2. Links created before accounts existed (v0.1) have no owner: they still redirect, but no one can
+view or manage them. Login and register are rate-limited per IP **and** per email.
 
 ## Local development
 
@@ -81,7 +94,7 @@ In dev/tests `AUTO_CREATE_TABLES=true` still creates tables directly with `creat
 ## Deploy
 
 ```bash
-cp .env.example .env     # set POSTGRES_PASSWORD and BASE_URL (your public domain)
+cp .env.example .env     # set POSTGRES_PASSWORD, SECRET_KEY and BASE_URL (your public domain)
 docker compose up -d --build
 ```
 
@@ -95,8 +108,12 @@ The app is served on `PORT` (default 8080). Put it behind a TLS-terminating prox
 | `DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | `postgresql+asyncpg://…` in prod |
 | `REDIS_URL` | – | unset → in-process LRU cache |
 | `BASE_URL` | `http://localhost:8000` | used to build `short_url` |
-| `CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list |
+| `CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list of explicit origins (`*` rejected: credentials are allowed) |
 | `CODE_LENGTH` | `7` | base62 → 3.5×10¹² codes |
-| `RATE_LIMIT_PER_MINUTE` | `30` | link creations per IP (shared across workers via Redis) |
+| `RATE_LIMIT_PER_MINUTE` | `30` | link creations per user (shared across workers via Redis) |
+| `SECRET_KEY` | random (dev only, logs a warning) | signs session JWTs; **required** by docker compose. Set the same value on every worker |
+| `SESSION_DAYS` | `7` | session cookie / JWT lifetime |
+| `COOKIE_SECURE` | `true` | `Secure` flag on the session cookie; set `false` only for plain-HTTP dev on a non-localhost host |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | `10` | login and register attempts, per IP and per email |
 | `AUTO_CREATE_TABLES` | `true` | `create_all` on startup (dev/tests); `false` in Docker, where migrations run instead |
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |

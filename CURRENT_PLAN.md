@@ -99,7 +99,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
   - Lesson: with httpx's test client, set the JWT via an explicit `Cookie` header. A jar cookie on host `test` is silently not sent.
   - Keep a valid-token returns 200 sanity check, so the tests can't pass for the wrong reason.
   - Lesson: `tests/` is not a package, so use `from conftest import …`.
-- Still to verify: migrations on real Postgres (`upgrade head`, `downgrade base`, `upgrade head`).
+- Verified on real Postgres 2026-12-02 (local `postgres` binaries, no Docker): `upgrade head` → `downgrade base` → `upgrade head`, `downgrade 0001` → `upgrade head`, `alembic check` clean.
 
 ---
 

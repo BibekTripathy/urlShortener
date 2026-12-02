@@ -3,11 +3,11 @@ import string
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Link
+from .models import Link, User
 
 ALPHABET = string.ascii_letters + string.digits
 
@@ -40,12 +40,23 @@ def is_expired(expires_at: datetime | None) -> bool:
 
 
 async def create_link(
-    s: AsyncSession, url: str, alias: str | None, expires_in_days: int | None, code_len: int
+    s: AsyncSession,
+    url: str,
+    alias: str | None,
+    expires_in_days: int | None,
+    code_len: int,
+    owner_id: int | None = None,
 ) -> Link:
     expires_at = datetime.now(UTC) + timedelta(days=expires_in_days) if expires_in_days else None
     attempts = 1 if alias else 5
     for _ in range(attempts):
-        link = Link(code=alias or new_code(code_len), url=url, expires_at=expires_at, clicks=0)
+        link = Link(
+            code=alias or new_code(code_len),
+            url=url,
+            expires_at=expires_at,
+            clicks=0,
+            owner_id=owner_id,
+        )
         s.add(link)
         try:
             await s.commit()
@@ -60,3 +71,32 @@ async def create_link(
 async def get_link(s: AsyncSession, code: str) -> Link | None:
     return (await s.execute(select(Link).where(Link.code == code))).scalar_one_or_none()
 
+
+
+async def list_links(
+    s: AsyncSession, owner_id: int, limit: int, offset: int
+) -> tuple[list[Link], int]:
+    total = await s.scalar(select(func.count()).select_from(Link).where(Link.owner_id == owner_id))
+    rows = await s.scalars(
+        select(Link)
+        .where(Link.owner_id == owner_id)
+        .order_by(Link.created_at.desc(), Link.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(rows), total or 0
+
+
+async def get_user_by_email(s: AsyncSession, email: str) -> User | None:
+    return (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
+
+
+async def create_user(s: AsyncSession, email: str, password_hash: str) -> User:
+    user = User(email=email, password_hash=password_hash)
+    s.add(user)
+    try:
+        await s.commit()
+    except IntegrityError:
+        await s.rollback()
+        raise LinkError(409, "email already registered") from None
+    return user

@@ -11,3 +11,10 @@ Test failures hit during development: test, error, root cause, then the fix.
   cannot run inside pytest-asyncio's running loop (same lesson as init_db).
 - Fix: run the setup upgrade via `await asyncio.to_thread(command.upgrade, ...)`, mirroring
   `init_db`. Suite green (45 passed).
+
+## M1a — Accounts backend
+
+No test failures during this step (90 backend, 11 frontend passing).
+Migrations verified on a temporary local PostgreSQL (Docker daemon unavailable):
+`upgrade head` → `downgrade base` → `upgrade head`, plus `downgrade 0001` → `upgrade head`;
+`alembic check` reports no drift and a v0.1 row survives the upgrade with `owner_id = NULL`.

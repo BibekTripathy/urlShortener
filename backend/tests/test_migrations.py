@@ -111,3 +111,49 @@ async def test_init_db_gives_up_when_unreachable(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         await init_db.wait_for_db(init_db.Database(f"sqlite+aiosqlite:///{tmp_path}/x.db"),
                                   attempts=2, delay=0)
+
+
+def _columns(sync_url, table) -> set[str]:
+    eng = create_engine(sync_url)
+    try:
+        return {c["name"] for c in inspect(eng).get_columns(table)}
+    finally:
+        eng.dispose()
+
+
+def test_upgrade_0002_and_downgrade_to_0001_keeps_links(tmp_path):
+    path, url, sync_url = _urls(tmp_path)
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0001")
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO links (code, url, clicks, created_at) "
+            "VALUES ('old', 'https://old', 5, '2025-01-01')"
+        )
+
+    command.upgrade(cfg, "0002")
+    assert _version(path) == "0002"
+    assert "users" in _tables(sync_url)
+    assert "owner_id" in _columns(sync_url, "links")
+    eng = create_engine(sync_url)
+    try:
+        insp = inspect(eng)
+        fks = insp.get_foreign_keys("links")
+        assert [(fk["constrained_columns"], fk["referred_table"]) for fk in fks] == [
+            (["owner_id"], "users")
+        ]
+        idx = {i["name"]: i for i in insp.get_indexes("links")}
+        assert "ix_links_owner_id" in idx and idx["ix_links_code"]["unique"]
+        assert {i["name"]: i for i in insp.get_indexes("users")}["ix_users_email"]["unique"]
+    finally:
+        eng.dispose()
+    with sqlite3.connect(path) as conn:  # v0.1 link survived the table rebuild, owner-less
+        assert conn.execute("SELECT clicks, owner_id FROM links WHERE code='old'").fetchone() \
+            == (5, None)
+
+    command.downgrade(cfg, "0001")
+    assert _version(path) == "0001"
+    assert _tables(sync_url) == {"links", "alembic_version"}
+    assert "owner_id" not in _columns(sync_url, "links")
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT clicks FROM links WHERE code='old'").fetchone() == (5,)

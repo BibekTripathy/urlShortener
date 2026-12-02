@@ -3,12 +3,10 @@
 from datetime import UTC, datetime
 
 import pytest
+from conftest import login_as, make_client, make_settings
 from fakeredis import FakeAsyncRedis
-from httpx import ASGITransport, AsyncClient
 
 from app.cache import RedisCache
-from app.config import Settings
-from app.main import create_app
 from app.ratelimit import RedisRateLimiter
 
 
@@ -44,16 +42,17 @@ async def test_redis_rate_limiter_shared_across_instances(redis):
 
 
 async def test_app_with_redis(tmp_path, redis):
-    s = Settings(database_url=f"sqlite+aiosqlite:///{tmp_path}/r.db", base_url="http://sho.rt",
-                 rate_limit_per_minute=2)
-    app = create_app(s, redis=redis)
-    transport = ASGITransport(app=app)
-    async with app.router.lifespan_context(app), AsyncClient(
-        transport=transport, base_url="http://t"
-    ) as c:
+    s = make_settings(tmp_path, "r.db", rate_limit_per_minute=2, login_rate_limit_per_minute=2)
+    async with make_client(s, redis=redis) as c:
+        await login_as(c)
         r = await c.post("/api/v1/links", json={"url": "https://example.com"})
         code = r.json()["code"]
         assert await redis.get(f"l:{code}") is not None
         assert (await c.get(f"/{code}")).headers["location"] == "https://example.com"
         await c.post("/api/v1/links", json={"url": "https://example.com"})
         assert (await c.post("/api/v1/links", json={"url": "https://e.com"})).status_code == 429
+        # auth limiter is Redis-backed too: 2 per minute per IP/email
+        bad = {"email": "user@example.com", "password": "wrong-password"}
+        codes = [(await c.post("/api/v1/auth/login", json=bad)).status_code for _ in range(3)]
+        assert codes == [401, 401, 429]
+        assert await redis.keys("rl:login:email:user@example.com:*")
