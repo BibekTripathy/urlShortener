@@ -1,0 +1,164 @@
+# urlShortener — current plan (as of 2026-12-02)
+
+## Where things stand
+
+On GitHub: the **v0.1 prototype** (FastAPI API, React frontend, Docker/nginx deploy, 29 backend and 8 frontend tests passing).
+
+Built in the cloud session but **never pushed** (GitHub returned 403), so it is **not in your repo**:
+
+| Step | What | Result there |
+|---|---|---|
+| M0a | Alembic migrations + `cache.delete()` | done, 34 backend tests ✅ |
+| M0b | react-router, UI pages under `/app/*`, nginx, `app` alias reserved | done, 37 backend + 11 frontend ✅ |
+| M1a | User accounts backend, login required to create links | done, 83 backend + 11 frontend ✅ |
+
+Redo these locally using the specs below; the "lessons" notes record the bugs hit the first time.
+
+## Decisions (agreed)
+
+1. **Login required** to create links. So accounts come right after the foundations, since every link needs an owner. No manage tokens, no "claim anonymous links" endpoint. Old v0.1 links keep `owner_id = NULL`: they still redirect, but nobody can edit them.
+2. **No country/geo data** in analytics.
+3. **Email verification and password reset deferred.** They will use Google SMTP later. Leave room for `users.email_verified_at`.
+4. **No unique-visitor tracking.** Totals and per-day counts only.
+5. **Deploy after all features are built.**
+
+## Build order
+
+M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5 custom domains → M6 bulk
+
+## Process for every step
+
+- Small steps, one at a time (backend and frontend separately where it makes sense).
+- Every step adds tests.
+- If a test fails: **first** log it in `results/DEVLOG.md` (test, error, root cause), **then** fix it and add a "Fix:" line. Investigate; don't retry blindly.
+- Finish green with `bash scripts/run_tests.sh` (+ `ruff check`, `npm run lint`, `npm run build`), update README, one commit per step.
+
+---
+
+## M0a — Migrations + cache delete (backend)
+
+- `uv add alembic`; `backend/alembic.ini` + `backend/migrations/`:
+  - Async `env.py` that reads the URL from Settings, unless the Config already has `sqlalchemy.url` set (tests set it).
+  - `target_metadata = Base.metadata` and `render_as_batch=True`, for SQLite ALTERs.
+- Revision `0001` is the baseline: the current `links` table plus the unique index `ix_links_code`.
+- `app/init_db.py` runs `alembic upgrade head` through `asyncio.to_thread(command.upgrade, …)`, keeping the wait-for-DB retry loop.
+- Lesson: `env.py` uses `asyncio.run`, so calling it from inside a running loop fails.
+- **Existing DBs without `alembic_version`:**
+  - Only `links` present (a v0.1 DB): stamp `0001`, then upgrade.
+  - `users` also present (a dev DB made by `create_all`): stamp `head`.
+- Keep `create_all` (`auto_create_tables`) for tests and dev.
+- The Dockerfile copies `alembic.ini` and `migrations/`.
+- `Cache` protocol, `MemoryCache` and `RedisCache` gain `delete(code)`.
+- **Tests:**
+  - Cache delete, and that deleting a missing key is a no-op.
+  - Upgrade head on a temporary SQLite file, then `compare_metadata` reports no diffs and `downgrade base` works.
+  - `init_db` on a fresh DB, run twice to check it's idempotent.
+  - Stamping a v0.1 DB.
+  - Lesson: build a true v0.1 DB by upgrading to `0001` and dropping `alembic_version`. Don't use `create_all` for it.
+
+## M0b — Routing (frontend + nginx)
+
+- Problem: nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the API as a short code, so SPA pages must live under `/app/*`.
+- `react-router` v7 (`npm install react-router@7`; plain install now pulls v8).
+  - `App.tsx` is the router shell (shared header/footer), wrapped in `BrowserRouter` in `main.tsx`.
+  - `pages/Home.tsx` is the old App body.
+  - `/app` redirects to `/`; unknown paths show `pages/NotFound.tsx`.
+- nginx: add `location = /app` and `location ^~ /app/`, both `try_files … /index.html` with `Cache-Control: no-cache`.
+  - Don't use a bare `^~ /app`: it would also capture short codes like `/apple`.
+- Add `"app"` to `RESERVED` aliases in `schemas.py`.
+- **Tests:**
+  - Backend: alias `app`/`APP`/`App` returns 422.
+  - Frontend: `/` renders the form, `/app` renders home, `/app/does-not-exist` renders NotFound with a link home.
+  - Existing tests are wrapped in `MemoryRouter`.
+
+## M1a — Accounts backend
+
+- Dependencies: `argon2-cffi`, `pyjwt`, `email-validator`.
+- **Model and migration `0002`:**
+  - `users(id, email unique, password_hash, created_at)`. Email is stored stripped and lowercased.
+  - `links.owner_id`: nullable FK to users, indexed.
+- **Config:**
+  - `SECRET_KEY`: random with a warning if unset in dev. Compose requires it.
+  - `SESSION_DAYS=7`, `COOKIE_SECURE=true`, `LOGIN_RATE_LIMIT_PER_MINUTE=10`.
+- **Auth:**
+  - Argon2 hashing, run in a thread. Passwords are 8–128 characters.
+  - The session is a JWT (HS256, `sub`, `exp`) in the cookie `shrt_session`: httpOnly, SameSite=Lax, Path=/, Secure per config.
+  - CSRF: cookie-authenticated POST/PATCH/PUT/DELETE must send `X-Requested-With: XMLHttpRequest`, otherwise 403.
+- **Endpoints:**
+  - `POST /api/v1/auth/register`: 201 and sets the cookie. A duplicate email returns 409.
+  - `POST /api/v1/auth/login`: wrong password and unknown email both return the same 401 "invalid email or password". For unknown emails, verify against a dummy hash so timing matches.
+  - `POST /api/v1/auth/logout` returns 204. `GET /api/v1/auth/me` returns the user, or 401.
+  - Login and register are rate-limited per IP **and** per email (429).
+- **Links:**
+  - `POST /api/v1/links` requires login and the CSRF header, and sets `owner_id`. Its rate limit is keyed by user id.
+  - `GET /api/v1/links?limit=20&offset=0` returns `{items, total}`: own links only, newest first, at most 100.
+  - `GET /api/v1/links/{code}` is owner only. Everyone else, and owner-less v0.1 links, get 404.
+  - `GET /{code}` redirect stays public.
+- **CORS:** `allow_credentials=True`; methods GET/POST/PATCH/DELETE; headers Content-Type and X-Requested-With; explicit origins only.
+- **Tests:** register, duplicate, weak password, bad email; login and its failure cases; cookie attributes; logout; `/me`; anonymous create (401); missing CSRF header (403); `owner_id` set; another user's link (404); pagination; login rate limit; expired or tampered JWT; migration to `0002` and back down to `0001`.
+  - Lesson: with httpx's test client, set the JWT via an explicit `Cookie` header. A jar cookie on host `test` is silently not sent.
+  - Keep a valid-token returns 200 sanity check, so the tests can't pass for the wrong reason.
+  - Lesson: `tests/` is not a package, so use `from conftest import …`.
+- Still to verify: migrations on real Postgres (`upgrade head`, `downgrade base`, `upgrade head`).
+
+---
+
+## M1b — Accounts frontend (next)
+
+- Pages `/app/login`, `/app/register` and `/app/dashboard`. The dashboard lists my links with search and sorting by clicks or date, using `GET /api/v1/links`.
+- API client: `credentials: 'include'`, plus `X-Requested-With: XMLHttpRequest` on every mutating request. Handle 401 by redirecting to login.
+- Auth state comes from `GET /auth/me` on load. The header shows login/register or email and logout.
+- The shorten form appears only when logged in; otherwise show a prompt to log in. The local-storage "recent" list is replaced by the dashboard.
+- **Tests:** form validation, login success and failure messages, redirect on 401, dashboard rendering and pagination, header state.
+
+## M2 — Click analytics
+
+- **Data:**
+  - `clicks(id, link_id FK indexed, ts indexed, referrer_host, device, browser, os, source)`. No IP and no full user agent.
+  - The user agent is reduced to buckets by a small built-in parser: desktop, mobile, tablet or bot.
+  - Keep `links.clicks` as a fast counter. Bots are recorded but not counted.
+- **Write path:** the redirect returns immediately, and a background task inserts the click and bumps the counter in one transaction.
+- **API:** `GET /api/v1/links/{code}/stats?days=7|30|90`, owner only. Returns `{total, by_day (zero-filled), referrers, devices, browsers, os, sources}`, aggregated with SQL `GROUP BY`.
+- **Frontend:** `/app/links/:code` stats page with an inline SVG line chart (no chart library), breakdown lists and a range toggle. It's linked from the dashboard.
+- **Tests:** user-agent parsing table, click row written on redirect, bot excluded from the count, aggregation and zero-fill, owner-only access, frontend render.
+
+## M3 — QR codes
+
+- `GET /api/v1/links/{code}/qr?format=svg|png&size=…` using `segno` (pure Python). It encodes `short_url?src=qr`, so the redirect records the source as "qr" in analytics. It's owner only and cacheable.
+- **Frontend:** QR preview on the stats page and dashboard, with SVG and PNG downloads.
+- **Tests:** valid SVG and PNG output, unknown code returns 404, bad format returns 422, `src=qr` is recorded.
+
+## M4 — Edit / delete
+
+- `PATCH /api/v1/links/{code}` accepts `url` and/or `expires_at` (null means never). The code itself can't change. It uses the same URL validation as create.
+- `DELETE /api/v1/links/{code}` is a soft delete (`deleted_at`). Redirects then return **410 Gone**, and the code stays reserved.
+- Owner only. Both operations call `cache.delete(code)`, so the change is live immediately. With Redis this applies across workers; the in-memory cache only applies per process.
+- **Frontend:** edit dialog and a delete confirm, on the dashboard and stats page.
+- **Tests:** non-owner gets 404 or 403; an edit applies to the next redirect (cache invalidated); a deleted link returns 410 even on a cache hit; validation.
+
+## M5 — Custom domains
+
+- `domains(id, hostname unique, owner_id, verified_at, verification_token, created_at)`. The primary `BASE_URL` host is seeded as the default row.
+  - `links.domain_id` becomes NOT NULL, and uniqueness moves to `(domain_id, code)`. This needs a data migration.
+- **Verify:** the user sets the TXT record `_shrt-verify.<host>` to a token and adds a CNAME to the service. `POST /api/v1/domains/{id}/verify` checks it with `dnspython`. Unverified domains never redirect.
+- **Redirects** are looked up by `Host` header. Cache keys become `host:code`. On a custom host, `/` redirects to the main site, and `/app`, `/api` and docs are not served.
+- The loop check covers every verified domain. `POST /links` accepts a `domain_id`, which must be owned and verified.
+- **API:**
+  - `GET`/`POST`/`DELETE /api/v1/domains` and `POST /api/v1/domains/{id}/verify`.
+  - Deleting a domain that still has links returns 409, unless `?delete_links=true` is passed.
+  - `GET /api/v1/domains/allowed?domain=` is for Caddy on-demand TLS at deploy time.
+- **Frontend:** domains page with DNS instructions and verify status, and a domain picker in the shorten form.
+- **Tests:** verification with a mocked resolver; unverified host returns 404; the same code on two domains; cache isolation; loop check; ownership; the `allowed` endpoint.
+
+## M6 — Bulk creation
+
+- `POST /api/v1/links/bulk` takes up to 100 items `{url, alias?, expires_in_days?, domain_id?}` and requires login.
+  - Results are reported per item. Each item gets its own savepoint, and the response is always 200.
+  - The rate limit counts each item.
+- `GET /api/v1/links/export.csv` streams my links. Cells starting with `= + - @` are guarded against formula injection.
+- **Frontend:** paste URLs or upload a CSV (`url[,alias,expires_in_days]`), preview with validation, submit, then a per-row results table with a CSV download.
+- **Tests:** a mixed valid, invalid and duplicate batch; 101 items returns 422; auth required; per-item rate limit; CSV escaping; frontend CSV parsing.
+
+## After M6
+
+Deploy: VPS + docker compose, Caddy in front for TLS (including on-demand TLS for custom domains), Google SMTP for email verification and password reset.

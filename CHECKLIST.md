@@ -1,0 +1,234 @@
+# urlShortener — implementation checklist
+
+Derived from `CURRENT_PLAN.md`. Each box is meant to be one small sitting.
+After **every step (M0a, M0b, …)**: `bash scripts/run_tests.sh`, `ruff check`, `npm run lint`, `npm run build` → update README → one commit.
+If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **before** fixing, then add a "Fix:" line.
+
+---
+
+## M0a — Migrations + cache delete (backend)
+
+**Cache delete**
+- [ ] Add `delete(code)` to the `Cache` protocol
+- [ ] Implement `MemoryCache.delete` (missing key = no-op)
+- [ ] Implement `RedisCache.delete`
+- [ ] Tests: delete removes key; deleting missing key is a no-op (both caches)
+
+**Alembic setup**
+- [ ] `uv add alembic`
+- [ ] Create `backend/alembic.ini` and `backend/migrations/` (`alembic init -t async`)
+- [ ] `env.py`: read URL from Settings unless `sqlalchemy.url` is already set in Config
+- [ ] `env.py`: `target_metadata = Base.metadata`, `render_as_batch=True`
+- [ ] Revision `0001` baseline: `links` table + unique index `ix_links_code`
+- [ ] Test: upgrade head on temp SQLite → `compare_metadata` has no diffs → `downgrade base` works
+
+**init_db**
+- [ ] `init_db.py` runs `command.upgrade(cfg, "head")` via `asyncio.to_thread` (env.py uses `asyncio.run` — can't run inside the loop)
+- [ ] Keep the wait-for-DB retry loop
+- [ ] Detect DB without `alembic_version`: only `links` → stamp `0001` then upgrade
+- [ ] Detect DB without `alembic_version`: `users` present too → stamp `head`
+- [ ] Keep `auto_create_tables` (`create_all`) path for tests/dev
+- [ ] Tests: fresh DB init; init twice (idempotent); stamping a v0.1 DB (build it via upgrade to `0001` + drop `alembic_version`, **not** `create_all`)
+
+**Docker**
+- [ ] Dockerfile copies `alembic.ini` and `migrations/`
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M0b — Routing (frontend + nginx)
+
+**Backend**
+- [ ] Add `"app"` to `RESERVED` in `schemas.py`
+- [ ] Test: alias `app` / `APP` / `App` → 422
+
+**Frontend router**
+- [ ] `npm install react-router@7` (pin v7)
+- [ ] Move current `App` body into `pages/Home.tsx`
+- [ ] `App.tsx` becomes router shell with shared header/footer
+- [ ] Wrap in `BrowserRouter` in `main.tsx`
+- [ ] Routes: `/` → Home, `/app` → redirect to `/`, `*` → `pages/NotFound.tsx` (with link home)
+- [ ] Wrap existing tests in `MemoryRouter`
+- [ ] Tests: `/` renders form; `/app` renders home; `/app/does-not-exist` renders NotFound
+
+**nginx**
+- [ ] Add `location = /app` with `try_files … /index.html` + `Cache-Control: no-cache`
+- [ ] Add `location ^~ /app/` the same way (NOT bare `^~ /app` — would swallow `/apple`)
+- [ ] Manually check `/apple`-style short code still hits the API
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M1a — Accounts backend
+
+**Setup**
+- [ ] `uv add argon2-cffi pyjwt email-validator`
+- [ ] Config: `SECRET_KEY` (random + warning if unset in dev), `SESSION_DAYS=7`, `COOKIE_SECURE=true`, `LOGIN_RATE_LIMIT_PER_MINUTE=10`
+- [ ] Make compose require `SECRET_KEY`
+
+**Model + migration**
+- [ ] `User` model: `id, email (unique), password_hash, created_at` (leave room for `email_verified_at`)
+- [ ] `links.owner_id`: nullable FK → users, indexed
+- [ ] Migration `0002`
+- [ ] Test: upgrade to `0002` and downgrade to `0001`
+
+**Auth core**
+- [ ] Email normalisation (strip + lowercase)
+- [ ] Password hash/verify with Argon2 in a thread; length 8–128
+- [ ] JWT encode/decode (HS256, `sub`, `exp`)
+- [ ] Cookie helper: `shrt_session`, httpOnly, SameSite=Lax, Path=/, Secure per config
+- [ ] `current_user` / `optional_user` dependencies
+- [ ] CSRF check: cookie-auth mutating requests need `X-Requested-With: XMLHttpRequest` else 403
+
+**Endpoints**
+- [ ] `POST /auth/register` → 201 + cookie; duplicate → 409
+- [ ] `POST /auth/login` → same 401 for wrong pw & unknown email (verify dummy hash for timing)
+- [ ] `POST /auth/logout` → 204
+- [ ] `GET /auth/me` → user or 401
+- [ ] Rate-limit login/register per IP **and** per email (429)
+
+**Links changes**
+- [ ] `POST /links` requires login + CSRF, sets `owner_id`, rate limit keyed by user id
+- [ ] `GET /links?limit&offset` → `{items, total}`, own only, newest first, max 100
+- [ ] `GET /links/{code}` owner only; others & owner-less → 404
+- [ ] Confirm `GET /{code}` redirect still public
+
+**CORS**
+- [ ] `allow_credentials=True`, methods GET/POST/PATCH/DELETE, headers Content-Type + X-Requested-With, explicit origins
+
+**Tests** (set JWT via explicit `Cookie` header; `from conftest import …`)
+- [ ] Register: ok, duplicate, weak password, bad email
+- [ ] Login: ok, wrong pw, unknown email
+- [ ] Cookie attributes; logout; `/me`
+- [ ] Anonymous create → 401; missing CSRF → 403; `owner_id` set
+- [ ] Other user's link → 404; pagination
+- [ ] Login rate limit
+- [ ] Expired / tampered JWT → 401, plus a valid-token → 200 sanity check
+- [ ] Verify migrations on real Postgres: `upgrade head` → `downgrade base` → `upgrade head`
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M1b — Accounts frontend
+
+- [ ] API client: `credentials: 'include'`, `X-Requested-With` on mutating requests, 401 → redirect to login
+- [ ] Auth context: load from `GET /auth/me` on startup
+- [ ] Header: login/register links, or email + logout
+- [ ] `/app/register` page with validation
+- [ ] `/app/login` page with success/failure messages
+- [ ] Home: shorten form only when logged in, else login prompt
+- [ ] Remove local-storage "recent" list
+- [ ] `/app/dashboard`: list my links with pagination
+- [ ] Dashboard: search
+- [ ] Dashboard: sort by clicks / date
+- [ ] Tests: form validation, login success/failure, 401 redirect, dashboard render + pagination, header state
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M2 — Click analytics
+
+**Backend**
+- [ ] UA parser: device (desktop/mobile/tablet/bot), browser, os
+- [ ] Test: UA parsing table
+- [ ] `Click` model `(id, link_id FK idx, ts idx, referrer_host, device, browser, os, source)` — no IP, no full UA
+- [ ] Migration `0003`
+- [ ] Redirect: background task inserts click + bumps `links.clicks` in one transaction (bots recorded, not counted)
+- [ ] Read `?src=` into `source`
+- [ ] Tests: click row written on redirect; bot not counted
+- [ ] `GET /links/{code}/stats?days=7|30|90`, owner only
+- [ ] Aggregation queries via SQL `GROUP BY`: by_day (zero-filled), referrers, devices, browsers, os, sources
+- [ ] Tests: aggregation, zero-fill, owner-only
+
+**Frontend**
+- [ ] `/app/links/:code` stats page skeleton + range toggle
+- [ ] Inline SVG line chart component (no library)
+- [ ] Breakdown lists
+- [ ] Link from dashboard rows
+- [ ] Frontend render test
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M3 — QR codes
+
+- [ ] `uv add segno`
+- [ ] `GET /links/{code}/qr?format=svg|png&size=` encoding `short_url?src=qr`, owner only, cache headers
+- [ ] Tests: valid SVG, valid PNG, unknown code 404, bad format 422, `src=qr` recorded as source
+- [ ] Frontend: QR preview on stats page
+- [ ] Frontend: QR on dashboard + SVG/PNG download buttons
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M4 — Edit / delete
+
+**Backend**
+- [ ] `links.deleted_at` column + migration `0004`
+- [ ] `PATCH /links/{code}`: `url` and/or `expires_at` (null = never), same URL validation, code immutable
+- [ ] `DELETE /links/{code}`: soft delete
+- [ ] Redirect returns 410 for deleted links (including on cache hit); code stays reserved
+- [ ] Both call `cache.delete(code)`
+- [ ] Tests: non-owner 404/403; edit visible on next redirect; deleted → 410 even when cached; validation
+
+**Frontend**
+- [ ] Edit dialog (dashboard + stats page)
+- [ ] Delete confirm (dashboard + stats page)
+- [ ] Tests for both
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M5 — Custom domains
+
+**Data**
+- [ ] `Domain` model `(id, hostname unique, owner_id, verified_at, verification_token, created_at)`
+- [ ] Migration: create `domains`, seed `BASE_URL` host as default row
+- [ ] Data migration: backfill `links.domain_id`, make it NOT NULL
+- [ ] Move uniqueness from `code` to `(domain_id, code)`
+- [ ] Migration up/down test
+
+**API**
+- [ ] `GET` / `POST` / `DELETE /domains` (delete with links → 409 unless `?delete_links=true`)
+- [ ] `uv add dnspython`; `POST /domains/{id}/verify` checks TXT `_shrt-verify.<host>` (+ CNAME)
+- [ ] `GET /domains/allowed?domain=` for Caddy
+- [ ] `POST /links` accepts `domain_id` (must be owned + verified)
+
+**Redirect**
+- [ ] Look up link by `Host` header + code; unverified host → 404
+- [ ] Cache keys become `host:code`
+- [ ] On custom host: `/` → main site; `/app`, `/api`, docs not served
+- [ ] Loop check covers all verified domains
+
+**Tests**
+- [ ] Verify with mocked resolver; unverified host 404; same code on two domains; cache isolation; loop check; ownership; `allowed` endpoint
+
+**Frontend**
+- [ ] Domains page: add, DNS instructions, verify button/status, delete
+- [ ] Domain picker in shorten form
+- [ ] Finish: green checks, README, commit
+
+---
+
+## M6 — Bulk creation
+
+**Backend**
+- [ ] `POST /links/bulk` schema: ≤100 items `{url, alias?, expires_in_days?, domain_id?}`, login required
+- [ ] Per-item savepoint, per-item results, always 200
+- [ ] Rate limit counts each item
+- [ ] `GET /links/export.csv` streaming, guard cells starting with `= + - @`
+- [ ] Tests: mixed valid/invalid/duplicate batch; 101 items → 422; auth required; per-item rate limit; CSV escaping
+
+**Frontend**
+- [ ] Bulk page: paste URLs textarea
+- [ ] CSV upload + parser (`url[,alias,expires_in_days]`) + parser tests
+- [ ] Preview table with validation
+- [ ] Submit → per-row results table + CSV download
+- [ ] Finish: green checks, README, commit
+
+---
+
+## After M6 — Deploy
+- [ ] VPS + docker compose
+- [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)
+- [ ] Google SMTP: email verification (`email_verified_at`) and password reset
