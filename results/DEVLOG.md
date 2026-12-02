@@ -167,3 +167,10 @@ hosts as primary-domain aliases, `X-Real-IP` for login limits. Verified with a l
 (cached CLI 65.0.0, fake local project link, no login) and against a temporary local PostgreSQL:
 build-time migration to 0005, then redirects on the alias hosts with direct click rows (bot not
 counted). 261 backend and 80 frontend tests passing; ruff, oxlint and build clean.
+
+## Vercel — intermittent backend failure (verification run, 2026-12-02)
+
+- Test: unknown — one full `pytest -q` run after commit ccadb45 reported `1 failed, 260 passed`; the run only printed the summary line, so the test name was not captured.
+- Error: not captured.
+- Root cause: not found. 13 further full-suite runs and 25 runs of the timing-sensitive files (test_vercel, test_clicks, test_analytics, test_edit_delete) all passed. Likely a timing-dependent test (click flush / background task).
+- Status: UNRESOLVED (flaky, rare). Next time it appears, capture with `pytest -rf`.
