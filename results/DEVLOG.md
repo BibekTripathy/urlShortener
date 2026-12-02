@@ -71,3 +71,34 @@ cache path) and 0003↔0004 / pre-M4 stamping migration tests; frontend `LinkAct
 and stats page: edit PATCH updates the row, delete removes it / navigates to the dashboard, cancel and
 Escape send nothing). 169 backend and 51 frontend tests passing; `ruff check`, `npm run lint` and
 `npm run build` clean.
+
+## M5a — Custom domains (backend)
+
+### tests/test_migrations.py::test_init_db_fresh_and_idempotent
+- Error: `sqlite3.IntegrityError: NOT NULL constraint failed: links.domain_id`
+- Root cause: test fixture, not the code. The test inserts a raw `links` row after `upgrade
+  head` without a `domain_id`; since 0005 every link must belong to a domain (NOT NULL), which
+  is the intended schema.
+- Fix: the test inserts its row with the seeded primary domain's id
+  (`SELECT … id FROM domains WHERE owner_id IS NULL`).
+
+### tests/test_domains.py::test_add_and_list_domain
+- Error: `'created_at': '2026-12-02T05:15:08.293257' != '2026-12-02T05:15:08.293257Z'` (GET list vs POST)
+- Root cause: real (cosmetic) inconsistency. SQLite drops tzinfo, so a domain read back from
+  the DB has a naive `created_at` while the POST response serialized the in-memory aware value.
+
+### tests/test_domains.py::test_same_code_on_two_domains
+- Error: `assert (3, 2) == (2, 1)` (pending clicks for the custom vs primary `promo` link)
+- Root cause: test bug. The earlier `Location` assertions in the same test already performed one
+  redirect on each host, so the expected counts were one short; attribution per link is correct.
+- Fix (created_at): `DomainOut` values go through `as_utc()` (naive → UTC), so POST and GET agree.
+- Fix (click counts): expectations corrected to (3, 2) with a comment; stats/list totals likewise.
+  Backend green (221 passed).
+
+Notes: the primary host is seeded by 0005 from `BASE_URL` at migration time and reconciled with the
+current `BASE_URL` at every startup; `/links/{code}…` endpoints take `?domain_id=` and return 409 when a
+code is ambiguous across the user's domains; clicks are buffered by link id (new Redis keys
+`clicks:*:id`). Verified on a temporary local PostgreSQL: 0004 → 0005 seeds the host and backfills
+`domain_id`, `compare_metadata` has no drift, downgrade is refused while custom-domain links exist and
+otherwise restores the unique `ix_links_code` with links/clicks intact; the app creates the same alias on
+two hosts and resolves each by `Host`.

@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     session_days: int = 7
     cookie_secure: bool = True
     login_rate_limit_per_minute: int = 10
+    # Custom domains: the host a custom domain's CNAME must point to (default: BASE_URL's
+    # host). An A/AAAA record sharing an address with it is accepted too.
+    custom_domain_target: str | None = None
+    dns_timeout_seconds: float = 5.0
 
     @model_validator(mode="after")
     def _check(self) -> "Settings":

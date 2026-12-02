@@ -3,13 +3,17 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import auth_headers, make_client, make_settings, register
+from conftest import auth_headers, link_id, make_client, make_settings, register
 from fakeredis import FakeAsyncRedis
 
 from app.cache import TOMBSTONE
 from app.models import Link
 
 LINKS = "/api/v1/links"
+
+
+def key(code: str) -> str:
+    return f"sho.rt:{code}"  # cache key on the primary host
 
 
 async def shorten(client, **body) -> str:
@@ -47,7 +51,8 @@ async def test_owner_only(client, method):
 
 async def test_unknown_and_ownerless_404(auth_client):
     async with auth_client.app.state.db.sessionmaker() as s:
-        s.add(Link(code="oldlink", url="https://old.example", clicks=0, owner_id=None))
+        s.add(Link(code="oldlink", url="https://old.example", clicks=0, owner_id=None,
+                   domain_id=auth_client.app.state.primary_domain_id))
         await s.commit()
     for code in ("nope123", "oldlink"):
         assert (await auth_client.patch(f"{LINKS}/{code}", json={"url": "https://x.com"})) \
@@ -62,14 +67,14 @@ async def test_edit_url_applies_to_next_redirect(auth_client):
     code = await shorten(auth_client, url="https://before.example/")
     rr = await auth_client.get(f"/{code}")  # primes the cache
     assert rr.headers["location"] == "https://before.example/"
-    assert (await auth_client.app.state.cache.get(code))[0] == "https://before.example/"
+    assert (await auth_client.app.state.cache.get(key(code)))[0] == "https://before.example/"
 
     r = await auth_client.patch(f"{LINKS}/{code}", json={"url": "  https://after.example/x  "})
     assert r.status_code == 200, r.text
     data = r.json()
     assert data["code"] == code and data["url"] == "https://after.example/x"
     assert data["expires_at"] is None
-    assert await auth_client.app.state.cache.get(code) is None  # invalidated
+    assert await auth_client.app.state.cache.get(key(code)) is None  # invalidated
 
     rr = await auth_client.get(f"/{code}")
     assert rr.status_code == 302 and rr.headers["location"] == "https://after.example/x"
@@ -102,7 +107,7 @@ async def test_edit_revives_expired_link(auth_client):
             .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
         )
         await s.commit()
-    await auth_client.app.state.cache.delete(code)
+    await auth_client.app.state.cache.delete(key(code))
     assert (await auth_client.get(f"/{code}")).status_code == 410  # cached as expired
     assert (await auth_client.patch(f"{LINKS}/{code}", json={"expires_at": None})) \
         .status_code == 200
@@ -142,11 +147,11 @@ async def test_edit_with_redis_cache(tmp_path):
         code = await shorten(c, url="https://one.example")
         assert (await c.get(f"/{code}")).headers["location"] == "https://one.example"
         await c.patch(f"{LINKS}/{code}", json={"url": "https://two.example"})
-        assert await redis.get(f"l:{code}") is None
+        assert await redis.get(f"l:sho.rt:{code}") is None
         assert (await c.get(f"/{code}")).headers["location"] == "https://two.example"
         assert (await c.delete(f"{LINKS}/{code}")).status_code == 204
         assert (await c.get(f"/{code}")).status_code == 410
-        assert await c.app.state.cache.get(code) == TOMBSTONE
+        assert await c.app.state.cache.get(key(code)) == TOMBSTONE
         assert (await c.get(f"/{code}")).status_code == 410
 
 
@@ -159,15 +164,15 @@ async def c_login(c) -> None:
 async def test_delete_returns_410_even_when_cached(auth_client):
     code = await shorten(auth_client, url="https://gone.example")
     assert (await auth_client.get(f"/{code}")).status_code == 302  # cached
-    assert await auth_client.app.state.cache.get(code) is not None
+    assert await auth_client.app.state.cache.get(key(code)) is not None
 
     r = await auth_client.delete(f"{LINKS}/{code}")
     assert r.status_code == 204 and r.content == b""
-    assert await auth_client.app.state.cache.get(code) is None  # invalidated
+    assert await auth_client.app.state.cache.get(key(code)) is None  # invalidated
 
     first = await auth_client.get(f"/{code}")
     assert first.status_code == 410
-    assert await auth_client.app.state.cache.get(code) == TOMBSTONE
+    assert await auth_client.app.state.cache.get(key(code)) == TOMBSTONE
     second = await auth_client.get(f"/{code}")  # served from the tombstone
     assert second.status_code == 410
 
@@ -179,9 +184,10 @@ async def test_delete_returns_410_even_when_cached(auth_client):
 
 async def test_deleted_link_not_counted(auth_client):
     code = await shorten(auth_client, url="https://gone.example")
+    lid = await link_id(auth_client.app, code)
     await auth_client.delete(f"{LINKS}/{code}")
     await auth_client.get(f"/{code}")
-    assert await auth_client.app.state.clicks.pending(code) == 0
+    assert await auth_client.app.state.clicks.pending(lid) == 0
 
 
 async def test_deleted_link_hidden_everywhere(auth_client):

@@ -21,13 +21,15 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from .models import Click, Link
 
 log = logging.getLogger(__name__)
-PENDING = "clicks:pending"  # hash code -> counted (non-bot) clicks not yet in links.clicks
-EVENTS = "clicks:events"  # list of JSON ClickEvents not yet in the clicks table
+# Keyed by link id since M5 (codes are only unique per domain). New key names, so events
+# buffered by an older worker in the code-keyed format are never misread.
+PENDING = "clicks:pending:id"  # hash link_id -> counted (non-bot) clicks not in links.clicks
+EVENTS = "clicks:events:id"  # list of JSON ClickEvents not yet in the clicks table
 
 
 @dataclass(frozen=True)
 class ClickEvent:
-    code: str
+    link_id: int
     ts: float = field(default_factory=time.time)  # epoch seconds
     device: str = "other"
     browser: str = "Other"
@@ -50,7 +52,7 @@ class ClickEvent:
 @dataclass
 class Batch:
     events: list[ClickEvent]
-    counts: dict[str, int]  # code -> counter increment (bots excluded)
+    counts: dict[int, int]  # link_id -> counter increment (bots excluded)
 
     def __bool__(self) -> bool:
         return bool(self.events or self.counts)
@@ -58,22 +60,22 @@ class Batch:
 
 class ClickBuffer(Protocol):
     async def record(self, event: ClickEvent) -> None: ...
-    async def pending(self, code: str) -> int: ...
+    async def pending(self, link_id: int) -> int: ...
     async def drain(self) -> Batch: ...
 
 
 class MemoryClickBuffer:
     def __init__(self) -> None:
         self._events: list[ClickEvent] = []
-        self._c: Counter[str] = Counter()
+        self._c: Counter[int] = Counter()
 
     async def record(self, event: ClickEvent) -> None:
         self._events.append(event)
         if event.counted:
-            self._c[event.code] += 1
+            self._c[event.link_id] += 1
 
-    async def pending(self, code: str) -> int:
-        return self._c[code]
+    async def pending(self, link_id: int) -> int:
+        return self._c[link_id]
 
     async def drain(self) -> Batch:
         batch = Batch(self._events, dict(self._c))
@@ -93,11 +95,11 @@ class RedisClickBuffer:
         async with self._r.pipeline(transaction=True) as p:
             p.rpush(EVENTS, event.dumps())
             if event.counted:
-                p.hincrby(PENDING, event.code, 1)
+                p.hincrby(PENDING, str(event.link_id), 1)
             await p.execute()
 
-    async def pending(self, code: str) -> int:
-        return int(await self._r.hget(PENDING, code) or 0)
+    async def pending(self, link_id: int) -> int:
+        return int(await self._r.hget(PENDING, str(link_id)) or 0)
 
     async def drain(self) -> Batch:
         async with self._r.pipeline(transaction=True) as p:
@@ -105,9 +107,7 @@ class RedisClickBuffer:
             p.hgetall(PENDING)
             p.delete(EVENTS, PENDING)
             raw_events, raw_counts, _ = await p.execute()
-        counts = {
-            k.decode() if isinstance(k, bytes) else k: int(v) for k, v in raw_counts.items()
-        }
+        counts = {int(k): int(v) for k, v in raw_counts.items()}
         return Batch([ClickEvent.loads(e) for e in raw_events], counts)
 
 
@@ -117,14 +117,13 @@ async def flush(buf: ClickBuffer, sessionmaker: async_sessionmaker) -> int:
     if not batch:
         return 0
     async with sessionmaker() as s, s.begin():  # one transaction: rows + counters
-        codes = {e.code for e in batch.events}
-        ids: dict[str, int] = {}
-        if codes:
-            rows = await s.execute(select(Link.code, Link.id).where(Link.code.in_(codes)))
-            ids = {code: link_id for code, link_id in rows.all()}
+        wanted = {e.link_id for e in batch.events} | set(batch.counts)
+        ids: set[int] = set()
+        if wanted:
+            ids = set(await s.scalars(select(Link.id).where(Link.id.in_(wanted))))
         values = [
             {
-                "link_id": ids[e.code],
+                "link_id": e.link_id,
                 "ts": datetime.fromtimestamp(e.ts, UTC),
                 "referrer_host": e.referrer_host,
                 "device": e.device,
@@ -133,12 +132,15 @@ async def flush(buf: ClickBuffer, sessionmaker: async_sessionmaker) -> int:
                 "source": e.source,
             }
             for e in batch.events
-            if e.code in ids  # link vanished meanwhile: drop the event
+            if e.link_id in ids  # link vanished meanwhile (domain deleted): drop the event
         ]
         if values:
             await s.execute(insert(Click), values)
-        for code, n in sorted(batch.counts.items()):  # sorted -> consistent lock order
-            await s.execute(update(Link).where(Link.code == code).values(clicks=Link.clicks + n))
+        for link_id, n in sorted(batch.counts.items()):  # sorted -> consistent lock order
+            if link_id in ids:
+                await s.execute(
+                    update(Link).where(Link.id == link_id).values(clicks=Link.clicks + n)
+                )
     return sum(batch.counts.values())
 
 

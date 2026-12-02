@@ -182,26 +182,26 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## M5 — Custom domains
 
 **Data**
-- [ ] `Domain` model `(id, hostname unique, owner_id, verified_at, verification_token, created_at)`
-- [ ] Migration: create `domains`, seed `BASE_URL` host as default row
-- [ ] Data migration: backfill `links.domain_id`, make it NOT NULL
-- [ ] Move uniqueness from `code` to `(domain_id, code)`
-- [ ] Migration up/down test
+- [x] `Domain` model `(id, hostname unique, owner_id, verified_at, verification_token, created_at)`
+- [x] Migration: create `domains`, seed `BASE_URL` host as default row
+- [x] Data migration: backfill `links.domain_id`, make it NOT NULL
+- [x] Move uniqueness from `code` to `(domain_id, code)`
+- [x] Migration up/down test
 
 **API**
-- [ ] `GET` / `POST` / `DELETE /domains` (delete with links → 409 unless `?delete_links=true`)
-- [ ] `uv add dnspython`; `POST /domains/{id}/verify` checks TXT `_shrt-verify.<host>` (+ CNAME)
-- [ ] `GET /domains/allowed?domain=` for Caddy
-- [ ] `POST /links` accepts `domain_id` (must be owned + verified)
+- [x] `GET` / `POST` / `DELETE /domains` (delete with links → 409 unless `?delete_links=true`)
+- [x] `uv add dnspython`; `POST /domains/{id}/verify` checks TXT `_shrt-verify.<host>` (+ CNAME)
+- [x] `GET /domains/allowed?domain=` for Caddy
+- [x] `POST /links` accepts `domain_id` (must be owned + verified)
 
 **Redirect**
-- [ ] Look up link by `Host` header + code; unverified host → 404
-- [ ] Cache keys become `host:code`
-- [ ] On custom host: `/` → main site; `/app`, `/api`, docs not served
-- [ ] Loop check covers all verified domains
+- [x] Look up link by `Host` header + code; unverified host → 404
+- [x] Cache keys become `host:code`
+- [x] On custom host: `/` → main site; `/app`, `/api`, docs not served
+- [x] Loop check covers all verified domains
 
 **Tests**
-- [ ] Verify with mocked resolver; unverified host 404; same code on two domains; cache isolation; loop check; ownership; `allowed` endpoint
+- [x] Verify with mocked resolver; unverified host 404; same code on two domains; cache isolation; loop check; ownership; `allowed` endpoint
 
 **Frontend**
 - [ ] Domains page: add, DNS instructions, verify button/status, delete

@@ -90,7 +90,7 @@ async def test_expiry_bounds(auth_client):
 
 async def test_redirect_served_from_cache(auth_client):
     code = (await shorten(auth_client, url="https://example.com/cached")).json()["code"]
-    assert await auth_client.app.state.cache.get(code) is not None
+    assert await auth_client.app.state.cache.get(f"sho.rt:{code}") is not None
     assert (await auth_client.get(f"/{code}")).headers["location"] == "https://example.com/cached"
 
 

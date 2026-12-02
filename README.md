@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 05:05 UTC_
+_Last run: 2026-12-02 05:17 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 169 | 169 | 0 | 8.06s | ✅ pass |
-| Frontend (vitest) | 51 | 51 | 0 | 3.25s | ✅ pass |
+| Backend (pytest) | 221 | 221 | 0 | 15.92s | ✅ pass |
+| Frontend (vitest) | 51 | 51 | 0 | 4.39s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -52,14 +52,19 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `POST` | `/api/v1/auth/login` | – | body `{email, password}` → `200` user + cookie · `401` "invalid email or password" (same for unknown email) |
 | `POST` | `/api/v1/auth/logout` | cookie | `204`, clears the cookie |
 | `GET` | `/api/v1/auth/me` | cookie | current user · `401` if not logged in |
-| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?}` → `201` link owned by you |
+| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?, domain_id?}` → `201` link owned by you. `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host |
 | `GET` | `/api/v1/links?limit=20&offset=0` | cookie | `{items, total}`: your links, newest first, `limit` ≤ 100 |
-| `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it |
+| `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
 | `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires. Same URL checks as create; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
 | `DELETE` | `/api/v1/links/{code}` | cookie + CSRF | soft delete → `204`; `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/stats?days=7` | cookie | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` |
-| `GET` | `/{code}` | public | `302` to target · `404` unknown · `410` expired or deleted. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
+| `GET` | `/api/v1/domains` | cookie | `{primary: {id, hostname}, items: [...]}`: your custom domains with their DNS records (`txt_name`, `txt_value`, `cname_target`) and `verified` |
+| `POST` | `/api/v1/domains` | cookie + CSRF | body `{hostname}` → `201` unverified domain with its verification token · `422` invalid hostname · `409` already registered |
+| `POST` | `/api/v1/domains/{id}/verify` | cookie + CSRF | checks DNS → `200` verified domain · `422` with what is missing · `404` unless you own it |
+| `DELETE` | `/api/v1/domains/{id}?delete_links=false` | cookie + CSRF | `204` · `409` while it still has links, unless `delete_links=true` (then its links and their clicks are deleted permanently) |
+| `GET` | `/api/v1/domains/allowed?domain=` | public | `200` if the host is the primary host or a verified custom domain, else `404` (for Caddy on-demand TLS) |
+| `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired or deleted. Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
 | `GET` | `/healthz` | public | liveness |
 
 Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF header, `409` alias/email taken,
@@ -107,6 +112,41 @@ request, other workers catch up within `CACHE_TTL_SECONDS`). Deleting is a soft 
 redirect answers `410 Gone` (the redirect caches a tombstone, so cached hits are `410` too), and the code
 stays reserved, so creating a link with that alias returns `409`.
 
+### Custom domains
+
+Users can serve their short links from their own hostname (e.g. `go.example.com/promo`).
+
+1. `POST /api/v1/domains {"hostname": "go.example.com"}`. The hostname is lower-cased (IDN → punycode);
+   schemes, ports, paths, IP addresses, single-label names and the service's own host are rejected.
+2. Create two DNS records (values from the response):
+   - `TXT  _shrt-verify.go.example.com  "shrt-…token…"` (proves you control the domain)
+   - `CNAME go.example.com  <cname_target>` (the service host: `CUSTOM_DOMAIN_TARGET`, default the
+     `BASE_URL` host). Apex domains that can't have a CNAME may use A/AAAA records instead; they must
+     share an address with the target host.
+3. `POST /api/v1/domains/{id}/verify` looks both up with dnspython (the resolver is injectable, tests use
+   a fake). Until verified, the hostname serves nothing.
+4. Create links with `domain_id`. A code is unique **per domain** (`UNIQUE (domain_id, code)`), so the same
+   alias may exist on the primary host and on a custom domain.
+
+**Host-based redirects.** `GET /{code}` looks the link up by the request's `Host` (port and trailing dot
+ignored) plus the code: the primary host (from `BASE_URL`) or a verified custom domain; any other host →
+`404`. Cache keys are `host:code` (Redis `l:host:code`), so hosts never share entries; edit/delete
+invalidate the link's own host key, deleting a domain drops all of its keys. Buffered clicks are keyed by
+link id. On a custom domain `/` redirects to `BASE_URL`, and `/api/*`, `/app*`, `/docs`, `/redoc` and
+`/openapi.json` return `404` (only short codes are served there); unknown hosts, e.g. an internal name
+used by a proxy, still reach the API. The redirect-loop check rejects target URLs on the primary host or
+any verified custom domain.
+
+**The primary domain** is the `domains` row with no owner. Migration `0005` seeds it from `BASE_URL` as
+seen at migration time (fallback `localhost`) and assigns every existing link to it; at every startup the
+app reconciles that row with the current `BASE_URL` (renaming it if `BASE_URL` changed, so existing links
+follow), and refuses to start if the new host is registered as someone's custom domain. Downgrading below
+`0005` is refused while links on custom domains exist.
+
+**TLS.** With Caddy in front, use on-demand TLS and ask the API before issuing a certificate:
+`on_demand_tls { ask http://api:8000/api/v1/domains/allowed }`, and route custom hosts straight to the
+API (all their paths are redirects).
+
 ## Using the app
 
 | Page | What it does |
@@ -146,9 +186,10 @@ cd backend
 ```
 
 `app.init_db` stamps databases created before migrations existed: a v0.1 DB (only `links`)
-is stamped `0001` and upgraded; a dev DB built by `create_all` is stamped `head` if `links` has
-`deleted_at`, `0003` and upgraded if it has `clicks` but no `deleted_at` (pre-M4), or `0002` and upgraded
-if it only has `users` (pre-analytics).
+is stamped `0001` and upgraded; a dev DB built by `create_all` is stamped `head` if it has `domains`,
+`0004` and upgraded if `links` has `deleted_at` but there is no `domains` table (pre-M5), `0003` and
+upgraded if it has `clicks` but no `deleted_at` (pre-M4), or `0002` and upgraded if it only has `users`
+(pre-analytics).
 In dev/tests `AUTO_CREATE_TABLES=true` still creates tables directly with `create_all`.
 
 ## Deploy
@@ -167,7 +208,7 @@ The app is served on `PORT` (default 8080). Put it behind a TLS-terminating prox
 |---|---|---|
 | `DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | `postgresql+asyncpg://…` in prod |
 | `REDIS_URL` | – | unset → in-process LRU cache |
-| `BASE_URL` | `http://localhost:8000` | used to build `short_url` |
+| `BASE_URL` | `http://localhost:8000` | used to build `short_url`; its host is the primary domain (redirects only resolve on it and on verified custom domains) |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list of explicit origins (`*` rejected: credentials are allowed) |
 | `CODE_LENGTH` | `7` | base62 → 3.5×10¹² codes |
 | `RATE_LIMIT_PER_MINUTE` | `30` | link creations per user (shared across workers via Redis) |
@@ -177,3 +218,5 @@ The app is served on `PORT` (default 8080). Put it behind a TLS-terminating prox
 | `LOGIN_RATE_LIMIT_PER_MINUTE` | `10` | login and register attempts, per IP and per email |
 | `AUTO_CREATE_TABLES` | `true` | `create_all` on startup (dev/tests); `false` in Docker, where migrations run instead |
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |
+| `CUSTOM_DOMAIN_TARGET` | `BASE_URL` host | the host custom domains must CNAME to |
+| `DNS_TIMEOUT_SECONDS` | `5` | per-lookup timeout for domain verification |

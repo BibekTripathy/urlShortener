@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from app.cache import MemoryCache, _dump, _load
+from app.cache import TOMBSTONE, MemoryCache, _dump, _load
 from app.ratelimit import MemoryRateLimiter
 from app.service import is_expired, new_code
 
@@ -21,24 +21,25 @@ def test_is_expired_handles_naive_and_none():
 
 async def test_memory_cache_lru_eviction():
     c = MemoryCache(max_items=2, ttl=60)
-    await c.set("a", ("1", None))
-    await c.set("b", ("2", None))
+    await c.set("a", ("1", None, 1))
+    await c.set("b", ("2", None, 2))
     await c.get("a")
-    await c.set("c", ("3", None))
-    assert await c.get("b") is None and await c.get("a") == ("1", None)
+    await c.set("c", ("3", None, 3))
+    assert await c.get("b") is None and await c.get("a") == ("1", None, 1)
 
 
 async def test_memory_cache_ttl():
     c = MemoryCache(max_items=10, ttl=0)
-    await c.set("a", ("1", None))
+    await c.set("a", ("1", None, 1))
     await asyncio.sleep(0.01)
     assert await c.get("a") is None
 
 
 def test_cache_serialization_roundtrip():
     exp = datetime(2030, 1, 1, tzinfo=UTC)
-    assert _load(_dump(("https://x", exp))) == ("https://x", exp)
-    assert _load(_dump(("https://x", None))) == ("https://x", None)
+    assert _load(_dump(("https://x", exp, 7))) == ("https://x", exp, 7)
+    assert _load(_dump(("https://x", None, 7))) == ("https://x", None, 7)
+    assert _load(_dump(TOMBSTONE)) == TOMBSTONE
 
 
 async def test_memory_rate_limiter():
@@ -48,7 +49,16 @@ async def test_memory_rate_limiter():
 
 async def test_memory_cache_delete():
     c = MemoryCache(max_items=10, ttl=60)
-    await c.set("a", ("https://a", None))
+    await c.set("a", ("https://a", None, 1))
     await c.delete("a")
     assert await c.get("a") is None
     await c.delete("never-set")  # missing key is a no-op
+
+
+async def test_memory_cache_delete_prefix():
+    c = MemoryCache(max_items=10, ttl=60)
+    for key in ("a.com:x", "a.com:y", "b.com:x"):
+        await c.set(key, ("https://t", None, 1))
+    await c.delete_prefix("a.com:")
+    assert await c.get("a.com:x") is None and await c.get("a.com:y") is None
+    assert await c.get("b.com:x") is not None

@@ -239,7 +239,8 @@ async def test_other_users_link_404_but_redirect_public(client):
 
 async def test_ownerless_v01_link_404_but_redirects(auth_client):
     async with auth_client.app.state.db.sessionmaker() as s:
-        s.add(Link(code="oldlink", url="https://old.example", clicks=0, owner_id=None))
+        s.add(Link(code="oldlink", url="https://old.example", clicks=0, owner_id=None,
+                   domain_id=auth_client.app.state.primary_domain_id))
         await s.commit()
     assert (await auth_client.get("/api/v1/links/oldlink")).status_code == 404
     assert (await auth_client.get("/oldlink")).status_code == 302

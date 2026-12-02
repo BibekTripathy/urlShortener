@@ -5,7 +5,11 @@ Runs `alembic upgrade head`. Databases created before migrations existed (no
 - only `links` (a v0.1 DB)            -> stamp 0001, then upgrade
 - `users` too, no `clicks` (dev DB from create_all, pre-M2) -> stamp 0002, then upgrade
 - `clicks` too, no `links.deleted_at` (pre-M4 dev DB)    -> stamp 0003, then upgrade
-- `links.deleted_at` too (a current dev DB from create_all) -> stamp head
+- `links.deleted_at` too, no `domains` (pre-M5 dev DB)   -> stamp 0004, then upgrade
+- `domains` too (a current dev DB from create_all)        -> stamp head
+
+Revision 0005 seeds the primary domain from BASE_URL; the app re-checks that row against
+the current BASE_URL at every startup (service.ensure_primary_domain).
 """
 
 import asyncio
@@ -64,9 +68,12 @@ async def migrate(url: str, attempts: int = 30) -> str:
     # env.py calls asyncio.run(), which can't run inside this loop -> use a thread.
     action = "upgraded"
     if "alembic_version" not in tables:
-        if "deleted_at" in link_cols:
+        if "domains" in tables:
             await asyncio.to_thread(command.stamp, cfg, "head")
             action = "stamped head"
+        elif "deleted_at" in link_cols:
+            await asyncio.to_thread(command.stamp, cfg, "0004")
+            action = "stamped 0004, upgraded"
         elif "clicks" in tables:
             await asyncio.to_thread(command.stamp, cfg, "0003")
             action = "stamped 0003, upgraded"

@@ -48,8 +48,11 @@ def test_upgrade_matches_models_and_downgrades(tmp_path):
         with eng.connect() as conn:
             diffs = compare_metadata(MigrationContext.configure(conn), Base.metadata)
         assert diffs == []
-        idx = {i["name"]: i for i in inspect(eng).get_indexes("links")}
-        assert idx["ix_links_code"]["unique"]
+        insp = inspect(eng)
+        idx = {i["name"]: i for i in insp.get_indexes("links")}
+        assert not idx["ix_links_code"]["unique"]  # unique per domain since 0005
+        assert {u["name"]: u["column_names"] for u in insp.get_unique_constraints("links")} \
+            == {"uq_links_domain_id_code": ["domain_id", "code"]}
     finally:
         eng.dispose()
 
@@ -65,8 +68,8 @@ async def test_init_db_fresh_and_idempotent(tmp_path):
 
     with sqlite3.connect(path) as conn:
         conn.execute(
-            "INSERT INTO links (code, url, clicks, created_at) "
-            "VALUES ('abc', 'https://x', 0, '2026-01-01')"
+            "INSERT INTO links (code, url, clicks, created_at, domain_id) "
+            "SELECT 'abc', 'https://x', 0, '2026-01-01', id FROM domains WHERE owner_id IS NULL"
         )
     assert await migrate(url) == "upgraded"  # second run: no-op, data kept
     assert _version(path) == _head()
@@ -100,6 +103,7 @@ async def test_init_db_stamps_head_for_current_dev_db(tmp_path):
         conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY)")
         conn.execute("CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT)")
         conn.execute("CREATE TABLE clicks (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE domains (id INTEGER PRIMARY KEY)")
     assert await migrate(url) == "stamped head"
     assert _version(path) == _head()
 
@@ -262,3 +266,122 @@ def test_upgrade_0004_and_downgrade_to_0003(tmp_path):
 
     command.upgrade(cfg, "head")  # and back up again
     assert "deleted_at" in _columns(sync_url, "links")
+
+
+async def test_init_db_stamps_0004_for_pre_m5_dev_db(tmp_path):
+    # A create_all dev DB from M4 (links.deleted_at, no domains): stamp 0004, then 0005.
+    path, url, _ = _urls(tmp_path)
+    await asyncio.to_thread(command.upgrade, alembic_config(url), "0004")
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE alembic_version")
+        conn.execute(
+            "INSERT INTO links (code, url, clicks, created_at) "
+            "VALUES ('old', 'https://old', 5, '2025-01-01')"
+        )
+    assert await migrate(url) == "stamped 0004, upgraded"
+    assert _version(path) == _head()
+    with sqlite3.connect(path) as conn:
+        assert conn.execute(
+            "SELECT l.clicks, d.owner_id FROM links l JOIN domains d ON d.id = l.domain_id "
+            "WHERE l.code='old'"
+        ).fetchone() == (5, None)
+
+
+def _seed_0004(path):
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO users (email, password_hash, created_at) "
+            "VALUES ('u@example.com', 'x', '2026-01-01')"
+        )
+        conn.executemany(
+            "INSERT INTO links (code, url, clicks, created_at, owner_id, deleted_at) "
+            "VALUES (?, ?, ?, '2025-01-01', ?, ?)",
+            [("old", "https://old", 5, None, None), ("mine", "https://mine", 2, 1, None),
+             ("gone", "https://gone", 0, 1, "2026-02-01")],
+        )
+        conn.execute(
+            "INSERT INTO clicks (link_id, ts, device, browser, os) "
+            "SELECT id, '2026-01-01', 'desktop', 'Firefox', 'Linux' FROM links"
+        )
+
+
+def _links(path) -> set[tuple]:
+    with sqlite3.connect(path) as conn:
+        return set(conn.execute(
+            "SELECT code, url, clicks, owner_id, deleted_at IS NOT NULL FROM links"
+        ).fetchall())
+
+
+def test_upgrade_0005_and_downgrade_to_0004(tmp_path, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv("BASE_URL", "https://Short.Example:8443/")
+    get_settings.cache_clear()
+    try:
+        path, url, sync_url = _urls(tmp_path)
+        cfg = alembic_config(url)
+        command.upgrade(cfg, "0004")
+        _seed_0004(path)
+        before = _links(path)
+
+        command.upgrade(cfg, "0005")
+        assert _version(path) == "0005"
+        assert _links(path) == before  # codes, owners, counters and tombstones kept
+        with sqlite3.connect(path) as conn:
+            # the primary host is seeded from BASE_URL (lowercase, no port), verified
+            [(dom_id, host, owner, verified, token)] = conn.execute(
+                "SELECT id, hostname, owner_id, verified_at IS NOT NULL, verification_token "
+                "FROM domains"
+            ).fetchall()
+            assert (host, owner, verified, token) == ("short.example", None, 1, None)
+            assert conn.execute("SELECT DISTINCT domain_id FROM links").fetchall() == [(dom_id,)]
+            assert conn.execute("SELECT count(*) FROM clicks").fetchone() == (3,)
+            # NOT NULL domain_id, and codes unique per domain only
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute("INSERT INTO links (code, url, clicks, created_at) "
+                             "VALUES ('nodom', 'https://x', 0, '2026-01-01')")
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute("INSERT INTO links (code, url, clicks, created_at, domain_id) "
+                             "VALUES ('old', 'https://x', 0, '2026-01-01', ?)", (dom_id,))
+            conn.execute("INSERT INTO domains (hostname, owner_id, verification_token, "
+                         "created_at) VALUES ('go.example.com', 1, 't', '2026-01-01')")
+            custom = conn.execute(
+                "SELECT id FROM domains WHERE hostname='go.example.com'").fetchone()[0]
+            conn.execute("INSERT INTO links (code, url, clicks, created_at, domain_id) "
+                         "VALUES ('old', 'https://custom', 0, '2026-01-01', ?)", (custom,))
+        eng = create_engine(sync_url)
+        try:
+            insp = inspect(eng)
+            fks = {fk["referred_table"]: fk["constrained_columns"]
+                   for fk in insp.get_foreign_keys("links")}
+            assert fks == {"users": ["owner_id"], "domains": ["domain_id"]}
+            assert not {i["name"]: i for i in insp.get_indexes("links")}["ix_links_code"][
+                "unique"]
+        finally:
+            eng.dispose()
+
+        # a link on a custom domain blocks the downgrade (its code would collide)
+        with pytest.raises(RuntimeError, match="custom domains"):
+            command.downgrade(cfg, "0004")
+        assert _version(path) == "0005"
+        with sqlite3.connect(path) as conn:
+            conn.execute("DELETE FROM links WHERE url='https://custom'")
+
+        command.downgrade(cfg, "0004")
+        assert _version(path) == "0004"
+        assert "domains" not in _tables(sync_url)
+        assert "domain_id" not in _columns(sync_url, "links")
+        assert _links(path) == before
+        eng = create_engine(sync_url)
+        try:
+            assert {i["name"]: i for i in inspect(eng).get_indexes("links")}["ix_links_code"][
+                "unique"]
+        finally:
+            eng.dispose()
+        with sqlite3.connect(path) as conn:
+            assert conn.execute("SELECT count(*) FROM clicks").fetchone() == (3,)
+
+        command.upgrade(cfg, "head")  # and back up again
+        assert _links(path) == before
+    finally:
+        get_settings.cache_clear()

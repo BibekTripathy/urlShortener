@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, time, timedelta
 
 import pytest
-from conftest import login_as, make_client
+from conftest import link_id, login_as, make_client
 from sqlalchemy import select
 
 from app.clicks import flush
@@ -121,7 +121,7 @@ async def test_bot_recorded_but_not_counted(auth_client):
     code = await _new_link(auth_client)
     await auth_client.get(f"/{code}", headers={"User-Agent": "Twitterbot/1.0"})
     await auth_client.get(f"/{code}", headers={"User-Agent": CHROME_WIN})
-    assert await auth_client.app.state.clicks.pending(code) == 1
+    assert await auth_client.app.state.clicks.pending(await link_id(auth_client.app, code)) == 1
     assert await _flush(auth_client) == 1
 
     assert [r.device for r in await _rows(auth_client)] == ["bot", "desktop"]

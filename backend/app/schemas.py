@@ -13,6 +13,8 @@ class LinkCreate(BaseModel):
     url: str = Field(min_length=1)
     alias: str | None = None
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+    # A verified custom domain of yours; omitted = the primary host.
+    domain_id: int | None = Field(default=None, ge=1)
 
     @field_validator("url")
     @classmethod
@@ -73,6 +75,8 @@ class LinkUpdate(BaseModel):
 
 class LinkOut(BaseModel):
     code: str
+    domain_id: int
+    domain: str  # hostname the short URL lives on
     short_url: str
     url: str
     clicks: int
@@ -137,3 +141,30 @@ class LinkStats(BaseModel):
     browsers: list[Bucket]
     os: list[Bucket]
     sources: list[Bucket]
+
+
+class DomainCreate(BaseModel):
+    hostname: str = Field(min_length=1, max_length=300)
+
+
+class DomainOut(BaseModel):
+    """A custom domain plus the DNS records that verify it."""
+
+    id: int
+    hostname: str
+    verified: bool
+    verified_at: datetime | None
+    created_at: datetime
+    txt_name: str  # TXT record name: _shrt-verify.<hostname>
+    txt_value: str  # ... whose value must be this token
+    cname_target: str  # the hostname must be a CNAME to this host
+
+
+class PrimaryDomain(BaseModel):
+    id: int
+    hostname: str
+
+
+class DomainList(BaseModel):
+    primary: PrimaryDomain
+    items: list[DomainOut]

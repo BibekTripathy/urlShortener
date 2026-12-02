@@ -1,14 +1,17 @@
+import logging
 import secrets
 import string
+from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import delete, func, literal_column, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from .models import Click, Link, User
+from .models import Click, Domain, Link, User
 
+log = logging.getLogger(__name__)
 ALPHABET = string.ascii_letters + string.digits
 
 
@@ -21,13 +24,15 @@ def new_code(length: int) -> str:
     return "".join(secrets.choice(ALPHABET) for _ in range(length))
 
 
-def validate_url(url: str, max_len: int, own_host: str) -> None:
+def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> None:
+    """`own_hosts`: the primary host plus every verified custom domain (redirect loops)."""
     if len(url) > max_len:
         raise LinkError(422, f"url longer than {max_len} characters")
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise LinkError(422, "url must be an absolute http(s) URL")
-    if parts.hostname.lower() == own_host.lower():
+    hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
+    if parts.hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
 
 
@@ -45,7 +50,8 @@ async def create_link(
     alias: str | None,
     expires_in_days: int | None,
     code_len: int,
-    owner_id: int | None = None,
+    owner_id: int | None,
+    domain_id: int,
 ) -> Link:
     expires_at = datetime.now(UTC) + timedelta(days=expires_in_days) if expires_in_days else None
     attempts = 1 if alias else 5
@@ -56,10 +62,12 @@ async def create_link(
             expires_at=expires_at,
             clicks=0,
             owner_id=owner_id,
+            domain_id=domain_id,
         )
         s.add(link)
         try:
             await s.commit()
+            await s.refresh(link, ["domain"])
             return link
         except IntegrityError:
             await s.rollback()
@@ -68,9 +76,31 @@ async def create_link(
     raise LinkError(503, "could not allocate a code, try again")
 
 
-async def get_link(s: AsyncSession, code: str) -> Link | None:
-    """Any link with this code, deleted ones included (the redirect needs those for 410)."""
-    return (await s.execute(select(Link).where(Link.code == code))).scalar_one_or_none()
+async def resolve_link(
+    s: AsyncSession, host: str, code: str, primary_id: int, primary_host: str
+) -> Link | None:
+    """The link a redirect for `host`/`code` serves, deleted ones included (for 410).
+    Only the primary host and *verified* custom domains resolve."""
+    q = select(Link).where(Link.code == code)
+    if host == primary_host:
+        q = q.where(Link.domain_id == primary_id)
+    else:
+        q = q.join(Link.domain).where(
+            Domain.hostname == host, Domain.verified_at.is_not(None)
+        )
+    return (await s.execute(q)).unique().scalar_one_or_none()
+
+
+async def owned_links(
+    s: AsyncSession, owner_id: int, code: str, domain_id: int | None = None
+) -> list[Link]:
+    """The owner's live links with this code (one per domain at most)."""
+    q = select(Link).where(
+        Link.code == code, Link.owner_id == owner_id, Link.deleted_at.is_(None)
+    )
+    if domain_id is not None:
+        q = q.where(Link.domain_id == domain_id)
+    return list((await s.scalars(q.order_by(Link.id))).unique())
 
 
 async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
@@ -170,3 +200,90 @@ async def link_stats(
         "os": await breakdown(Click.os),
         "sources": await breakdown(Click.source),
     }
+
+
+# --- domains -----------------------------------------------------------------------------
+
+async def ensure_primary_domain(sessionmaker: async_sessionmaker, host: str) -> int:
+    """Make sure the primary host (from BASE_URL) has its default row (owner NULL, verified)
+    and return its id. Migration 0005 seeds it from the settings seen at migration time; if
+    BASE_URL differs now, the default row is renamed so existing links follow the primary
+    host. Safe to run concurrently from several workers."""
+    for _ in range(3):
+        async with sessionmaker() as s:
+            row = await s.scalar(select(Domain).where(Domain.hostname == host))
+            if row is not None:
+                if row.owner_id is not None:
+                    raise RuntimeError(
+                        f"BASE_URL host {host!r} is registered as a custom domain "
+                        f"(domain id {row.id}); remove it before using it as the primary host"
+                    )
+                if row.verified_at is None:
+                    row.verified_at = datetime.now(UTC)
+                    await s.commit()
+                return row.id
+            default = await s.scalar(
+                select(Domain).where(Domain.owner_id.is_(None)).order_by(Domain.id).limit(1)
+            )
+            if default is not None:
+                log.warning("primary domain renamed from %s to %s (BASE_URL changed)",
+                            default.hostname, host)
+                default.hostname = host
+                default.verified_at = default.verified_at or datetime.now(UTC)
+            else:
+                default = Domain(hostname=host, owner_id=None, verified_at=datetime.now(UTC))
+                s.add(default)
+            try:
+                await s.commit()
+                return default.id
+            except IntegrityError:  # another worker got there first: read again
+                await s.rollback()
+    raise RuntimeError("could not set up the primary domain")
+
+
+async def verified_hosts(s: AsyncSession) -> set[str]:
+    rows = await s.scalars(select(Domain.hostname).where(Domain.verified_at.is_not(None)))
+    return set(rows)
+
+
+async def is_custom_host(s: AsyncSession, host: str) -> bool:
+    """A host registered by a user (verified or not)."""
+    return await s.scalar(
+        select(Domain.id).where(Domain.hostname == host, Domain.owner_id.is_not(None))
+    ) is not None
+
+
+async def list_domains(s: AsyncSession, owner_id: int) -> list[Domain]:
+    rows = await s.scalars(
+        select(Domain).where(Domain.owner_id == owner_id).order_by(Domain.created_at, Domain.id)
+    )
+    return list(rows)
+
+
+async def create_domain(s: AsyncSession, owner_id: int, hostname: str, token: str) -> Domain:
+    domain = Domain(hostname=hostname, owner_id=owner_id, verification_token=token)
+    s.add(domain)
+    try:
+        await s.commit()
+    except IntegrityError:
+        await s.rollback()
+        raise LinkError(409, "domain already registered") from None
+    return domain
+
+
+async def live_link_count(s: AsyncSession, domain_id: int) -> int:
+    return await s.scalar(
+        select(func.count()).select_from(Link)
+        .where(Link.domain_id == domain_id, Link.deleted_at.is_(None))
+    ) or 0
+
+
+async def delete_domain(s: AsyncSession, domain: Domain) -> int:
+    """Hard-delete the domain with all its links (soft-deleted ones too) and their clicks.
+    Returns the number of links removed."""
+    link_ids = select(Link.id).where(Link.domain_id == domain.id)
+    await s.execute(delete(Click).where(Click.link_id.in_(link_ids)))
+    removed = (await s.execute(delete(Link).where(Link.domain_id == domain.id))).rowcount
+    await s.delete(domain)
+    await s.commit()
+    return removed or 0

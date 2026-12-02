@@ -32,7 +32,8 @@ def settings(tmp_path) -> Settings:
 async def make_client(settings: Settings, redis=None):
     app = create_app(settings, redis=redis)
     async with app.router.lifespan_context(app), AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
+        # Host must be the primary host (BASE_URL): redirects resolve by Host header.
+        transport=ASGITransport(app=app), base_url="http://sho.rt"
     ) as c:
         c.app = app
         yield c
@@ -82,3 +83,15 @@ async def auth_client(settings):
     async with make_client(settings) as c:
         await login_as(c)
         yield c
+
+
+async def link_id(app, code: str, domain_id: int | None = None) -> int:
+    """Id of the link `code` (on the primary domain unless `domain_id` is given)."""
+    from sqlalchemy import select
+
+    from app.models import Link
+
+    async with app.state.db.sessionmaker() as s:
+        return await s.scalar(select(Link.id).where(
+            Link.code == code, Link.domain_id == (domain_id or app.state.primary_domain_id)
+        ))

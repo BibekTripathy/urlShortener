@@ -2,16 +2,17 @@ import asyncio
 import contextlib
 import re
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import auth, qr, service
-from .cache import TOMBSTONE, Cache, MemoryCache, RedisCache
+from .cache import TOMBSTONE, Cache, MemoryCache, RedisCache, link_key
 from .clicks import (
     ClickBuffer,
     ClickEvent,
@@ -22,25 +23,47 @@ from .clicks import (
 )
 from .config import Settings, get_settings
 from .db import Database
-from .models import Link, User
+from .domains import (
+    DnsResolver,
+    DomainError,
+    Resolver,
+    check_dns,
+    host_of,
+    new_token,
+    normalize_hostname,
+    request_host,
+    txt_name,
+)
+from .models import Domain, Link, User
 from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter
 from .schemas import (
     ALIAS_RE,
+    DomainCreate,
+    DomainList,
+    DomainOut,
     LinkCreate,
     LinkList,
     LinkOut,
     LinkStats,
     LinkUpdate,
     LoginIn,
+    PrimaryDomain,
     RegisterIn,
     UserOut,
 )
 from .useragent import parse_ua
 
 SOURCE_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+# Never served on a custom domain: those hosts only redirect.
+SERVICE_PATH_RE = re.compile(r"^/(?:api|app|docs|redoc|openapi\.json)(?:/|$)")
 
 
-def click_event(code: str, request: Request) -> ClickEvent:
+def as_utc(dt: datetime | None) -> datetime | None:
+    """SQLite returns naive datetimes; they are UTC."""
+    return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
+
+
+def click_event(link_id: int, request: Request) -> ClickEvent:
     """Reduce a redirect request to analytics buckets: no IP, no raw user agent."""
     ua = parse_ua(request.headers.get("user-agent"))
     referer = request.headers.get("referer")
@@ -50,7 +73,7 @@ def click_event(code: str, request: Request) -> ClickEvent:
         ref_host = None
     src = request.query_params.get("src", "").strip()
     return ClickEvent(
-        code=code,
+        link_id=link_id,
         device=ua.device,
         browser=ua.browser,
         os=ua.os,
@@ -59,7 +82,9 @@ def click_event(code: str, request: Request) -> ClickEvent:
     )
 
 
-def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, redis=None, resolver: Resolver | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     db = Database(settings.database_url)
     if redis is None and settings.redis_url:
@@ -80,12 +105,17 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
         limiter = MemoryRateLimiter(settings.rate_limit_per_minute)
         auth_limiter = MemoryRateLimiter(settings.login_rate_limit_per_minute)
         clicks = MemoryClickBuffer()
-    own_host = urlsplit(settings.base_url).hostname or ""
+    own_host = host_of(settings.base_url)
+    scheme = urlsplit(settings.base_url).scheme or "https"
+    cname_target = (settings.custom_domain_target or own_host).rstrip(".").lower()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if settings.auto_create_tables:
             await db.create_all()
+        app.state.primary_domain_id = await service.ensure_primary_domain(
+            db.sessionmaker, own_host
+        )
         flusher = asyncio.create_task(
             flush_forever(clicks, db.sessionmaker, settings.click_flush_seconds)
         )
@@ -106,12 +136,34 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
         allow_headers=["Content-Type", auth.CSRF_HEADER],
     )
     app.state.db, app.state.cache, app.state.clicks = db, cache, clicks
+    app.state.resolver = resolver or DnsResolver(settings.dns_timeout_seconds)
+    app.state.primary_domain_id = None  # set at startup
     Session = Annotated[AsyncSession, Depends(db.session)]
+
+    @app.middleware("http")
+    async def custom_host_guard(request: Request, call_next):
+        # A custom domain only serves redirects: no API, SPA or docs there. Unknown hosts
+        # (internal names, health checks, Caddy's `ask`) still reach the API.
+        if SERVICE_PATH_RE.match(request.url.path):
+            host = request_host(request.headers.get("host"))
+            if host and host != own_host:
+                async with db.sessionmaker() as s:
+                    custom = await service.is_custom_host(s, host)
+                if custom:
+                    return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return await call_next(request)
+
+    def short_url(link: Link) -> str:
+        if link.domain.hostname == own_host:
+            return f"{settings.base_url.rstrip('/')}/{link.code}"
+        return f"{scheme}://{link.domain.hostname}/{link.code}"
 
     def to_out(link: Link, pending: int = 0) -> LinkOut:
         return LinkOut(
             code=link.code,
-            short_url=f"{settings.base_url.rstrip('/')}/{link.code}",
+            domain_id=link.domain_id,
+            domain=link.domain.hostname,
+            short_url=short_url(link),
             url=link.url,
             clicks=link.clicks + pending,
             created_at=link.created_at,
@@ -218,11 +270,22 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
             raise HTTPException(429, "rate limit exceeded")
 
         async def work() -> LinkOut:
-            service.validate_url(body.url, settings.max_url_length, own_host)
+            domain_id = app.state.primary_domain_id
+            if body.domain_id is not None and body.domain_id != domain_id:
+                domain = await s.get(Domain, body.domain_id)
+                if domain is None or domain.owner_id != user.id:
+                    raise service.LinkError(404, "domain not found")
+                if domain.verified_at is None:
+                    raise service.LinkError(422, "domain is not verified yet")
+                domain_id = domain.id
+            await check_url(s, body.url)
             link = await service.create_link(
-                s, body.url, body.alias, body.expires_in_days, settings.code_length, user.id
+                s, body.url, body.alias, body.expires_in_days, settings.code_length, user.id,
+                domain_id,
             )
-            await cache.set(link.code, (link.url, link.expires_at))
+            await cache.set(
+                link_key(link.domain.hostname, link.code), (link.url, link.expires_at, link.id)
+            )
             return to_out(link)
 
         return await guard(work)()
@@ -235,39 +298,59 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> LinkList:
         links, total = await service.list_links(s, user.id, limit, offset)
-        items = [to_out(link, await clicks.pending(link.code)) for link in links]
+        items = [to_out(link, await clicks.pending(link.id)) for link in links]
         return LinkList(items=items, total=total)
 
-    async def owned_link(code: str, user: User, s: AsyncSession) -> Link:
-        link = await service.get_link(s, code)
+    async def check_url(s: AsyncSession, url: str) -> None:
+        # Loop check: neither the primary host nor any verified custom domain.
+        hosts = await service.verified_hosts(s) | {own_host}
+        service.validate_url(url, settings.max_url_length, hosts)
+
+    # Codes are unique per domain, so one user can own the same code on two domains;
+    # `?domain_id=` picks one. Without it an ambiguous code is a 409.
+    DomainParam = Annotated[int | None, Query(ge=1, description="disambiguates the code")]
+
+    async def owned_link(
+        code: str, user: User, s: AsyncSession, domain_id: int | None = None
+    ) -> Link:
+        links = await service.owned_links(s, user.id, code, domain_id)
         # Not yours (or owner-less v0.1 link, or deleted) looks exactly like "doesn't exist".
-        if link is None or link.owner_id != user.id or link.deleted_at is not None:
+        if not links:
             raise HTTPException(404, "link not found")
-        return link
+        if len(links) > 1:
+            raise HTTPException(
+                409, "code exists on several of your domains; pass ?domain_id= to pick one"
+            )
+        return links[0]
 
     @app.get("/api/v1/links/{code}", response_model=LinkOut)
-    async def info(code: str, user: CurrentUser, s: Session) -> LinkOut:
-        link = await owned_link(code, user, s)
-        return to_out(link, await clicks.pending(code))
+    async def info(
+        code: str, user: CurrentUser, s: Session, domain_id: DomainParam = None
+    ) -> LinkOut:
+        link = await owned_link(code, user, s, domain_id)
+        return to_out(link, await clicks.pending(link.id))
 
     @app.patch("/api/v1/links/{code}", response_model=LinkOut)
-    async def edit(code: str, body: LinkUpdate, user: CurrentUser, s: Session) -> LinkOut:
-        link = await owned_link(code, user, s)
+    async def edit(
+        code: str, body: LinkUpdate, user: CurrentUser, s: Session, domain_id: DomainParam = None
+    ) -> LinkOut:
+        link = await owned_link(code, user, s, domain_id)
         changes = body.model_dump(include=body.model_fields_set)
         if "url" in changes:
-            try:
-                service.validate_url(changes["url"], settings.max_url_length, own_host)
-            except service.LinkError as e:
-                raise HTTPException(e.status, e.detail) from None
+            await guard(check_url)(s, changes["url"])
         link = await service.update_link(s, link, changes)
-        await cache.delete(code)  # next redirect reloads from the DB
-        return to_out(link, await clicks.pending(code))
+        # next redirect on that host reloads from the DB
+        await cache.delete(link_key(link.domain.hostname, code))
+        return to_out(link, await clicks.pending(link.id))
 
     @app.delete("/api/v1/links/{code}", status_code=204)
-    async def remove(code: str, user: CurrentUser, s: Session) -> Response:
-        link = await owned_link(code, user, s)
+    async def remove(
+        code: str, user: CurrentUser, s: Session, domain_id: DomainParam = None
+    ) -> Response:
+        link = await owned_link(code, user, s, domain_id)
+        host = link.domain.hostname
         await service.soft_delete_link(s, link)
-        await cache.delete(code)  # the next redirect caches a tombstone -> 410
+        await cache.delete(link_key(host, code))  # the next redirect caches a tombstone -> 410
         return Response(status_code=204)
 
     @app.get("/api/v1/links/{code}/stats", response_model=LinkStats)
@@ -277,8 +360,9 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
         s: Session,
         # str literals: pydantic won't coerce the query string "7" to an int Literal.
         days: Annotated[Literal["7", "30", "90"], Query()] = "7",
+        domain_id: DomainParam = None,
     ) -> LinkStats:
-        link = await owned_link(code, user, s)
+        link = await owned_link(code, user, s, domain_id)
         return LinkStats(code=code, **await service.link_stats(s, link.id, int(days)))
 
     @app.get(
@@ -292,8 +376,9 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
         s: Session,
         format: Annotated[Literal["svg", "png"], Query()] = "svg",
         size: Annotated[int, Query(ge=qr.MIN_SIZE, le=qr.MAX_SIZE)] = qr.DEFAULT_SIZE,
+        domain_id: DomainParam = None,
     ) -> Response:
-        link = await owned_link(code, user, s)
+        link = await owned_link(code, user, s, domain_id)
         body = qr.render_qr(qr.qr_target(to_out(link).short_url), format, size)
         return Response(
             body,
@@ -302,25 +387,123 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
             headers={"Cache-Control": "private, max-age=3600", "Vary": "Cookie"},
         )
 
+    # --- custom domains ------------------------------------------------------------------
+
+    def domain_out(d: Domain) -> DomainOut:
+        return DomainOut(
+            id=d.id,
+            hostname=d.hostname,
+            verified=d.verified_at is not None,
+            verified_at=as_utc(d.verified_at),
+            created_at=as_utc(d.created_at),
+            txt_name=txt_name(d.hostname),
+            txt_value=d.verification_token or "",
+            cname_target=cname_target,
+        )
+
+    async def owned_domain(domain_id: int, user: User, s: AsyncSession) -> Domain:
+        domain = await s.get(Domain, domain_id)
+        if domain is None or domain.owner_id != user.id:  # incl. the primary (owner NULL)
+            raise HTTPException(404, "domain not found")
+        return domain
+
+    @app.get("/api/v1/domains/allowed", status_code=200)
+    async def domain_allowed(
+        s: Session, domain: Annotated[str, Query(max_length=300)] = ""
+    ) -> dict:
+        """For Caddy on-demand TLS (`ask`): 200 only for hosts we serve."""
+        host = request_host(domain)
+        if host and (host == own_host or host in await service.verified_hosts(s)):
+            return {"domain": host, "allowed": True}
+        raise HTTPException(404, "domain not allowed")
+
+    @app.get("/api/v1/domains", response_model=DomainList)
+    async def my_domains(user: CurrentUser, s: Session) -> DomainList:
+        items = [domain_out(d) for d in await service.list_domains(s, user.id)]
+        primary = PrimaryDomain(id=app.state.primary_domain_id, hostname=own_host)
+        return DomainList(primary=primary, items=items)
+
+    @app.post("/api/v1/domains", status_code=201, response_model=DomainOut)
+    async def add_domain(body: DomainCreate, user: CurrentUser, s: Session) -> DomainOut:
+        if not await limiter.allow(f"user:{user.id}"):
+            raise HTTPException(429, "rate limit exceeded")
+        try:
+            hostname = normalize_hostname(body.hostname, own_host)
+        except DomainError as e:
+            raise HTTPException(422, str(e)) from None
+        domain = await guard(service.create_domain)(s, user.id, hostname, new_token())
+        return domain_out(domain)
+
+    @app.post("/api/v1/domains/{domain_id}/verify", response_model=DomainOut)
+    async def verify_domain(domain_id: int, user: CurrentUser, s: Session) -> DomainOut:
+        domain = await owned_domain(domain_id, user, s)
+        if domain.verified_at is None:
+            problem = await check_dns(
+                app.state.resolver, domain.hostname, domain.verification_token or "",
+                cname_target,
+            )
+            if problem:
+                raise HTTPException(422, f"verification failed: {problem}")
+            domain.verified_at = datetime.now(UTC)
+            await s.commit()
+        return domain_out(domain)
+
+    @app.delete("/api/v1/domains/{domain_id}", status_code=204)
+    async def remove_domain(
+        domain_id: int,
+        user: CurrentUser,
+        s: Session,
+        delete_links: Annotated[bool, Query()] = False,
+    ) -> Response:
+        domain = await owned_domain(domain_id, user, s)
+        live = await service.live_link_count(s, domain.id)
+        if live and not delete_links:
+            raise HTTPException(
+                409, f"domain has {live} link(s); pass ?delete_links=true to delete them too"
+            )
+        host = domain.hostname
+        await service.delete_domain(s, domain)
+        await cache.delete_prefix(link_key(host, ""))
+        return Response(status_code=204)
+
+    # --- redirects -------------------------------------------------------------------------
+
+    @app.get("/", include_in_schema=False)
+    async def root(request: Request) -> RedirectResponse:
+        # A verified custom domain's bare host sends visitors to the main site.
+        host = request_host(request.headers.get("host"))
+        if host and host != own_host:
+            async with db.sessionmaker() as s:
+                if host in await service.verified_hosts(s):
+                    return RedirectResponse(settings.base_url, status_code=302)
+        raise HTTPException(404, "not found")
+
     @app.get("/{code}", include_in_schema=False)
     async def redirect(code: str, request: Request) -> RedirectResponse:
-        if not ALIAS_RE.fullmatch(code):
+        host = request_host(request.headers.get("host"))
+        if not host or not ALIAS_RE.fullmatch(code):
             raise HTTPException(404, "link not found")
-        entry = await cache.get(code)
+        key = link_key(host, code)
+        entry = await cache.get(key)
         if entry is None:
             async with db.sessionmaker() as s:
-                link = await service.get_link(s, code)
-            if link is None:
+                link = await service.resolve_link(
+                    s, host, code, app.state.primary_domain_id, own_host
+                )
+            if link is None:  # unknown code, or unknown / unverified host
                 raise HTTPException(404, "link not found")
-            entry = TOMBSTONE if link.deleted_at is not None else (link.url, link.expires_at)
-            await cache.set(code, entry)
-        url, expires_at = entry
-        if url is None:
+            entry = (
+                TOMBSTONE if link.deleted_at is not None
+                else (link.url, link.expires_at, link.id)
+            )
+            await cache.set(key, entry)
+        url, expires_at, link_id = entry
+        if url is None or link_id is None:
             raise HTTPException(410, "link deleted")
         if service.is_expired(expires_at):
             raise HTTPException(410, "link expired")
         # Only buffered here; the flusher task writes the row + counter in one transaction.
-        await clicks.record(click_event(code, request))
+        await clicks.record(click_event(link_id, request))
         return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
 
     return app
