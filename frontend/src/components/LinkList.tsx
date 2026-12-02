@@ -28,7 +28,7 @@ export function LinkList({
               <th scope="col">Short link</th>
               <th scope="col">Destination</th>
               <th scope="col" className="num">Clicks</th>
-              <th scope="col">Created</th>
+              <th scope="col" className="col-created">Created</th>
               <th scope="col"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -45,16 +45,14 @@ export function LinkList({
                     </div>
                   </td>
                   <td className="dest"><span className="long" title={l.url}>{l.url}</span></td>
-                  <td className="num">{l.clicks}</td>
-                  <td className="nowrap"><time dateTime={l.created_at}>{fmtDate(l.created_at)}</time></td>
-                  <td>
+                  <td className="num clicks-cell" title="Clicks">{l.clicks}</td>
+                  <td className="nowrap col-created"><time dateTime={l.created_at}>{fmtDate(l.created_at)}</time></td>
+                  <td className="actions-cell">
                     <div className="row-actions">
                       <RouterLink to={statsPath(l)} className="stats-link"
                         aria-label={`Stats for ${l.code}`}>Stats</RouterLink>
-                      <button type="button" className="ghost" aria-expanded={qrOpen === linkKey(l)}
-                        aria-label={`QR code for ${l.code}`}
-                        onClick={() => setQrOpen((c) => (c === linkKey(l) ? null : linkKey(l)))}>QR</button>
-                      <LinkActions link={l} onUpdated={onUpdated} onDeleted={() => onDeleted(l)} />
+                      <LinkActions link={l} onUpdated={onUpdated} onDeleted={() => onDeleted(l)}
+                        onQr={() => setQrOpen((c) => (c === linkKey(l) ? null : linkKey(l)))} />
                     </div>
                   </td>
                 </tr>

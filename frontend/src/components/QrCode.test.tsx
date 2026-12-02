@@ -88,12 +88,15 @@ describe('QR on the dashboard', () => {
       'GET /api/v1/links/xyz/qr': qrRoute,
     })
     renderAt('/app/dashboard')
-    const toggle = await screen.findByRole('button', { name: 'QR code for xyz' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const more = await screen.findByRole('button', { name: 'More actions for xyz' })
+    const toggle = async () => {
+      await userEvent.click(more)
+      await userEvent.click(screen.getByRole('menuitem', { name: 'QR code for xyz' }))
+    }
+    expect(screen.queryByRole('group', { name: 'QR code for xyz' })).toBeNull()
     expect(callsTo(fetchMock, 'GET /api/v1/links/xyz/qr')).toHaveLength(0)
 
-    await userEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await toggle()
     const panel = within(screen.getByRole('group', { name: 'QR code for xyz' }))
     expect(await panel.findByRole('img', { name: 'QR code for xyz' })).toBeInTheDocument()
     expect(panel.getByRole('button', { name: 'Download SVG' })).toBeInTheDocument()
@@ -102,7 +105,7 @@ describe('QR on the dashboard', () => {
     await waitFor(() => expect(clicked).toEqual([expect.objectContaining({ download: 'qr-xyz.png' })]))
     expect(callsTo(fetchMock, 'GET /api/v1/links/abc/qr')).toHaveLength(0)
 
-    await userEvent.click(toggle)
+    await toggle()
     expect(screen.queryByRole('group', { name: 'QR code for xyz' })).toBeNull()
   })
 })

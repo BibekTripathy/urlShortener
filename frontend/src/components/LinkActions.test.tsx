@@ -9,6 +9,9 @@ const linksRegion = () => screen.getByRole('region', { name: 'Links' })
 const bodyOf = (fetchMock: ReturnType<typeof loggedIn>, key: string, i = 0) =>
   JSON.parse(callsTo(fetchMock, key)[i][1].body as string)
 
+const openMenu = (code: string) =>
+  userEvent.click(screen.getByRole('button', { name: `More actions for ${code}` }))
+
 const emptyStats = {
   code: 'abc', days: 7, total: 0, bots: 0, by_day: [],
   referrers: [], devices: [], browsers: [], os: [], sources: [],
@@ -29,7 +32,8 @@ describe('dashboard edit / delete', () => {
     })
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
 
     const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
     const input = within(dialog).getByLabelText('Destination URL')
@@ -57,7 +61,8 @@ describe('dashboard edit / delete', () => {
     })
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
     let dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
     expect(within(dialog).getByLabelText('Never expires')).toBeChecked()
     await userEvent.click(within(dialog).getByLabelText('Never expires'))
@@ -72,7 +77,8 @@ describe('dashboard edit / delete', () => {
     })
 
     // reopen: the stored expiry is shown; "never expires" sends explicit null
-    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
     dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
     expect(within(dialog).getByLabelText('Expires at')).toHaveValue(local)
     await userEvent.click(within(dialog).getByLabelText('Never expires'))
@@ -88,7 +94,8 @@ describe('dashboard edit / delete', () => {
     })
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
     const input = within(dialog).getByLabelText('Destination URL')
     await userEvent.clear(input)
@@ -102,7 +109,8 @@ describe('dashboard edit / delete', () => {
     const fetchMock = loggedIn(twoLinks())
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
     const input = within(dialog).getByLabelText('Destination URL')
     await userEvent.clear(input)
@@ -116,7 +124,8 @@ describe('dashboard edit / delete', () => {
     const fetchMock = loggedIn(twoLinks())
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Edit aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit aaa' })
     await userEvent.type(within(dialog).getByLabelText('Destination URL'), 'zzz')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -129,7 +138,8 @@ describe('dashboard edit / delete', () => {
     const fetchMock = loggedIn({ ...twoLinks(), 'DELETE /api/v1/links/aaa': [204, null] })
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Delete aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete aaa' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete aaa' })
     expect(dialog).toHaveTextContent('Delete sho.rt/aaa?')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
@@ -146,7 +156,8 @@ describe('dashboard edit / delete', () => {
     const fetchMock = loggedIn({ ...twoLinks(), 'DELETE /api/v1/links/aaa': [204, null] })
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Delete aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete aaa' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(callsTo(fetchMock, 'DELETE /api/v1/links/aaa')).toHaveLength(0)
@@ -157,10 +168,63 @@ describe('dashboard edit / delete', () => {
     const fetchMock = loggedIn({ ...twoLinks(), 'DELETE /api/v1/links/aaa': [204, null] })
     renderAt('/app/dashboard')
     await screen.findByText('sho.rt/aaa')
-    await userEvent.click(screen.getByRole('button', { name: 'Delete aaa' }))
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete aaa' }))
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(callsTo(fetchMock, 'DELETE /api/v1/links/aaa')).toHaveLength(0)
+  })
+
+  describe('actions menu', () => {
+    const setup = async () => {
+      loggedIn(twoLinks())
+      renderAt('/app/dashboard')
+      await screen.findByText('sho.rt/aaa')
+      return screen.getByRole('button', { name: 'More actions for aaa' })
+    }
+
+    it('opens a menu with QR, Edit and Delete, and toggles aria-expanded', async () => {
+      const trigger = await setup()
+      expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      await userEvent.click(trigger)
+      expect(trigger).toHaveAttribute('aria-expanded', 'true')
+      const menu = within(screen.getByRole('menu'))
+      expect(menu.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['QR code', 'Edit', 'Delete'])
+      expect(screen.getAllByRole('link', { name: 'Stats for aaa' })).toHaveLength(1)
+      await userEvent.click(trigger)
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it('Escape closes the menu and returns focus to the button', async () => {
+      const trigger = await setup()
+      await userEvent.click(trigger)
+      expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'QR code for aaa' })).toHaveFocus()
+      await userEvent.keyboard('{ArrowDown}')
+      expect(screen.getByRole('menuitem', { name: 'Edit aaa' })).toHaveFocus()
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+    })
+
+    it('choosing Edit closes the menu and opens the dialog', async () => {
+      const trigger = await setup()
+      await userEvent.click(trigger)
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Edit aaa' })).toBeInTheDocument()
+    })
+
+    it('an outside click closes the menu', async () => {
+      const trigger = await setup()
+      await userEvent.click(trigger)
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('heading', { name: /My links/ }))
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    })
   })
 })
 

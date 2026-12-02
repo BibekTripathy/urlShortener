@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { deleteLink, updateLink, type Link, type UpdateLinkInput } from '../api'
 
 /** ISO timestamp -> value for <input type="datetime-local"> (local time, minute precision). */
@@ -139,18 +139,90 @@ function DeleteDialog({ link, onClose, onDeleted }: {
   )
 }
 
-/** Edit + Delete buttons for one of my links, with their dialogs. */
-export function LinkActions({ link, onUpdated, onDeleted }: {
+/** "⋯" button with a small menu: QR code (optional), Edit, Delete. */
+function ActionsMenu({ code, onQr, onEdit, onDelete }: {
+  code: string; onQr?: () => void; onEdit: () => void; onDelete: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); trigger.current?.focus() }
+    }
+    const onDown = (e: MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onDown)
+    }
+  }, [open])
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    const go = (n: number) => { e.preventDefault(); items[(n + items.length) % items.length]?.focus() }
+    if (e.key === 'ArrowDown') go(at + 1)
+    else if (e.key === 'ArrowUp') go(at - 1)
+    else if (e.key === 'Home') go(0)
+    else if (e.key === 'End') go(items.length - 1)
+    else if (e.key === 'Tab') setOpen(false)
+  }
+  const choose = (fn: () => void) => () => { setOpen(false); fn() }
+
+  return (
+    <div className="menu-wrap" ref={wrap}>
+      <button ref={trigger} type="button" className="ghost more" aria-haspopup="menu"
+        aria-expanded={open} aria-controls={open ? menuId : undefined}
+        aria-label={`More actions for ${code}`} onClick={() => setOpen((o) => !o)}>
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {open && (
+        <div id={menuId} role="menu" className="menu" aria-label={`Actions for ${code}`} onKeyDown={onMenuKey}>
+          {onQr && (
+            <button type="button" role="menuitem" aria-label={`QR code for ${code}`}
+              onClick={choose(onQr)}>QR code</button>
+          )}
+          <button type="button" role="menuitem" aria-label={`Edit ${code}`}
+            onClick={choose(onEdit)}>Edit</button>
+          <button type="button" role="menuitem" className="danger-item" aria-label={`Delete ${code}`}
+            onClick={choose(onDelete)}>Delete</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Edit + Delete for one of my links, with their dialogs. With `onQr` (the dashboard list) they
+ * live in a "More actions" menu together with the QR toggle; without it they are plain buttons.
+ */
+export function LinkActions({ link, onUpdated, onDeleted, onQr }: {
   link: Link; onUpdated: (l: Link) => void; onDeleted: (code: string) => void
+  onQr?: () => void
 }) {
   const [open, setOpen] = useState<'edit' | 'delete' | null>(null)
   const close = () => setOpen(null)
   return (
     <>
-      <button type="button" className="ghost" aria-label={`Edit ${link.code}`}
-        onClick={() => setOpen('edit')}>Edit</button>
-      <button type="button" className="ghost" aria-label={`Delete ${link.code}`}
-        onClick={() => setOpen('delete')}>Delete</button>
+      {onQr ? (
+        <ActionsMenu code={link.code} onQr={onQr}
+          onEdit={() => setOpen('edit')} onDelete={() => setOpen('delete')} />
+      ) : (
+        <>
+          <button type="button" className="ghost" aria-label={`Edit ${link.code}`}
+            onClick={() => setOpen('edit')}>Edit</button>
+          <button type="button" className="ghost" aria-label={`Delete ${link.code}`}
+            onClick={() => setOpen('delete')}>Delete</button>
+        </>
+      )}
       {open === 'edit' && (
         <EditDialog link={link} onClose={close} onSaved={(l) => { close(); onUpdated(l) }} />
       )}

@@ -273,7 +273,8 @@ describe('dashboard with custom domains', () => {
     ])
 
     // edit the custom-domain row (second)
-    await userEvent.click(screen.getAllByRole('button', { name: 'Edit promo' })[1])
+    await userEvent.click(screen.getAllByRole('button', { name: 'More actions for promo' })[1])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit promo' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit promo' })
     const input = within(dialog).getByLabelText('Destination URL')
     expect(input).toHaveValue('https://acme.io/promo')
@@ -288,13 +289,15 @@ describe('dashboard with custom domains', () => {
     expect(screen.getByText('https://example.com/promo')).toBeInTheDocument()
 
     // QR for the custom-domain row
-    await userEvent.click(screen.getAllByRole('button', { name: 'QR code for promo' })[1])
+    await userEvent.click(screen.getAllByRole('button', { name: 'More actions for promo' })[1])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'QR code for promo' }))
     await waitFor(() => expect(callsTo(fetchMock, 'GET /api/v1/links/promo/qr')).toHaveLength(1))
     expect(callsTo(fetchMock, 'GET /api/v1/links/promo/qr')[0][0]).toBe(
       '/api/v1/links/promo/qr?format=svg&size=160&domain_id=3')
 
     // delete the primary row: only it goes away
-    await userEvent.click(screen.getAllByRole('button', { name: 'Delete promo' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'More actions for promo' })[0])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete promo' }))
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByText('sho.rt/promo')).not.toBeInTheDocument())
     expect(screen.getByText('l.acme.io/promo')).toBeInTheDocument()
