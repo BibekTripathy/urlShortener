@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../useAuth'
+import { ThemeSwitch } from './ThemeSwitch'
 
 const NAV = [
   { to: '/app/dashboard', label: 'Links', owns: (p: string) => p === '/app/dashboard' || p.startsWith('/app/links/') },
@@ -47,12 +48,15 @@ export function Shell({ children }: { children: ReactNode }) {
       ) : (
         <header className="pubbar">
           <Link to="/" className="brand">shrt</Link>
-          {user === null && (
-            <nav aria-label="Account" className="pubnav">
-              <NavLink to="/app/login">Log in</NavLink>
-              <NavLink to="/app/register">Register</NavLink>
-            </nav>
-          )}
+          <div className="pubtools">
+            <ThemeSwitch />
+            {user === null && (
+              <nav aria-label="Account" className="pubnav">
+                <NavLink to="/app/login">Log in</NavLink>
+                <NavLink to="/app/register">Register</NavLink>
+              </nav>
+            )}
+          </div>
         </header>
       )}
 
@@ -67,6 +71,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
           <div className="sidebar-foot">
             <span className="email" data-testid="user-email" title={user.email}>{user.email}</span>
+            <ThemeSwitch />
             <button type="button" className="ghost" onClick={signOut}>Log out</button>
             <a href="/docs" className="api-link">API docs</a>
           </div>

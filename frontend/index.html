@@ -6,6 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>shrt — URL shortener</title>
     <meta name="description" content="Fast, minimal URL shortener" />
+    <script>
+      try {
+        var t = localStorage.getItem('shrt-theme')
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

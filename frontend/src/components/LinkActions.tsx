@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { deleteLink, updateLink, type Link, type UpdateLinkInput } from '../api'
 
 /** ISO timestamp -> value for <input type="datetime-local"> (local time, minute precision). */
@@ -16,12 +17,14 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
+  // Portaled to <body> so it centers in the viewport and doesn't inherit table-cell styles.
+  return createPortal(
     <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div role="dialog" aria-modal="true" aria-label={label} className="modal card">
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
