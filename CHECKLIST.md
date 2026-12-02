@@ -111,18 +111,18 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 
 ## M1b — Accounts frontend
 
-- [ ] API client: `credentials: 'include'`, `X-Requested-With` on mutating requests, 401 → redirect to login
-- [ ] Auth context: load from `GET /auth/me` on startup
-- [ ] Header: login/register links, or email + logout
-- [ ] `/app/register` page with validation
-- [ ] `/app/login` page with success/failure messages
-- [ ] Home: shorten form only when logged in, else login prompt
-- [ ] Remove local-storage "recent" list
-- [ ] `/app/dashboard`: list my links with pagination
-- [ ] Dashboard: search
-- [ ] Dashboard: sort by clicks / date
-- [ ] Tests: form validation, login success/failure, 401 redirect, dashboard render + pagination, header state
-- [ ] Finish: green checks, README, commit
+- [x] API client: `credentials: 'include'`, `X-Requested-With` on mutating requests, 401 → redirect to login
+- [x] Auth context: load from `GET /auth/me` on startup
+- [x] Header: login/register links, or email + logout
+- [x] `/app/register` page with validation
+- [x] `/app/login` page with success/failure messages
+- [x] Home: shorten form only when logged in, else login prompt
+- [x] Remove local-storage "recent" list
+- [x] `/app/dashboard`: list my links with pagination
+- [x] Dashboard: search
+- [x] Dashboard: sort by clicks / date
+- [x] Tests: form validation, login success/failure, 401 redirect, dashboard render + pagination, header state
+- [x] Finish: green checks, README, commit
 
 ---
 

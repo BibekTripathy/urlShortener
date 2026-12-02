@@ -103,7 +103,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 
 ---
 
-## M1b — Accounts frontend (next)
+## M1b — Accounts frontend
 
 - Pages `/app/login`, `/app/register` and `/app/dashboard`. The dashboard lists my links with search and sorting by clicks or date, using `GET /api/v1/links`.
 - API client: `credentials: 'include'`, plus `X-Requested-With: XMLHttpRequest` on every mutating request. Handle 401 by redirecting to login.
@@ -111,7 +111,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 - The shorten form appears only when logged in; otherwise show a prompt to log in. The local-storage "recent" list is replaced by the dashboard.
 - **Tests:** form validation, login success and failure messages, redirect on 401, dashboard rendering and pagination, header state.
 
-## M2 — Click analytics
+## M2 — Click analytics (next)
 
 - **Data:**
   - `clicks(id, link_id FK indexed, ts indexed, referrer_host, device, browser, os, source)`. No IP and no full user agent.

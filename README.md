@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 04:45 UTC_
+_Last run: 2026-12-02 04:50 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 90 | 90 | 0 | 4.13s | ✅ pass |
-| Frontend (vitest) | 11 | 11 | 0 | 0.44s | ✅ pass |
+| Backend (pytest) | 90 | 90 | 0 | 4.11s | ✅ pass |
+| Frontend (vitest) | 31 | 31 | 0 | 1.58s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -63,6 +63,19 @@ Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF hea
 with Argon2. Links created before accounts existed (v0.1) have no owner: they still redirect, but no one can
 view or manage them. Login and register are rate-limited per IP **and** per email.
 
+## Using the app
+
+| Page | What it does |
+|---|---|
+| `/` | Shorten form when logged in (with a "just created" list); otherwise a prompt to log in or register |
+| `/app/register` | Email + password (8–128 chars, typed twice). Validated client-side; a taken email shows "An account with this email already exists." On success you are logged in and sent to the dashboard |
+| `/app/login` | Email + password. Wrong credentials show "Invalid email or password."; rate limiting shows the API message. On success you land on the dashboard (or the page that sent you to login) with a "Logged in as …" notice |
+| `/app/dashboard` | Your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page |
+
+- **Session state:** on startup the app calls `GET /api/v1/auth/me`; the header then shows **Log in / Register**, or your email, a Dashboard link and **Log out**.
+- **API client** (`frontend/src/api.ts`): every request uses `credentials: 'include'` so the httpOnly session cookie is sent, and every non-GET request adds `X-Requested-With: XMLHttpRequest` (the backend's CSRF check). A `401` from any authenticated call clears the session and redirects to `/app/login` ("Please log in to continue."); `/auth/me` and `/auth/login` handle their own `401`s.
+- Links are no longer kept in `localStorage`; the dashboard is the list of your links.
+
 ## Local development
 
 No system packages needed beyond `uv`, `node`/`npm` and (for deployment) Docker.
@@ -71,7 +84,7 @@ No system packages needed beyond `uv`, `node`/`npm` and (for deployment) Docker.
 # backend → http://localhost:8000
 cd backend && uv sync && .venv/bin/uvicorn app.main:app --reload
 
-# frontend → http://localhost:5173 (proxies /api to :8000)
+# frontend → http://localhost:5173 (proxies /api to :8000; same origin, so the session cookie just works)
 cd frontend && npm install && npm run dev
 ```
 

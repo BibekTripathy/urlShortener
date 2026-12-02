@@ -1,24 +1,31 @@
-import { Link, Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
+import { AuthProvider } from './auth'
+import { Header } from './components/Header'
+import Dashboard from './pages/Dashboard'
 import Home from './pages/Home'
+import Login from './pages/Login'
 import NotFound from './pages/NotFound'
+import Register from './pages/Register'
 
 // Router shell. SPA pages live under /app/* because nginx sends every other
 // /[A-Za-z0-9_-]{3,32} path to the API as a short code.
 export default function App() {
   return (
-    <main>
-      <header>
-        <h1><Link to="/">shrt</Link></h1>
-        <p className="sub">Short links, fast redirects.</p>
-      </header>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/app" element={<Navigate to="/" replace />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-      <footer>
-        <a href="/docs">API</a>
-      </footer>
-    </main>
+    <AuthProvider>
+      <main>
+        <Header />
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/app" element={<Navigate to="/" replace />} />
+          <Route path="/app/login" element={<Login />} />
+          <Route path="/app/register" element={<Register />} />
+          <Route path="/app/dashboard" element={<Dashboard />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+        <footer>
+          <a href="/docs">API</a>
+        </footer>
+      </main>
+    </AuthProvider>
   )
 }

@@ -81,3 +81,30 @@ footer a:hover { color: var(--text); }
   .row { flex-direction: column; }
   .links li { flex-wrap: wrap; }
 }
+
+/* accounts (M1b) */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.account { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.account a { color: var(--subtext0); text-decoration: none; }
+.account a:hover, .account a.active { color: var(--accent); }
+.account .email { color: var(--text); overflow: hidden; text-overflow: ellipsis; max-width: 220px; white-space: nowrap; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--subtext0); }
+.error.field { margin: -4px 0 0; font-size: 13px; }
+.hint { color: var(--subtext0); font-size: 14px; }
+.hint a, .prompt a:not(.btn) { color: var(--accent); }
+.notice { color: var(--text); background: var(--mantle); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 4px; font-size: 14px; }
+.prompt p:first-child { margin-top: 0; }
+.prompt .row { margin-bottom: 0; flex-wrap: wrap; }
+a.btn { display: inline-block; text-decoration: none; border-radius: 8px; padding: 10px 16px; font-weight: 500;
+        background: var(--accent); color: var(--crust); border: 1px solid transparent; }
+a.btn.ghost { background: transparent; color: var(--subtext0); border-color: var(--surface0); }
+a.btn:hover { opacity: .88; }
+select { font: inherit; color: var(--text); background: var(--base); border: 1px solid var(--surface0);
+         border-radius: 8px; padding: 10px 12px; }
+.toolbar { margin-bottom: 4px; flex-wrap: wrap; }
+.pager { align-items: center; justify-content: center; margin-top: 16px; }
+@media (max-width: 480px) {
+  .links li { flex-wrap: wrap; }
+  .account .email { max-width: 140px; }
+}
