@@ -8,3 +8,20 @@ __pycache__/
 node_modules/
 dist/
 *.tsbuildinfo
+
+# local env / secrets (keep .env.example)
+.env.*
+!.env.example
+
+# deploy tooling
+.vercel/
+
+# editors / OS / logs
+.claude/
+.idea/
+.vscode/
+.DS_Store
+*.log
+coverage/
+.coverage
+htmlcov/
