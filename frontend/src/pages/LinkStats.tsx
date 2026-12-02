@@ -12,6 +12,11 @@ import { LineChart } from '../components/LineChart'
 import { QrCode } from '../components/QrCode'
 import { useAuth } from '../useAuth'
 
+const parseDomainId = (v: string | null): number | undefined => {
+  const n = Number(v)
+  return v && Number.isInteger(n) && n > 0 ? n : undefined
+}
+
 const parseRange = (v: string | null): StatsRange =>
   STATS_RANGES.find((r) => String(r) === v) ?? 7
 
@@ -46,6 +51,8 @@ export default function LinkStatsPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const days = parseRange(params.get('days'))
+  // Set by the dashboard so a code I own on several domains resolves to the right link.
+  const domainId = parseDomainId(params.get('domain_id'))
   const [link, setLink] = useState<Link | null>(null)
   const [stats, setStats] = useState<LinkStats | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -53,27 +60,32 @@ export default function LinkStatsPage() {
   useEffect(() => {
     if (!user) return
     let live = true
-    getLink(code).then(
+    getLink(code, domainId).then(
       (l) => { if (live) setLink(l) },
       (e: Error) => { if (live) setError(e instanceof ApiError && e.status === 404 ? 'Link not found.' : e.message) },
     )
     return () => { live = false }
-  }, [user, code])
+  }, [user, code, domainId])
 
   useEffect(() => {
     if (!user) return
     let live = true
-    getLinkStats(code, days).then(
+    getLinkStats(code, days, domainId).then(
       (s) => { if (live) { setStats(s); setError(null) } },
       (e: Error) => { if (live) setError(e instanceof ApiError && e.status === 404 ? 'Link not found.' : e.message) },
     )
     return () => { live = false }
-  }, [user, code, days])
+  }, [user, code, days, domainId])
 
   if (user === undefined) return <p className="hint" role="status">Loading…</p>
   if (!user) return <Navigate to="/app/login" replace state={{ from: location.pathname, expired: true }} />
 
-  const setDays = (d: StatsRange) => setParams(d === 7 ? {} : { days: String(d) }, { replace: true })
+  const setDays = (d: StatsRange) => setParams((p) => {
+    const next = new URLSearchParams(p)
+    if (d === 7) next.delete('days')
+    else next.set('days', String(d))
+    return next
+  }, { replace: true })
   const current = stats?.days === days ? stats : null
 
   return (
@@ -102,7 +114,7 @@ export default function LinkStatsPage() {
         <section aria-label="QR code" className="qr-section">
           <h2>QR code</h2>
           <p className="hint">Scans are counted under the source “qr”.</p>
-          <QrCode code={link.code} />
+          <QrCode code={link.code} domainId={link.domain_id} />
         </section>
       )}
 

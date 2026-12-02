@@ -16,7 +16,11 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 /** QR preview (SVG) for one of my links, with SVG and PNG download buttons. */
-export function QrCode({ code, size = 192 }: { code: string; size?: number }) {
+export function QrCode({ code, size = 192, domainId }: {
+  code: string; size?: number
+  /** The link's domain, so a code I own on several domains resolves to this one. */
+  domainId?: number
+}) {
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<QrFormat | null>(null)
@@ -24,7 +28,7 @@ export function QrCode({ code, size = 192 }: { code: string; size?: number }) {
   useEffect(() => {
     let live = true
     let url: string | null = null
-    getQr(code, 'svg', size).then(
+    getQr(code, 'svg', size, domainId).then(
       (blob) => {
         if (!live) return
         url = URL.createObjectURL(blob)
@@ -36,12 +40,12 @@ export function QrCode({ code, size = 192 }: { code: string; size?: number }) {
       live = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [code, size])
+  }, [code, size, domainId])
 
   const download = async (format: QrFormat) => {
     setBusy(format)
     try {
-      saveBlob(await getQr(code, format, DOWNLOAD_SIZE), `qr-${code}.${format}`)
+      saveBlob(await getQr(code, format, DOWNLOAD_SIZE, domainId), `qr-${code}.${format}`)
       setError(null)
     } catch (e) {
       setError((e as Error).message)

@@ -10,7 +10,7 @@ function toLocalInput(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -68,7 +68,7 @@ function EditDialog({ link, onClose, onSaved }: {
     setBusy(true)
     setError(null)
     try {
-      onSaved(await updateLink(link.code, changes))
+      onSaved(await updateLink(link.code, changes, link.domain_id))
     } catch (err) {
       setError((err as Error).message)
       setBusy(false)
@@ -114,7 +114,7 @@ function DeleteDialog({ link, onClose, onDeleted }: {
     setBusy(true)
     setError(null)
     try {
-      await deleteLink(link.code)
+      await deleteLink(link.code, link.domain_id)
       onDeleted(link.code)
     } catch (err) {
       setError((err as Error).message)

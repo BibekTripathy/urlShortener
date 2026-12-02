@@ -200,7 +200,8 @@ describe('stats page edit / delete', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
 
     expect(await screen.findByRole('heading', { name: /My links/ })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Deleted abc.')
+    // The dashboard's "Loading links…" is also a status until the list arrives.
+    expect(await screen.findByText('Deleted abc.')).toHaveAttribute('role', 'status')
     expect(callsTo(fetchMock, 'DELETE /api/v1/links/abc')).toHaveLength(1)
   })
 

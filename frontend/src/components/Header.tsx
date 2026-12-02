@@ -17,6 +17,7 @@ export function Header() {
         {user === undefined ? null : user ? (
           <nav aria-label="Account" className="account">
             <NavLink to="/app/dashboard">Dashboard</NavLink>
+            <NavLink to="/app/domains">Domains</NavLink>
             <span className="email" data-testid="user-email">{user.email}</span>
             <button type="button" className="ghost" onClick={signOut}>Log out</button>
           </nav>

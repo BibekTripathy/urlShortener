@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router'
 import { listLinks, type Link, type LinkPage } from '../api'
 import { useAuth } from '../useAuth'
 import { LinkList } from '../components/LinkList'
+import { linkKey } from '../links'
 
 export const PAGE_SIZE = 20
 
@@ -47,10 +48,10 @@ export default function Dashboard() {
   }, [data, query, sort])
 
   const onUpdated = (l: Link) =>
-    setData((d) => d && { ...d, items: d.items.map((x) => (x.code === l.code ? l : x)) })
-  const onDeleted = (code: string) => {
-    setData((d) => d && { items: d.items.filter((x) => x.code !== code), total: d.total - 1 })
-    setDeleted(code)
+    setData((d) => d && { ...d, items: d.items.map((x) => (linkKey(x) === linkKey(l) ? l : x)) })
+  const onDeleted = (l: Link) => {
+    setData((d) => d && { items: d.items.filter((x) => linkKey(x) !== linkKey(l)), total: d.total - 1 })
+    setDeleted(l.code)
     // The last row of a later page went away: step back so the list isn't empty.
     if (page > 0 && data?.items.length === 1) setPage((p) => p - 1)
   }

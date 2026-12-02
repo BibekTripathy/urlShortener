@@ -3,7 +3,7 @@
   --base: #eff1f5; --mantle: #e6e9ef; --crust: #dce0e8;
   --surface0: #ccd0da; --surface1: #bcc0cc; --overlay0: #9ca0b0;
   --subtext0: #6c6f85; --text: #4c4f69;
-  --accent: #8839ef; --red: #d20f39;
+  --accent: #8839ef; --red: #d20f39; --green: #40a02b; --peach: #fe640b;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -11,7 +11,7 @@
     --base: #1e1e2e; --mantle: #181825; --crust: #11111b;
     --surface0: #313244; --surface1: #45475a; --overlay0: #6c7086;
     --subtext0: #a6adc8; --text: #cdd6f4;
-    --accent: #cba6f7; --red: #f38ba8;
+    --accent: #cba6f7; --red: #f38ba8; --green: #a6e3a1; --peach: #fab387;
     color-scheme: dark;
   }
 }
@@ -158,3 +158,21 @@ select { font: inherit; color: var(--text); background: var(--base); border: 1px
 .modal .stack label.inline input { flex: none; }
 .modal .actions { margin: 12px 0 0; flex-direction: row; }
 button.danger { background: var(--red); color: var(--crust); }
+
+/* custom domains (M5) */
+.domains form { margin: 12px 0 8px; }
+.domain-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.domain-list > li { padding: 14px 0; border-bottom: 1px solid var(--surface0); }
+.domain-list > li:last-child { border-bottom: 0; }
+.domain-head { align-items: center; flex-wrap: wrap; }
+.domain-head .host { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; color: var(--peach);
+         border: 1px solid currentColor; white-space: nowrap; }
+.badge.ok { color: var(--green); }
+.dns table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.dns th { text-align: left; color: var(--subtext0); font-weight: 500; padding: 4px 6px; }
+.dns th:first-child, .dns td:first-child { width: 56px; }
+.dns td { padding: 6px; border-top: 1px solid var(--surface0); vertical-align: top; overflow-wrap: anywhere; }
+.dns code, .domains .hint code { font-size: 12px; background: var(--mantle); padding: 1px 4px; border-radius: 4px; }
+.dns td button.ghost { padding: 2px 8px; font-size: 12px; margin-top: 2px; }
+.domain-pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--subtext0); margin-bottom: 10px; }

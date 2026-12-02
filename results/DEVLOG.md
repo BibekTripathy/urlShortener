@@ -102,3 +102,28 @@ code is ambiguous across the user's domains; clicks are buffered by link id (new
 `domain_id`, `compare_metadata` has no drift, downgrade is refused while custom-domain links exist and
 otherwise restores the unique `ix_links_code` with links/clicks intact; the app creates the same alias on
 two hosts and resolves each by `Host`.
+
+## M5b — Custom domains (frontend)
+
+### src/components/LinkActions.test.tsx › deleting from the stats page navigates to the dashboard
+- Error: `TestingLibraryElementError: Found multiple elements with the role "status"` at
+  `screen.getByRole('status')` (the "Deleted abc." notice and "Loading links…").
+- Root cause: pre-existing race in the test, not the code. `findByRole('heading', /My links/)`
+  resolves as soon as the dashboard renders, before `GET /links` resolves, so "Loading links…"
+  (also `role="status"`) can still be on screen. It is timing-dependent: with the M5b changes
+  stashed it also failed 2 of 3 isolated runs.
+- Fix: the test waits for the notice itself (`findByText('Deleted abc.')` with `role="status"`)
+  instead of asserting the single status element synchronously.
+
+### src/pages/Domains.test.tsx (6 domains-page tests: lists, add, verify success/failure, delete, cancel)
+- Error: `TestingLibraryElementError: Found multiple elements with the text: go.example.com`
+- Root cause: test bug. An unverified domain's hostname appears twice on purpose: in the row
+  heading and as the CNAME record's name in the DNS table, so `findByText(hostname)` is ambiguous.
+- Fix: the tests find the row by its heading (`findByText(hostname, { selector: 'strong' })`)
+  and scope record checks to the row / DNS table. 66 frontend tests green.
+
+Notes: `/app/domains` page (add, DNS records with copy buttons, verify with the server's message,
+two-step delete ending in `?delete_links=true`), a domain picker in the shorten form (primary +
+verified only, hidden otherwise), and `domain_id` threaded through every `/links/{code}…` call from the
+dashboard and stats page (rows keyed by domain + code). 221 backend and 66 frontend tests passing;
+`ruff check`, `npm run lint` and `npm run build` clean.

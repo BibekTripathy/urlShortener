@@ -1,5 +1,8 @@
 export interface Link {
   code: string
+  /** Domain the short URL lives on (the primary host or one of my custom domains). */
+  domain_id: number
+  domain: string
   short_url: string
   url: string
   clicks: number
@@ -22,6 +25,8 @@ export interface CreateLinkInput {
   url: string
   alias?: string
   expires_in_days?: number
+  /** One of my verified custom domains; omitted = the primary host. */
+  domain_id?: number
 }
 
 /** PATCH body: omitted fields stay unchanged; `expires_at: null` means never expires. */
@@ -119,17 +124,29 @@ export const createLink = (input: CreateLinkInput) =>
 export const listLinks = (limit = 20, offset = 0) =>
   request<LinkPage>(`/api/v1/links?limit=${limit}&offset=${offset}`)
 
-export const getLink = (code: string) =>
-  request<Link>(`/api/v1/links/${encodeURIComponent(code)}`)
+/**
+ * `/links/{code}…` path for one of my links. A code is unique per domain, so pass the
+ * link's `domain_id` to pick one when I own the same code on several domains (else 409).
+ */
+function linkPath(code: string, suffix = '', query: Record<string, string | number | undefined> = {}) {
+  const qs = Object.entries(query)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+    .join('&')
+  return `/api/v1/links/${encodeURIComponent(code)}${suffix}${qs ? `?${qs}` : ''}`
+}
 
-export const updateLink = (code: string, input: UpdateLinkInput) =>
-  request<Link>(`/api/v1/links/${encodeURIComponent(code)}`, {
+export const getLink = (code: string, domainId?: number) =>
+  request<Link>(linkPath(code, '', { domain_id: domainId }))
+
+export const updateLink = (code: string, input: UpdateLinkInput, domainId?: number) =>
+  request<Link>(linkPath(code, '', { domain_id: domainId }), {
     method: 'PATCH', body: JSON.stringify(input),
   })
 
 /** Soft delete: the short link then answers 410 Gone and its code can't be reused. */
-export const deleteLink = (code: string) =>
-  request<null>(`/api/v1/links/${encodeURIComponent(code)}`, { method: 'DELETE' })
+export const deleteLink = (code: string, domainId?: number) =>
+  request<null>(linkPath(code, '', { domain_id: domainId }), { method: 'DELETE' })
 
 export type StatsRange = 7 | 30 | 90
 export const STATS_RANGES: StatsRange[] = [7, 30, 90]
@@ -157,16 +174,18 @@ export interface LinkStats {
   sources: Bucket[]
 }
 
-export const getLinkStats = (code: string, days: StatsRange = 7) =>
-  request<LinkStats>(`/api/v1/links/${encodeURIComponent(code)}/stats?days=${days}`)
+export const getLinkStats = (code: string, days: StatsRange = 7, domainId?: number) =>
+  request<LinkStats>(linkPath(code, '/stats', { days, domain_id: domainId }))
 
 export type QrFormat = 'svg' | 'png'
 export const QR_FORMATS: QrFormat[] = ['svg', 'png']
 
 /** QR image for one of my links (encodes `short_url?src=qr`), as a Blob. */
-export async function getQr(code: string, format: QrFormat = 'svg', size = 256): Promise<Blob> {
+export async function getQr(
+  code: string, format: QrFormat = 'svg', size = 256, domainId?: number,
+): Promise<Blob> {
   const res = await fetch(
-    `${BASE}/api/v1/links/${encodeURIComponent(code)}/qr?format=${format}&size=${size}`,
+    `${BASE}${linkPath(code, '/qr', { format, size, domain_id: domainId })}`,
     { credentials: 'include' },
   )
   if (!res.ok) {
@@ -175,3 +194,37 @@ export async function getQr(code: string, format: QrFormat = 'svg', size = 256):
   }
   return res.blob()
 }
+
+export interface Domain {
+  id: number
+  hostname: string
+  verified: boolean
+  verified_at: string | null
+  created_at: string
+  /** TXT record name (`_shrt-verify.<hostname>`) whose value must be `txt_value`. */
+  txt_name: string
+  txt_value: string
+  /** The hostname must be a CNAME to this host. */
+  cname_target: string
+}
+
+export interface DomainList {
+  primary: { id: number; hostname: string }
+  items: Domain[]
+}
+
+export const listDomains = () => request<DomainList>('/api/v1/domains')
+
+export const addDomain = (hostname: string) =>
+  request<Domain>('/api/v1/domains', { method: 'POST', body: JSON.stringify({ hostname }) })
+
+/** Checks DNS; a 422 ApiError's message says which record is missing. */
+export const verifyDomain = (id: number) =>
+  request<Domain>(`/api/v1/domains/${id}/verify`, { method: 'POST' })
+
+/**
+ * 409 while the domain still has links. `deleteLinks: true` PERMANENTLY deletes those
+ * links and their clicks along with the domain.
+ */
+export const deleteDomain = (id: number, deleteLinks = false) =>
+  request<null>(`/api/v1/domains/${id}${deleteLinks ? '?delete_links=true' : ''}`, { method: 'DELETE' })

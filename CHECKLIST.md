@@ -204,9 +204,9 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Verify with mocked resolver; unverified host 404; same code on two domains; cache isolation; loop check; ownership; `allowed` endpoint
 
 **Frontend**
-- [ ] Domains page: add, DNS instructions, verify button/status, delete
-- [ ] Domain picker in shorten form
-- [ ] Finish: green checks, README, commit
+- [x] Domains page: add, DNS instructions, verify button/status, delete
+- [x] Domain picker in shorten form
+- [x] Finish: green checks, README, commit
 
 ---
 

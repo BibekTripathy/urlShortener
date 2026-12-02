@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth'
 import { Header } from './components/Header'
 import Dashboard from './pages/Dashboard'
+import Domains from './pages/Domains'
 import Home from './pages/Home'
 import LinkStatsPage from './pages/LinkStats'
 import Login from './pages/Login'
@@ -22,6 +23,7 @@ export default function App() {
           <Route path="/app/register" element={<Register />} />
           <Route path="/app/dashboard" element={<Dashboard />} />
           <Route path="/app/links/:code" element={<LinkStatsPage />} />
+          <Route path="/app/domains" element={<Domains />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         <footer>

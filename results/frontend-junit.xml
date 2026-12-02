@@ -1,119 +1,151 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="51" failures="0" errors="0" time="4.409478417">
-    <testsuite name="src/App.test.tsx" timestamp="2026-12-02T05:17:56.721Z" hostname="ArchLOQ" tests="9" failures="0" errors="0" skipped="0" time="0.832457531">
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; renders the form with submit disabled until a URL is typed" time="0.238930941">
+<testsuites name="vitest tests" tests="66" failures="0" errors="0" time="5.940259763">
+    <testsuite name="src/App.test.tsx" timestamp="2026-12-02T05:27:02.793Z" hostname="ArchLOQ" tests="9" failures="0" errors="0" skipped="0" time="0.90135352">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; renders the form with submit disabled until a URL is typed" time="0.269729377">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; creates a link with cookies + CSRF header and lists it" time="0.149431572">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; creates a link with cookies + CSRF header and lists it" time="0.1548441">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; sends alias and expiry options" time="0.154359918">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; sends alias and expiry options" time="0.169378007">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; shows API error messages" time="0.08356975">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; shows API error messages" time="0.08917203">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; formats validation errors" time="0.076128707">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; formats validation errors" time="0.082100839">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; redirects to login when creating a link returns 401 (session expired)" time="0.086234386">
+        <testcase classname="src/App.test.tsx" name="Home (logged in) &gt; redirects to login when creating a link returns 401 (session expired)" time="0.091211637">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="Home (logged out) &gt; shows a login prompt instead of the shorten form" time="0.01082811">
+        <testcase classname="src/App.test.tsx" name="Home (logged out) &gt; shows a login prompt instead of the shorten form" time="0.010023152">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="routing &gt; redirects /app to home" time="0.010134598">
+        <testcase classname="src/App.test.tsx" name="routing &gt; redirects /app to home" time="0.009848019">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="routing &gt; shows NotFound with a link home for unknown /app/* paths" time="0.019835759">
-        </testcase>
-    </testsuite>
-    <testsuite name="src/api.test.ts" timestamp="2026-12-02T05:17:56.724Z" hostname="ArchLOQ" tests="4" failures="0" errors="0" skipped="0" time="0.014219711">
-        <testcase classname="src/api.test.ts" name="api client &gt; me() returns null on 401 without triggering the redirect" time="0.006376789">
-        </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; me() returns the user when logged in" time="0.001764064">
-        </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; calls the unauthorized handler on 401 from authenticated endpoints" time="0.001627635">
-        </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; falls back to a full navigation to /app/login without a handler" time="0.002463606">
+        <testcase classname="src/App.test.tsx" name="routing &gt; shows NotFound with a link home for unknown /app/* paths" time="0.022781333">
         </testcase>
     </testsuite>
-    <testsuite name="src/auth.test.tsx" timestamp="2026-12-02T05:17:56.725Z" hostname="ArchLOQ" tests="12" failures="0" errors="0" skipped="0" time="1.076741352">
-        <testcase classname="src/auth.test.tsx" name="validation &gt; validates login input" time="0.003608382">
+    <testsuite name="src/api.test.ts" timestamp="2026-12-02T05:27:02.796Z" hostname="ArchLOQ" tests="4" failures="0" errors="0" skipped="0" time="0.013876607">
+        <testcase classname="src/api.test.ts" name="api client &gt; me() returns null on 401 without triggering the redirect" time="0.006721537">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="validation &gt; validates register input" time="0.000770721">
+        <testcase classname="src/api.test.ts" name="api client &gt; me() returns the user when logged in" time="0.001411674">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="header &gt; shows login/register links when logged out" time="0.127424598">
+        <testcase classname="src/api.test.ts" name="api client &gt; calls the unauthorized handler on 401 from authenticated endpoints" time="0.001421021">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="header &gt; shows the email and a logout button when logged in" time="0.08298366">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows validation errors and does not call the API" time="0.134094386">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows a clear message on wrong credentials and stays on the page" time="0.129727068">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows rate-limit errors from the API" time="0.11555293">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; logs in, redirects to the dashboard and updates the header" time="0.114188272">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; redirects an already logged-in user to the dashboard" time="0.014464725">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; validates password length and confirmation" time="0.108736835">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; shows a message when the email is taken" time="0.120961857">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; registers and lands on the dashboard" time="0.121060873">
+        <testcase classname="src/api.test.ts" name="api client &gt; falls back to a full navigation to /app/login without a handler" time="0.002451129">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/LinkActions.test.tsx" timestamp="2026-12-02T05:17:56.726Z" hostname="ArchLOQ" tests="11" failures="0" errors="0" skipped="0" time="1.065748336">
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; edit dialog submits a PATCH and updates the row" time="0.365742382">
+    <testsuite name="src/auth.test.tsx" timestamp="2026-12-02T05:27:02.797Z" hostname="ArchLOQ" tests="12" failures="0" errors="0" skipped="0" time="1.137155688">
+        <testcase classname="src/auth.test.tsx" name="validation &gt; validates login input" time="0.004504302">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; can set and clear an expiry" time="0.179433794">
+        <testcase classname="src/auth.test.tsx" name="validation &gt; validates register input" time="0.000858331">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; shows a server validation error and keeps the dialog open" time="0.115168877">
+        <testcase classname="src/auth.test.tsx" name="header &gt; shows login/register links when logged out" time="0.142713753">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; rejects a non-http URL without calling the API" time="0.072370007">
+        <testcase classname="src/auth.test.tsx" name="header &gt; shows the email and a logout button when logged in" time="0.096704789">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the edit dialog sends nothing" time="0.057700948">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows validation errors and does not call the API" time="0.142589517">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; delete confirm calls DELETE and removes the row" time="0.048539412">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows a clear message on wrong credentials and stays on the page" time="0.138075487">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the delete confirm does nothing" time="0.034557125">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows rate-limit errors from the API" time="0.112882579">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; Escape closes the delete confirm" time="0.02651837">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; logs in, redirects to the dashboard and updates the header" time="0.120220137">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; edits the link from the stats page" time="0.101788338">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; redirects an already logged-in user to the dashboard" time="0.017777211">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; deleting from the stats page navigates to the dashboard" time="0.035130556">
+        <testcase classname="src/auth.test.tsx" name="register page &gt; validates password length and confirmation" time="0.112733095">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; cancelling delete on the stats page stays put" time="0.026227472">
+        <testcase classname="src/auth.test.tsx" name="register page &gt; shows a message when the email is taken" time="0.12479402">
         </testcase>
-    </testsuite>
-    <testsuite name="src/components/QrCode.test.tsx" timestamp="2026-12-02T05:17:56.728Z" hostname="ArchLOQ" tests="3" failures="0" errors="0" skipped="0" time="0.376797665">
-        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows a preview and downloads SVG and PNG" time="0.238699012">
-        </testcase>
-        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows an error when the QR request fails" time="0.043422343">
-        </testcase>
-        <testcase classname="src/components/QrCode.test.tsx" name="QR on the dashboard &gt; toggles a QR panel per row with download buttons" time="0.092613695">
+        <testcase classname="src/auth.test.tsx" name="register page &gt; registers and lands on the dashboard" time="0.120650495">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/Dashboard.test.tsx" timestamp="2026-12-02T05:17:56.728Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.551470432">
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; lists my links from the API" time="0.186686114">
+    <testsuite name="src/components/LinkActions.test.tsx" timestamp="2026-12-02T05:27:02.798Z" hostname="ArchLOQ" tests="11" failures="0" errors="0" skipped="0" time="1.136659184">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; edit dialog submits a PATCH and updates the row" time="0.408673414">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows an empty state" time="0.019675107">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; can set and clear an expiry" time="0.195125719">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; paginates with limit/offset" time="0.124640235">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; shows a server validation error and keeps the dialog open" time="0.111739817">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; searches and sorts by clicks or date client-side" time="0.163221981">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; rejects a non-http URL without calling the API" time="0.070966304">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects to login when the links request returns 401" time="0.032097753">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the edit dialog sends nothing" time="0.060554273">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects anonymous visitors to login without loading links" time="0.022578046">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; delete confirm calls DELETE and removes the row" time="0.043978455">
+        </testcase>
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the delete confirm does nothing" time="0.033364059">
+        </testcase>
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; Escape closes the delete confirm" time="0.027980226">
+        </testcase>
+        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; edits the link from the stats page" time="0.1121097">
+        </testcase>
+        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; deleting from the stats page navigates to the dashboard" time="0.038326962">
+        </testcase>
+        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; cancelling delete on the stats page stays put" time="0.031446424">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/LinkStats.test.tsx" timestamp="2026-12-02T05:17:56.729Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.49204339">
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; renders totals, the chart and breakdowns" time="0.212585874">
+    <testsuite name="src/components/QrCode.test.tsx" timestamp="2026-12-02T05:27:02.800Z" hostname="ArchLOQ" tests="3" failures="0" errors="0" skipped="0" time="0.416837142">
+        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows a preview and downloads SVG and PNG" time="0.267344844">
         </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; switches the range" time="0.148118792">
+        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows an error when the QR request fails" time="0.046605349">
         </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; reads the range from the URL" time="0.028304542">
+        <testcase classname="src/components/QrCode.test.tsx" name="QR on the dashboard &gt; toggles a QR panel per row with download buttons" time="0.100731442">
         </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; shows not found for a link that is not mine" time="0.014829537">
+    </testsuite>
+    <testsuite name="src/pages/Dashboard.test.tsx" timestamp="2026-12-02T05:27:02.800Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.581973687">
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; lists my links from the API" time="0.195067087">
         </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; redirects anonymous visitors to login" time="0.027164864">
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows an empty state" time="0.022015047">
         </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; is linked from dashboard rows" time="0.058585902">
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; paginates with limit/offset" time="0.134482317">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; searches and sorts by clicks or date client-side" time="0.172240047">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects to login when the links request returns 401" time="0.034635927">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects anonymous visitors to login without loading links" time="0.020737839">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/Domains.test.tsx" timestamp="2026-12-02T05:27:02.803Z" hostname="ArchLOQ" tests="15" failures="0" errors="0" skipped="0" time="1.204480521">
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; is linked from the header and lists domains with DNS instructions" time="0.251448569">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; redirects to login when logged out" time="0.04717449">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; adds a domain" time="0.136246299">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; shows the error when adding fails" time="0.100526533">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; verify success marks the domain verified and hides the DNS records" time="0.039955157">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; verify failure shows the server message" time="0.038714689">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; deletes a domain after confirming" time="0.046460243">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; cancel sends nothing" time="0.039812807">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; 409 asks a second explicit confirmation, then deletes with delete_links=true" time="0.049517955">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; cancelling the second confirmation keeps the domain and its links" time="0.047246858">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; offers the primary host and only verified domains, and sends domain_id" time="0.120870052">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; the primary host sends no domain_id" time="0.088951812">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; is hidden without verified custom domains" time="0.009684328">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="dashboard with custom domains &gt; shows each link&apos;s domain and passes domain_id to stats, edit, delete and QR" time="0.158720769">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="dashboard with custom domains &gt; the stats page passes ?domain_id= to its requests and keeps it when changing range" time="0.025386825">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/LinkStats.test.tsx" timestamp="2026-12-02T05:27:02.804Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.547923414">
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; renders totals, the chart and breakdowns" time="0.23267332">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; switches the range" time="0.169724105">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; reads the range from the URL" time="0.031987212">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; shows not found for a link that is not mine" time="0.015948576">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; redirects anonymous visitors to login" time="0.029867102">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; is linked from dashboard rows" time="0.064625962">
         </testcase>
     </testsuite>
 </testsuites>
