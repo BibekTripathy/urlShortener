@@ -6,6 +6,7 @@ import {
 } from '../api'
 import { CopyButton } from '../components/CopyButton'
 import { LineChart } from '../components/LineChart'
+import { QrCode } from '../components/QrCode'
 import { useAuth } from '../useAuth'
 
 const parseRange = (v: string | null): StatsRange =>
@@ -90,6 +91,14 @@ export default function LinkStatsPage() {
       )}
 
       {error && <p role="alert" className="error">{error}</p>}
+
+      {link && !error && (
+        <section aria-label="QR code" className="qr-section">
+          <h2>QR code</h2>
+          <p className="hint">Scans are counted under the source “qr”.</p>
+          <QrCode code={link.code} />
+        </section>
+      )}
 
       {!error && (
         <>

@@ -1,15 +1,18 @@
+import { useState } from 'react'
 import { Link as RouterLink } from 'react-router'
 import type { Link } from '../api'
 import { CopyButton } from './CopyButton'
+import { QrCode } from './QrCode'
 
 const fmtDate = (iso: string) => {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString()
 }
 
-export function LinkList({ links, title, showDate = false, showStats = false }: {
-  links: Link[]; title: string; showDate?: boolean; showStats?: boolean
+export function LinkList({ links, title, showDate = false, showStats = false, showQr = false }: {
+  links: Link[]; title: string; showDate?: boolean; showStats?: boolean; showQr?: boolean
 }) {
+  const [qrOpen, setQrOpen] = useState<string | null>(null)
   if (links.length === 0) return null
   return (
     <section aria-label={title}>
@@ -29,7 +32,15 @@ export function LinkList({ links, title, showDate = false, showStats = false }: 
               <RouterLink to={`/app/links/${encodeURIComponent(l.code)}`} className="stats-link"
                 aria-label={`Stats for ${l.code}`}>Stats</RouterLink>
             )}
+            {showQr && (
+              <button type="button" className="ghost" aria-expanded={qrOpen === l.code}
+                aria-label={`QR code for ${l.code}`}
+                onClick={() => setQrOpen((c) => (c === l.code ? null : l.code))}>QR</button>
+            )}
             <CopyButton text={l.short_url} />
+            {showQr && qrOpen === l.code && (
+              <div className="qr-panel"><QrCode code={l.code} size={160} /></div>
+            )}
           </li>
         ))}
       </ul>

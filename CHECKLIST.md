@@ -152,12 +152,12 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 
 ## M3 — QR codes
 
-- [ ] `uv add segno`
-- [ ] `GET /links/{code}/qr?format=svg|png&size=` encoding `short_url?src=qr`, owner only, cache headers
-- [ ] Tests: valid SVG, valid PNG, unknown code 404, bad format 422, `src=qr` recorded as source
-- [ ] Frontend: QR preview on stats page
-- [ ] Frontend: QR on dashboard + SVG/PNG download buttons
-- [ ] Finish: green checks, README, commit
+- [x] `uv add segno`
+- [x] `GET /links/{code}/qr?format=svg|png&size=` encoding `short_url?src=qr`, owner only, cache headers
+- [x] Tests: valid SVG, valid PNG, unknown code 404, bad format 422, `src=qr` recorded as source
+- [x] Frontend: QR preview on stats page
+- [x] Frontend: QR on dashboard + SVG/PNG download buttons
+- [x] Finish: green checks, README, commit
 
 ---
 

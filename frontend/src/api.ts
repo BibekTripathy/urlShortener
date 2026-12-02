@@ -54,6 +54,22 @@ interface RequestOptions extends RequestInit {
   redirectOn401?: boolean
 }
 
+function handle401(status: number, redirectOn401: boolean) {
+  if (status === 401 && redirectOn401) {
+    if (onUnauthorized) onUnauthorized()
+    else window.location.assign('/app/login')
+  }
+}
+
+function errorMessage(status: number, body: { detail?: unknown } | null): string {
+  const detail = body?.detail
+  return Array.isArray(detail)
+    ? detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, '')).join('; ')
+    : typeof detail === 'string'
+      ? detail
+      : `Request failed (${status})`
+}
+
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { redirectOn401 = true, ...init } = opts
   const method = (init.method ?? 'GET').toUpperCase()
@@ -65,17 +81,8 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { ...init, method, headers, credentials: 'include' })
   const body = res.status === 204 ? null : await res.json().catch(() => null)
   if (!res.ok) {
-    if (res.status === 401 && redirectOn401) {
-      if (onUnauthorized) onUnauthorized()
-      else window.location.assign('/app/login')
-    }
-    const detail = body?.detail
-    const msg = Array.isArray(detail)
-      ? detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, '')).join('; ')
-      : typeof detail === 'string'
-        ? detail
-        : `Request failed (${res.status})`
-    throw new ApiError(res.status, msg)
+    handle401(res.status, redirectOn401)
+    throw new ApiError(res.status, errorMessage(res.status, body))
   }
   return body as T
 }
@@ -137,3 +144,19 @@ export interface LinkStats {
 
 export const getLinkStats = (code: string, days: StatsRange = 7) =>
   request<LinkStats>(`/api/v1/links/${encodeURIComponent(code)}/stats?days=${days}`)
+
+export type QrFormat = 'svg' | 'png'
+export const QR_FORMATS: QrFormat[] = ['svg', 'png']
+
+/** QR image for one of my links (encodes `short_url?src=qr`), as a Blob. */
+export async function getQr(code: string, format: QrFormat = 'svg', size = 256): Promise<Blob> {
+  const res = await fetch(
+    `${BASE}/api/v1/links/${encodeURIComponent(code)}/qr?format=${format}&size=${size}`,
+    { credentials: 'include' },
+  )
+  if (!res.ok) {
+    handle401(res.status, true)
+    throw new ApiError(res.status, errorMessage(res.status, await res.json().catch(() => null)))
+  }
+  return res.blob()
+}

@@ -24,7 +24,10 @@ export function mockApi(routes: Record<string, Reply> = {}) {
     const entry = table[key]
     if (!entry) throw new Error(`unmocked request: ${key}`)
     const [status, body] = typeof entry === 'function' ? entry(url, init) : entry
-    return { ok: status < 400, status, json: async () => body } as Response
+    return {
+      ok: status < 400, status, json: async () => body,
+      blob: async () => (body instanceof Blob ? body : new Blob([JSON.stringify(body)])),
+    } as Response
   })
   vi.stubGlobal('fetch', fn)
   return fn

@@ -122,13 +122,13 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 - **Frontend:** `/app/links/:code` stats page with an inline SVG line chart (no chart library), breakdown lists and a range toggle. It's linked from the dashboard.
 - **Tests:** user-agent parsing table, click row written on redirect, bot excluded from the count, aggregation and zero-fill, owner-only access, frontend render.
 
-## M3 — QR codes (next)
+## M3 — QR codes
 
 - `GET /api/v1/links/{code}/qr?format=svg|png&size=…` using `segno` (pure Python). It encodes `short_url?src=qr`, so the redirect records the source as "qr" in analytics. It's owner only and cacheable.
 - **Frontend:** QR preview on the stats page and dashboard, with SVG and PNG downloads.
 - **Tests:** valid SVG and PNG output, unknown code returns 404, bad format returns 422, `src=qr` is recorded.
 
-## M4 — Edit / delete
+## M4 — Edit / delete (next)
 
 - `PATCH /api/v1/links/{code}` accepts `url` and/or `expires_at` (null means never). The code itself can't change. It uses the same URL validation as create.
 - `DELETE /api/v1/links/{code}` is a soft delete (`deleted_at`). Redirects then return **410 Gone**, and the code stays reserved.

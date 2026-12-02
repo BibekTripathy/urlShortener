@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import auth, service
+from . import auth, qr, service
 from .cache import Cache, MemoryCache, RedisCache
 from .clicks import (
     ClickBuffer,
@@ -259,6 +259,27 @@ def create_app(settings: Settings | None = None, redis=None) -> FastAPI:
     ) -> LinkStats:
         link = await owned_link(code, user, s)
         return LinkStats(code=code, **await service.link_stats(s, link.id, int(days)))
+
+    @app.get(
+        "/api/v1/links/{code}/qr",
+        response_class=Response,
+        responses={200: {"content": {t: {} for t in qr.MEDIA_TYPES.values()}}},
+    )
+    async def qr_code(
+        code: str,
+        user: CurrentUser,
+        s: Session,
+        format: Annotated[Literal["svg", "png"], Query()] = "svg",
+        size: Annotated[int, Query(ge=qr.MIN_SIZE, le=qr.MAX_SIZE)] = qr.DEFAULT_SIZE,
+    ) -> Response:
+        link = await owned_link(code, user, s)
+        body = qr.render_qr(qr.qr_target(to_out(link).short_url), format, size)
+        return Response(
+            body,
+            media_type=qr.MEDIA_TYPES[format],
+            # Auth-gated: browsers may reuse it, shared caches must not.
+            headers={"Cache-Control": "private, max-age=3600", "Vary": "Cookie"},
+        )
 
     @app.get("/{code}", include_in_schema=False)
     async def redirect(code: str, request: Request) -> RedirectResponse:

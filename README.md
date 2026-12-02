@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 04:57 UTC_
+_Last run: 2026-12-02 05:00 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 127 | 127 | 0 | 4.98s | ✅ pass |
-| Frontend (vitest) | 37 | 37 | 0 | 1.89s | ✅ pass |
+| Backend (pytest) | 142 | 142 | 0 | 6.03s | ✅ pass |
+| Frontend (vitest) | 40 | 40 | 0 | 2.29s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -56,6 +56,7 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `GET` | `/api/v1/links?limit=20&offset=0` | cookie | `{items, total}`: your links, newest first, `limit` ≤ 100 |
 | `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it |
 | `GET` | `/api/v1/links/{code}/stats?days=7` | cookie | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
+| `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` |
 | `GET` | `/{code}` | public | `302` to target · `404` unknown · `410` expired. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
 | `GET` | `/healthz` | public | liveness |
 
@@ -87,6 +88,14 @@ count. Rows are written by the background flusher, so stats lag redirects by up 
 SQL `GROUP BY` (SQLite and PostgreSQL); a missing referrer counts as `direct`, untagged clicks are left out
 of `sources`. Bots are excluded from every figure except `bots`. `links.clicks` stays the all-time counter.
 
+### QR codes
+
+`GET /api/v1/links/{code}/qr` renders a QR code with [segno](https://segno.readthedocs.io/) (pure Python,
+error correction M, 4-module quiet zone). It encodes `<short_url>?src=qr`, so scans show up as the source
+`qr` in the stats. `size` is the wanted width in pixels; the image uses the largest whole number of pixels
+per module that fits (so it can be slightly smaller). It needs your session cookie, so the response is
+`Cache-Control: private` (browser cache only, never shared proxies).
+
 ## Using the app
 
 | Page | What it does |
@@ -94,8 +103,8 @@ of `sources`. Bots are excluded from every figure except `bots`. `links.clicks` 
 | `/` | Shorten form when logged in (with a "just created" list); otherwise a prompt to log in or register |
 | `/app/register` | Email + password (8–128 chars, typed twice). Validated client-side; a taken email shows "An account with this email already exists." On success you are logged in and sent to the dashboard |
 | `/app/login` | Email + password. Wrong credentials show "Invalid email or password."; rate limiting shows the API message. On success you land on the dashboard (or the page that sent you to login) with a "Logged in as …" notice |
-| `/app/dashboard` | Your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link |
-| `/app/links/:code` | Stats for one of your links: all-time clicks, a 7 / 30 / 90 day range toggle (kept in the URL as `?days=`), the period total, an inline SVG line chart of clicks per day (no chart library) and breakdowns by referrer, source, device, browser and OS. Someone else's link shows "Link not found." |
+| `/app/dashboard` | Your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link and a **QR** toggle that opens a QR preview with **Download SVG** / **Download PNG** buttons |
+| `/app/links/:code` | Stats for one of your links: all-time clicks, a 7 / 30 / 90 day range toggle (kept in the URL as `?days=`), the period total, an inline SVG line chart of clicks per day (no chart library) and breakdowns by referrer, source, device, browser and OS, plus a QR preview with SVG / PNG downloads (1024 px). Someone else's link shows "Link not found." |
 
 - **Session state:** on startup the app calls `GET /api/v1/auth/me`; the header then shows **Log in / Register**, or your email, a Dashboard link and **Log out**.
 - **API client** (`frontend/src/api.ts`): every request uses `credentials: 'include'` so the httpOnly session cookie is sent, and every non-GET request adds `X-Requested-With: XMLHttpRequest` (the backend's CSRF check). A `401` from any authenticated call clears the session and redirects to `/app/login` ("Please log in to continue."); `/auth/me` and `/auth/login` handle their own `401`s.

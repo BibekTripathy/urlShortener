@@ -55,3 +55,9 @@ No other failures (127 backend, 37 frontend passing). Verified on a temporary lo
 server time zone set to `America/New_York`: `upgrade head` → `downgrade 0002` → `upgrade head`,
 `compare_metadata` reports no drift, a redirect + flush writes the click row, and `by_day` buckets a
 02:00 UTC click on the UTC day (the `date(timezone('UTC', ts))` GROUP BY works with asyncpg).
+
+## M3 — QR codes
+
+No test failures. (One `ruff check` finding in the new test file, an unused `# noqa: E731`, and an oxlint
+`only-export-components` warning for a helper exported from `QrCode.tsx`; both fixed before the run.)
+142 backend and 40 frontend tests passing; `ruff check`, `npm run lint` and `npm run build` clean.
