@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth'
-import { Header } from './components/Header'
+import { Shell } from './components/Shell'
 import Bulk from './pages/Bulk'
 import Dashboard from './pages/Dashboard'
 import Domains from './pages/Domains'
@@ -15,11 +15,10 @@ import Register from './pages/Register'
 export default function App() {
   return (
     <AuthProvider>
-      <main>
-        <Header />
+      <Shell>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/app" element={<Navigate to="/" replace />} />
+          <Route path="/app" element={<Navigate to="/app/dashboard" replace />} />
           <Route path="/app/login" element={<Login />} />
           <Route path="/app/register" element={<Register />} />
           <Route path="/app/dashboard" element={<Dashboard />} />
@@ -28,10 +27,7 @@ export default function App() {
           <Route path="/app/bulk" element={<Bulk />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
-        <footer>
-          <a href="/docs">API</a>
-        </footer>
-      </main>
+      </Shell>
     </AuthProvider>
   )
 }

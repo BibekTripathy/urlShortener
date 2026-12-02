@@ -39,7 +39,7 @@ export function AuthForm({ title, submitLabel, busyLabel, withConfirm, validate,
 
   return (
     <section className="auth">
-      <h2>{title}</h2>
+      <h1>{title}</h1>
       {notice}
       <form onSubmit={submit} className="card stack" noValidate>
         <label>

@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 18:00 UTC_
+_Last run: 2026-12-02 18:50 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 261 | 261 | 0 | 16.71s | ✅ pass |
-| Frontend (vitest) | 80 | 80 | 0 | 5.75s | ✅ pass |
+| Backend (pytest) | 261 | 261 | 0 | 16.39s | ✅ pass |
+| Frontend (vitest) | 88 | 88 | 0 | 6.15s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -176,15 +176,15 @@ API (all their paths are redirects).
 
 | Page | What it does |
 |---|---|
-| `/` | Shorten form when logged in (with a "just created" list); otherwise a prompt to log in or register. If you have verified custom domains, a **Domain** picker appears (default: the primary host; unverified domains are not offered) and the chosen one is sent as `domain_id` |
+| `/` | Logged in: redirects to the dashboard. Logged out: a landing page with **Log in** / **Create account** buttons |
 | `/app/register` | Email + password (8–128 chars, typed twice). Validated client-side; a taken email shows "An account with this email already exists." On success you are logged in and sent to the dashboard |
 | `/app/login` | Email + password. Wrong credentials show "Invalid email or password."; rate limiting shows the API message. On success you land on the dashboard (or the page that sent you to login) with a "Logged in as …" notice |
-| `/app/dashboard` | Your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link, a **QR** toggle that opens a QR preview with **Download SVG** / **Download PNG** buttons, **Edit** (dialog: destination URL, expiry date or "never expires") and **Delete** (confirmation dialog). **Export CSV** downloads all your links from `/api/v1/links/export.csv`. The short URL shows the link's domain; Stats, Edit, Delete and QR pass the link's `domain_id`, so a code you own on several domains always hits the right link |
+| `/app/dashboard` | The home page when logged in (**Links** in the sidebar). A create bar at the top (long URL + **Create**; **More options** for alias and expiry; a **Domain** picker appears if you have verified custom domains: default is the primary host, unverified domains are not offered, and the chosen one is sent as `domain_id`), three stat cards (total links, clicks and top link, the last two computed from the loaded page only, no extra API calls), then a table of your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link, a **QR** toggle that opens a QR preview with **Download SVG** / **Download PNG** buttons, **Edit** (dialog: destination URL, expiry date or "never expires") and **Delete** (confirmation dialog). **Export CSV** downloads all your links from `/api/v1/links/export.csv`. The short URL shows the link's domain; Stats, Edit, Delete and QR pass the link's `domain_id`, so a code you own on several domains always hits the right link |
 | `/app/links/:code` | Stats for one of your links: all-time clicks, a 7 / 30 / 90 day range toggle (kept in the URL as `?days=`), the period total, an inline SVG line chart of clicks per day (no chart library) and breakdowns by referrer, source, device, browser and OS, plus a QR preview with SVG / PNG downloads (1024 px), and the same **Edit** / **Delete** buttons (after a delete you're sent back to the dashboard). Someone else's or a deleted link shows "Link not found." Takes `?domain_id=` (set by the dashboard) and keeps it when the range changes |
-| `/app/bulk` | Bulk create (linked as **Bulk** in the header): paste URLs one per line, or upload a CSV `url[,alias,expires_in_days]` (header row optional, quoted fields and extra columns handled), plus the same **Domain** picker as the shorten form. A preview table flags bad URLs, aliases, days, aliases repeated in the batch and rows past 100; only valid rows are sent. After submitting, a per-row results table shows each short URL or the server's error, with **Download results CSV** (generated in the browser, same formula guard) |
-| `/app/domains` | Your custom domains (linked as **Domains** in the header): add a hostname, see each one's status (**Verified** / **Not verified**). Unverified domains show the two DNS records to create, with copy buttons: `TXT _shrt-verify.<host>` = the token and `CNAME <host>` → the service host. **Verify** runs the DNS check and shows the server's message (e.g. which record is missing) on failure. **Delete** asks for confirmation; if the domain still has links, a second warning says they will be **permanently** deleted (with their clicks) and only then calls `DELETE …?delete_links=true` |
+| `/app/bulk` | Bulk create (**Bulk** in the sidebar): paste URLs one per line, or upload a CSV `url[,alias,expires_in_days]` (header row optional, quoted fields and extra columns handled), plus the same **Domain** picker as the shorten form. A preview table flags bad URLs, aliases, days, aliases repeated in the batch and rows past 100; only valid rows are sent. After submitting, a per-row results table shows each short URL or the server's error, with **Download results CSV** (generated in the browser, same formula guard) |
+| `/app/domains` | Your custom domains (**Domains** in the sidebar): add a hostname, see each one's status (**Verified** / **Not verified**). Unverified domains show the two DNS records to create, with copy buttons: `TXT _shrt-verify.<host>` = the token and `CNAME <host>` → the service host. **Verify** runs the DNS check and shows the server's message (e.g. which record is missing) on failure. **Delete** asks for confirmation; if the domain still has links, a second warning says they will be **permanently** deleted (with their clicks) and only then calls `DELETE …?delete_links=true` |
 
-- **Session state:** on startup the app calls `GET /api/v1/auth/me`; the header then shows **Log in / Register**, or your email, Dashboard, Bulk and Domains links and **Log out**.
+- **Session state:** on startup the app calls `GET /api/v1/auth/me`; logged-out pages show a slim top bar with **Log in / Register**; logged-in pages use a left sidebar (Links, Bulk, Domains, your email and **Log out**) that collapses into a top bar with a **Menu** button below 768px. Colours follow the system light/dark setting.
 - **API client** (`frontend/src/api.ts`): every request uses `credentials: 'include'` so the httpOnly session cookie is sent, and every non-GET request adds `X-Requested-With: XMLHttpRequest` (the backend's CSRF check). A `401` from any authenticated call clears the session and redirects to `/app/login` ("Please log in to continue."); `/auth/me` and `/auth/login` handle their own `401`s.
 - Links are no longer kept in `localStorage`; the dashboard is the list of your links.
 

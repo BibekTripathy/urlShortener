@@ -91,8 +91,9 @@ export default function LinkStatsPage() {
   return (
     <section className="stats">
       <p className="back"><RouterLink to="/app/dashboard">← My links</RouterLink></p>
+      <div className="page-head"><h1>Link stats</h1></div>
       {link ? (
-        <div className="row title">
+        <div className="card row title">
           <div className="meta">
             <a href={link.short_url} target="_blank" rel="noreferrer" className="short">
               {link.short_url.replace(/^https?:\/\//, '')}
@@ -111,7 +112,7 @@ export default function LinkStatsPage() {
       {error && <p role="alert" className="error">{error}</p>}
 
       {link && !error && (
-        <section aria-label="QR code" className="qr-section">
+        <section aria-label="QR code" className="card qr-section">
           <h2>QR code</h2>
           <p className="hint">Scans are counted under the source “qr”.</p>
           <QrCode code={link.code} domainId={link.domain_id} />
@@ -130,7 +131,7 @@ export default function LinkStatsPage() {
           {!current ? (
             <p className="hint" role="status">Loading stats…</p>
           ) : (
-            <>
+            <div className="card">
               <h2>Clicks</h2>
               <p className="total">
                 <strong data-testid="stats-total">{current.total}</strong> in the last {current.days} days
@@ -144,7 +145,7 @@ export default function LinkStatsPage() {
                 <Breakdown title="Browsers" items={current.browsers} total={current.total} />
                 <Breakdown title="OS" items={current.os} total={current.total} />
               </div>
-            </>
+            </div>
           )}
         </>
       )}

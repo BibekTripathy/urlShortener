@@ -186,7 +186,7 @@ export default function Domains() {
   return (
     <section className="domains">
       {notice && <p role="status" className="notice">{notice}</p>}
-      <h2>Custom domains</h2>
+      <div className="page-head"><h1>Custom domains</h1></div>
       <p className="hint">
         Serve your short links from your own domain. Links on the default
         host{data ? <> (<code>{data.primary.hostname}</code>)</> : null} keep working as before.

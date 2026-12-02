@@ -22,7 +22,7 @@ describe('validation', () => {
   })
 })
 
-describe('header', () => {
+describe('header / sidebar', () => {
   it('shows login/register links when logged out', async () => {
     mockApi()
     renderAt()
@@ -33,8 +33,8 @@ describe('header', () => {
   })
 
   it('shows the email and a logout button when logged in', async () => {
-    const fetchMock = loggedIn({ 'POST /api/v1/auth/logout': [204, null] })
-    renderAt()
+    const fetchMock = loggedIn({ ...dashboardRoutes, 'POST /api/v1/auth/logout': [204, null] })
+    renderAt('/app/dashboard')
     expect(await screen.findByTestId('user-email')).toHaveTextContent(user.email)
     expect(screen.queryByRole('link', { name: 'Register' })).not.toBeInTheDocument()
 

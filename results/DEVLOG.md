@@ -174,3 +174,15 @@ counted). 261 backend and 80 frontend tests passing; ruff, oxlint and build clea
 - Error: not captured.
 - Root cause: not found. 13 further full-suite runs and 25 runs of the timing-sensitive files (test_vercel, test_clicks, test_analytics, test_edit_delete) all passed. Likely a timing-dependent test (click flush / background task).
 - Status: UNRESOLVED (flaky, rare). Next time it appears, capture with `pytest -rf`.
+
+## UI redesign — sidebar layout, dashboard stats
+
+### src/App.test.tsx > Home (logged in) (6 tests); src/auth.test.tsx > header > shows the email and a logout button when logged in; src/pages/Dashboard.test.tsx > lists my links from the API; src/pages/Domains.test.tsx > shorten form domain picker (2 tests)
+- Error: `Unable to find ... role "button" and name "Shorten"` / `Unable to find a label "Long URL"` / `Unable to find an element with the text: 3 clicks` / `unmocked request: GET /api/v1/links`
+- Root cause: expected test drift, not an app bug. The create form moved from `/` to the top of the dashboard (`/` now redirects there when logged in), the button is now "Create" and the options toggle "More options", clicks are a table cell instead of "N clicks", and the dashboard fetches `GET /api/v1/links`, which these tests did not mock.
+- Fix: tests now open `/app/dashboard` with a `GET /api/v1/links` mock, use the "Create" / "More options" names and read clicks from the table cell. Added tests for stat cards, sidebar active state, mobile menu toggle, landing and the `/` redirect.
+
+### src/auth.test.tsx > header / sidebar > shows the email and a logout button when logged in (after the update above)
+- Error: `Unable to find an element with the text: You have been logged out.`
+- Root cause: real bug exposed by the redesign. Logging out from the dashboard cleared the session, and the dashboard's own "not logged in" redirect (with the "Please log in to continue" notice) raced the header's navigate to `/app/login`, so the "logged out" message was lost.
+- Fix: the shell now navigates to the login page (with the logged-out state) from an effect that runs after the page's redirect, once the session is cleared. Suite green (261 backend, 88 frontend).

@@ -1,36 +1,21 @@
-import { useState } from 'react'
-import { Link as RouterLink } from 'react-router'
-import type { Link } from '../api'
+import { Link as RouterLink, Navigate } from 'react-router'
 import { useAuth } from '../useAuth'
-import { LinkList } from '../components/LinkList'
-import { ShortenForm } from '../components/ShortenForm'
 
+// Logged in: the dashboard is home. Logged out: a small landing page.
 export default function Home() {
   const { user } = useAuth()
-  // Links created in this visit; the full history lives on the dashboard.
-  const [created, setCreated] = useState<Link[]>([])
 
   if (user === undefined) return <p className="hint" role="status">Loading…</p>
-
-  if (!user) {
-    return (
-      <section className="card prompt">
-        <p>Log in to shorten links and track their clicks.</p>
-        <p className="row">
-          <RouterLink to="/app/login" className="btn">Log in</RouterLink>
-          <RouterLink to="/app/register" className="btn ghost">Create account</RouterLink>
-        </p>
-      </section>
-    )
-  }
-
-  const add = (l: Link) => setCreated((prev) => [l, ...prev.filter((p) => p.code !== l.code)])
+  if (user) return <Navigate to="/app/dashboard" replace />
 
   return (
-    <>
-      <ShortenForm onCreated={add} />
-      <LinkList links={created} title="Just created" />
-      <p className="hint"><RouterLink to="/app/dashboard">All my links →</RouterLink></p>
-    </>
+    <section className="landing" aria-label="Welcome">
+      <h1>Short links, fast redirects.</h1>
+      <p className="lede">Log in to shorten links and track their clicks.</p>
+      <div className="cta">
+        <RouterLink to="/app/login" className="btn">Log in</RouterLink>
+        <RouterLink to="/app/register" className="btn ghost">Create account</RouterLink>
+      </div>
+    </section>
   )
 }

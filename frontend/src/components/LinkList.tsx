@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
 import type { Link } from '../api'
 import { linkKey, statsPath } from '../links'
@@ -12,47 +12,62 @@ const fmtDate = (iso: string) => {
 }
 
 export function LinkList({
-  links, title, showDate = false, showStats = false, showQr = false, onUpdated, onDeleted,
+  links, title, onUpdated, onDeleted,
 }: {
-  links: Link[]; title: string; showDate?: boolean; showStats?: boolean; showQr?: boolean
-  /** When both are given, each row gets Edit and Delete buttons. */
-  onUpdated?: (l: Link) => void; onDeleted?: (l: Link) => void
+  links: Link[]; title: string
+  onUpdated: (l: Link) => void; onDeleted: (l: Link) => void
 }) {
   const [qrOpen, setQrOpen] = useState<string | null>(null)
   if (links.length === 0) return null
   return (
     <section aria-label={title}>
-      <h2>{title}</h2>
-      <ul className="links">
-        {links.map((l) => (
-          <li key={linkKey(l)}>
-            <div className="meta">
-              <a href={l.short_url} target="_blank" rel="noreferrer" className="short">
-                {l.short_url.replace(/^https?:\/\//, '')}
-              </a>
-              <span className="long" title={l.url}>{l.url}</span>
-            </div>
-            {showDate && <time className="clicks" dateTime={l.created_at}>{fmtDate(l.created_at)}</time>}
-            <span className="clicks">{l.clicks} clicks</span>
-            {showStats && (
-              <RouterLink to={statsPath(l)} className="stats-link"
-                aria-label={`Stats for ${l.code}`}>Stats</RouterLink>
-            )}
-            {showQr && (
-              <button type="button" className="ghost" aria-expanded={qrOpen === linkKey(l)}
-                aria-label={`QR code for ${l.code}`}
-                onClick={() => setQrOpen((c) => (c === linkKey(l) ? null : linkKey(l)))}>QR</button>
-            )}
-            <CopyButton text={l.short_url} />
-            {onUpdated && onDeleted && (
-              <LinkActions link={l} onUpdated={onUpdated} onDeleted={() => onDeleted(l)} />
-            )}
-            {showQr && qrOpen === linkKey(l) && (
-              <div className="qr-panel"><QrCode code={l.code} domainId={l.domain_id} size={160} /></div>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="table-wrap">
+        <table className="data">
+          <thead>
+            <tr>
+              <th scope="col">Short link</th>
+              <th scope="col">Destination</th>
+              <th scope="col" className="num">Clicks</th>
+              <th scope="col">Created</th>
+              <th scope="col"><span className="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {links.map((l) => (
+              <Fragment key={linkKey(l)}>
+                <tr>
+                  <td>
+                    <div className="short-cell">
+                      <a href={l.short_url} target="_blank" rel="noreferrer" className="short">
+                        {l.short_url.replace(/^https?:\/\//, '')}
+                      </a>
+                      <CopyButton text={l.short_url} />
+                    </div>
+                  </td>
+                  <td className="dest"><span className="long" title={l.url}>{l.url}</span></td>
+                  <td className="num">{l.clicks}</td>
+                  <td className="nowrap"><time dateTime={l.created_at}>{fmtDate(l.created_at)}</time></td>
+                  <td>
+                    <div className="row-actions">
+                      <RouterLink to={statsPath(l)} className="stats-link"
+                        aria-label={`Stats for ${l.code}`}>Stats</RouterLink>
+                      <button type="button" className="ghost" aria-expanded={qrOpen === linkKey(l)}
+                        aria-label={`QR code for ${l.code}`}
+                        onClick={() => setQrOpen((c) => (c === linkKey(l) ? null : linkKey(l)))}>QR</button>
+                      <LinkActions link={l} onUpdated={onUpdated} onDeleted={() => onDeleted(l)} />
+                    </div>
+                  </td>
+                </tr>
+                {qrOpen === linkKey(l) && (
+                  <tr className="qr-row">
+                    <td colSpan={5}><QrCode code={l.code} domainId={l.domain_id} size={160} /></td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   )
 }

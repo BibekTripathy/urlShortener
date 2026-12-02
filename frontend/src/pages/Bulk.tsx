@@ -84,7 +84,7 @@ export default function Bulk() {
 
   return (
     <section className="bulk">
-      <h2>Bulk create</h2>
+      <div className="page-head"><h1>Bulk create</h1></div>
       <div className="card">
         {domains.length > 1 && (
           <label className="domain-pick">
@@ -121,7 +121,7 @@ export default function Bulk() {
             {rows.length > valid.length ? '; rows with problems are skipped' : ''}
             {valid.length >= BULK_MAX ? ` (max ${BULK_MAX} per batch)` : ''}.
           </p>
-          <table className="bulk-table" aria-label="Preview">
+          <div className="table-wrap card"><table className="bulk-table" aria-label="Preview">
             <thead><tr><th>#</th><th>URL</th><th>Alias</th><th>Days</th><th>Check</th></tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -131,7 +131,7 @@ export default function Bulk() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <button type="button" onClick={submit} disabled={busy || valid.length === 0}>
             {busy ? 'Creating…' : `Create ${valid.length} link${valid.length === 1 ? '' : 's'}`}
           </button>
@@ -145,7 +145,7 @@ export default function Bulk() {
           <p role="status" className="notice">
             Created {created} of {outcomes.length} links.
           </p>
-          <table className="bulk-table" aria-label="Results">
+          <div className="table-wrap card"><table className="bulk-table" aria-label="Results">
             <thead><tr><th>#</th><th>URL</th><th>Result</th></tr></thead>
             <tbody>
               {outcomes.map(({ row, result }) => (
@@ -159,7 +159,7 @@ export default function Bulk() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <div className="row">
             <button type="button" onClick={download}>Download results CSV</button>
             <button type="button" className="ghost" onClick={() => setOutcomes(null)}>Back to preview</button>

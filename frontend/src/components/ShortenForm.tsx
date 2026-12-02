@@ -51,37 +51,38 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="card" noValidate>
-      {domains.length > 1 && (
-        <label className="domain-pick">
-          Domain
-          <select value={domainId ?? ''} onChange={(e) => setDomainId(Number(e.target.value))}>
-            {domains.map((d) => <option key={d.id} value={d.id}>{d.hostname}</option>)}
-          </select>
-        </label>
-      )}
-      <div className="row">
+    <form onSubmit={submit} className="card create-bar" noValidate>
+      <div className="create-row">
         <input
           type="url"
-          placeholder="https://your-long-link.com/goes/here"
+          placeholder="Paste a long URL to shorten"
           aria-label="Long URL"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           required
-          autoFocus
         />
         <button type="submit" disabled={busy || !url.trim()}>
-          {busy ? 'Shortening…' : 'Shorten'}
+          {busy ? 'Creating…' : 'Create'}
         </button>
       </div>
 
-      <button type="button" className="link" onClick={() => setShowOpts((v) => !v)}
-        aria-expanded={showOpts}>
-        {showOpts ? '− Options' : '+ Options'}
-      </button>
+      <div className="create-meta">
+        {domains.length > 1 && (
+          <label className="domain-pick">
+            Domain
+            <select value={domainId ?? ''} onChange={(e) => setDomainId(Number(e.target.value))}>
+              {domains.map((d) => <option key={d.id} value={d.id}>{d.hostname}</option>)}
+            </select>
+          </label>
+        )}
+        <button type="button" className="link" onClick={() => setShowOpts((v) => !v)}
+          aria-expanded={showOpts} aria-controls="create-options">
+          More options
+        </button>
+      </div>
 
       {showOpts && (
-        <div className="row opts">
+        <div id="create-options" className="opts">
           <label>
             Custom alias
             <input value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="my-link" />

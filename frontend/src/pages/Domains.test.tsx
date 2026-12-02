@@ -194,12 +194,13 @@ describe('domains page', () => {
 describe('shorten form domain picker', () => {
   it('offers the primary host and only verified domains, and sends domain_id', async () => {
     const fetchMock = loggedIn({
+      'GET /api/v1/links': [200, { items: [], total: 0 }],
       'GET /api/v1/domains': domainList(
         mkDomain(2, 'pending.example.com'), mkDomain(3, 'l.acme.io', true),
       ),
       'POST /api/v1/links': [201, mkLink('xyz', { domain_id: 3, domain: 'l.acme.io', short_url: 'https://l.acme.io/xyz' })],
     })
-    renderAt('/')
+    renderAt('/app/dashboard')
     const picker = await screen.findByRole('combobox', { name: 'Domain' })
     const options = within(picker).getAllByRole('option').map((o) => o.textContent)
     expect(options).toEqual(['sho.rt', 'l.acme.io'])
@@ -207,7 +208,7 @@ describe('shorten form domain picker', () => {
 
     await userEvent.selectOptions(picker, 'l.acme.io')
     await userEvent.type(screen.getByLabelText('Long URL'), 'https://example.com/long')
-    await userEvent.click(screen.getByRole('button', { name: 'Shorten' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     expect(await screen.findByText('l.acme.io/xyz')).toBeInTheDocument()
     const [[, init]] = callsTo(fetchMock, 'POST /api/v1/links')
     expect(JSON.parse(init.body as string)).toEqual({ url: 'https://example.com/long', domain_id: 3 })
@@ -215,13 +216,14 @@ describe('shorten form domain picker', () => {
 
   it('the primary host sends no domain_id', async () => {
     const fetchMock = loggedIn({
+      'GET /api/v1/links': [200, { items: [], total: 0 }],
       'GET /api/v1/domains': domainList(mkDomain(3, 'l.acme.io', true)),
       'POST /api/v1/links': [201, mkLink('abc')],
     })
-    renderAt('/')
+    renderAt('/app/dashboard')
     await screen.findByRole('combobox', { name: 'Domain' })
     await userEvent.type(screen.getByLabelText('Long URL'), 'https://example.com/long')
-    await userEvent.click(screen.getByRole('button', { name: 'Shorten' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     await screen.findByText('sho.rt/abc')
     const [[, init]] = callsTo(fetchMock, 'POST /api/v1/links')
     expect(JSON.parse(init.body as string)).toEqual({ url: 'https://example.com/long' })
@@ -229,9 +231,10 @@ describe('shorten form domain picker', () => {
 
   it('is hidden without verified custom domains', async () => {
     const fetchMock = loggedIn({
+      'GET /api/v1/links': [200, { items: [], total: 0 }],
       'GET /api/v1/domains': domainList(mkDomain(2, 'pending.example.com')),
     })
-    renderAt('/')
+    renderAt('/app/dashboard')
     await screen.findByLabelText('Long URL')
     await waitFor(() => expect(callsTo(fetchMock, 'GET /api/v1/domains')).toHaveLength(1))
     // let the response settle, then the picker must still be absent

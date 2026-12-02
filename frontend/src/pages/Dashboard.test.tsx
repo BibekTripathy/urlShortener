@@ -11,6 +11,33 @@ const shortTexts = () =>
     .filter((a) => a.classList.contains('short')).map((a) => a.textContent)
 
 describe('dashboard', () => {
+  it('shows stat cards from the loaded list', async () => {
+    loggedIn({
+      'GET /api/v1/links': [200, {
+        items: [mkLink('aaa', { clicks: 3 }), mkLink('bbb', { clicks: 10 }), mkLink('ccc', { clicks: 4 })],
+        total: 12,
+      }],
+    })
+    renderAt('/app/dashboard')
+    await screen.findByText('sho.rt/aaa')
+    const summary = within(screen.getByRole('region', { name: 'Summary' }))
+    const card = (label: string) => summary.getByText(label).closest('div')!
+    expect(within(card('Links')).getByText('12')).toBeInTheDocument()
+    expect(within(card('Clicks')).getByText('17')).toBeInTheDocument()
+    expect(within(card('Clicks')).getByText(/on this page/)).toBeInTheDocument()
+    expect(within(card('Top link')).getByText('bbb')).toBeInTheDocument()
+    expect(within(card('Top link')).getByText('10 clicks, on this page')).toBeInTheDocument()
+  })
+
+  it('shows placeholders in the stat cards when there are no links', async () => {
+    loggedIn({ 'GET /api/v1/links': [200, { items: [], total: 0 }] })
+    renderAt('/app/dashboard')
+    await screen.findByText(/No links yet/)
+    const summary = within(screen.getByRole('region', { name: 'Summary' }))
+    expect(within(summary.getByText('Links').closest('div')!).getByText('0')).toBeInTheDocument()
+    expect(within(summary.getByText('Top link').closest('div')!).getByText('—')).toBeInTheDocument()
+  })
+
   it('lists my links from the API', async () => {
     const fetchMock = loggedIn({
       'GET /api/v1/links': [200, { items: [mkLink('aaa', { clicks: 3 }), mkLink('bbb')], total: 2 }],
@@ -18,7 +45,8 @@ describe('dashboard', () => {
     renderAt('/app/dashboard')
     expect(await screen.findByText('sho.rt/aaa')).toBeInTheDocument()
     expect(screen.getByText('sho.rt/bbb')).toBeInTheDocument()
-    expect(screen.getByText('3 clicks')).toBeInTheDocument()
+    const row = screen.getByText('sho.rt/aaa').closest('tr')!
+    expect(within(row).getByRole('cell', { name: '3' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'My links (2)' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Pagination' })).not.toBeInTheDocument()
     const [[url, init]] = callsTo(fetchMock, 'GET /api/v1/links')
