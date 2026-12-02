@@ -213,18 +213,18 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## M6 — Bulk creation
 
 **Backend**
-- [ ] `POST /links/bulk` schema: ≤100 items `{url, alias?, expires_in_days?, domain_id?}`, login required
-- [ ] Per-item savepoint, per-item results, always 200
-- [ ] Rate limit counts each item
-- [ ] `GET /links/export.csv` streaming, guard cells starting with `= + - @`
-- [ ] Tests: mixed valid/invalid/duplicate batch; 101 items → 422; auth required; per-item rate limit; CSV escaping
+- [x] `POST /links/bulk` schema: ≤100 items `{url, alias?, expires_in_days?, domain_id?}`, login required
+- [x] Per-item savepoint, per-item results, always 200
+- [x] Rate limit counts each item
+- [x] `GET /links/export.csv` streaming, guard cells starting with `= + - @`
+- [x] Tests: mixed valid/invalid/duplicate batch; 101 items → 422; auth required; per-item rate limit; CSV escaping
 
 **Frontend**
-- [ ] Bulk page: paste URLs textarea
-- [ ] CSV upload + parser (`url[,alias,expires_in_days]`) + parser tests
-- [ ] Preview table with validation
-- [ ] Submit → per-row results table + CSV download
-- [ ] Finish: green checks, README, commit
+- [x] Bulk page: paste URLs textarea
+- [x] CSV upload + parser (`url[,alias,expires_in_days]`) + parser tests
+- [x] Preview table with validation
+- [x] Submit → per-row results table + CSV download
+- [x] Finish: green checks, README, commit
 
 ---
 

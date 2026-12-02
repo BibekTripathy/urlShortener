@@ -52,7 +52,10 @@ async def create_link(
     code_len: int,
     owner_id: int | None,
     domain_id: int,
+    commit: bool = True,
 ) -> Link:
+    """Insert a link inside a SAVEPOINT, so a taken code only undoes this insert.
+    `commit=False` (bulk) leaves the outer transaction open for the caller to commit."""
     expires_at = datetime.now(UTC) + timedelta(days=expires_in_days) if expires_in_days else None
     attempts = 1 if alias else 5
     for _ in range(attempts):
@@ -64,13 +67,15 @@ async def create_link(
             owner_id=owner_id,
             domain_id=domain_id,
         )
-        s.add(link)
         try:
-            await s.commit()
-            await s.refresh(link, ["domain"])
-            return link
+            async with s.begin_nested():
+                s.add(link)
         except IntegrityError:
-            await s.rollback()
+            continue  # savepoint rolled back; earlier work in the transaction survives
+        if commit:
+            await s.commit()
+        await s.refresh(link, ["domain"])
+        return link
     if alias:
         raise LinkError(409, "alias already taken")
     raise LinkError(503, "could not allocate a code, try again")
@@ -101,6 +106,23 @@ async def owned_links(
     if domain_id is not None:
         q = q.where(Link.domain_id == domain_id)
     return list((await s.scalars(q.order_by(Link.id))).unique())
+
+
+async def iter_links(s: AsyncSession, owner_id: int, batch: int = 500):
+    """The owner's live links, oldest first, fetched in keyset pages (for exports)."""
+    last = 0
+    while True:
+        rows = list(await s.scalars(
+            select(Link)
+            .where(Link.owner_id == owner_id, Link.deleted_at.is_(None), Link.id > last)
+            .order_by(Link.id)
+            .limit(batch)
+        ))
+        if not rows:
+            return
+        for link in rows:
+            yield link
+        last = rows[-1].id
 
 
 async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:

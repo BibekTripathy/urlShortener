@@ -1,5 +1,7 @@
 import asyncio
 import contextlib
+import csv
+import io
 import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -8,7 +10,8 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import auth, qr, service
@@ -38,6 +41,10 @@ from .models import Domain, Link, User
 from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter
 from .schemas import (
     ALIAS_RE,
+    BulkCreate,
+    BulkError,
+    BulkOut,
+    BulkResult,
     DomainCreate,
     DomainList,
     DomainOut,
@@ -61,6 +68,27 @@ SERVICE_PATH_RE = re.compile(r"^/(?:api|app|docs|redoc|openapi\.json)(?:/|$)")
 def as_utc(dt: datetime | None) -> datetime | None:
     """SQLite returns naive datetimes; they are UTC."""
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
+
+
+# Spreadsheet apps run cells starting with these as formulas (CSV injection).
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+EXPORT_COLUMNS = ("short_url", "code", "domain", "url", "clicks", "created_at", "expires_at")
+
+
+def csv_safe(value: object) -> str:
+    """A CSV cell that a spreadsheet shows as text: formula-like strings get a leading `'`."""
+    if value is None:
+        return ""
+    text = value.isoformat() if isinstance(value, datetime) else str(value)
+    return f"'{text}" if text.startswith(FORMULA_PREFIXES) else text
+
+
+def validation_detail(e: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(map(str, err['loc'])) or 'item'}: "
+        f"{err['msg'].removeprefix('Value error, ')}"
+        for err in e.errors()
+    )
 
 
 def click_event(link_id: int, request: Request) -> ClickEvent:
@@ -264,31 +292,132 @@ def create_app(
     async def me(user: CurrentUser) -> UserOut:
         return user_out(user)
 
+    async def link_domain(s: AsyncSession, user: User, domain_id: int | None) -> int:
+        """The domain a new link goes on: the primary host, or a verified domain of mine."""
+        primary = app.state.primary_domain_id
+        if domain_id is None or domain_id == primary:
+            return primary
+        domain = await s.get(Domain, domain_id)
+        if domain is None or domain.owner_id != user.id:
+            raise service.LinkError(404, "domain not found")
+        if domain.verified_at is None:
+            raise service.LinkError(422, "domain is not verified yet")
+        return domain.id
+
+    async def new_link(
+        s: AsyncSession, user: User, body: LinkCreate, hosts: set[str], commit: bool = True
+    ) -> Link:
+        """Single-create logic shared with bulk: domain check, loop check, insert."""
+        domain_id = await link_domain(s, user, body.domain_id)
+        service.validate_url(body.url, settings.max_url_length, hosts)
+        return await service.create_link(
+            s, body.url, body.alias, body.expires_in_days, settings.code_length, user.id,
+            domain_id, commit=commit,
+        )
+
+    async def cache_link(link: Link) -> None:
+        await cache.set(
+            link_key(link.domain.hostname, link.code), (link.url, link.expires_at, link.id)
+        )
+
+    async def own_hosts(s: AsyncSession) -> set[str]:
+        # Loop check: neither the primary host nor any verified custom domain.
+        return await service.verified_hosts(s) | {own_host}
+
     @app.post("/api/v1/links", status_code=201, response_model=LinkOut)
     async def create(body: LinkCreate, user: CurrentUser, s: Session) -> LinkOut:
         if not await limiter.allow(f"user:{user.id}"):
             raise HTTPException(429, "rate limit exceeded")
 
         async def work() -> LinkOut:
-            domain_id = app.state.primary_domain_id
-            if body.domain_id is not None and body.domain_id != domain_id:
-                domain = await s.get(Domain, body.domain_id)
-                if domain is None or domain.owner_id != user.id:
-                    raise service.LinkError(404, "domain not found")
-                if domain.verified_at is None:
-                    raise service.LinkError(422, "domain is not verified yet")
-                domain_id = domain.id
-            await check_url(s, body.url)
-            link = await service.create_link(
-                s, body.url, body.alias, body.expires_in_days, settings.code_length, user.id,
-                domain_id,
-            )
-            await cache.set(
-                link_key(link.domain.hostname, link.code), (link.url, link.expires_at, link.id)
-            )
+            link = await new_link(s, user, body, await own_hosts(s))
+            await cache_link(link)
             return to_out(link)
 
         return await guard(work)()
+
+    # Literal paths before `/links/{code}` so they aren't taken for codes.
+    @app.post("/api/v1/links/bulk", response_model=BulkOut)
+    async def create_bulk(body: BulkCreate, user: CurrentUser, s: Session) -> BulkOut:
+        """Up to 100 links. Always 200: each item reports its own status. Each insert runs in
+        its own SAVEPOINT, so a failing item never undoes the others; one commit at the end.
+        Rate limit: every item that passes validation costs one request from the same
+        per-user budget as single creates. When the budget runs out mid-batch, that item and
+        every later valid item fail with status 429; earlier items are still created."""
+        hosts = await own_hosts(s)
+        results: list[BulkResult] = []
+        created: list[tuple[int, Link]] = []
+        limited = False
+        for index, raw in enumerate(body.items):
+            try:
+                item = LinkCreate.model_validate(raw)
+            except ValidationError as e:
+                err = BulkError(status=422, detail=validation_detail(e))
+                results.append(BulkResult(index=index, ok=False, error=err))
+                continue
+            if limited or not await limiter.allow(f"user:{user.id}"):
+                limited = True
+                err = BulkError(status=429, detail="rate limit exceeded")
+                results.append(BulkResult(index=index, ok=False, error=err))
+                continue
+            try:
+                link = await new_link(s, user, item, hosts, commit=False)
+            except service.LinkError as e:
+                err = BulkError(status=e.status, detail=e.detail)
+                results.append(BulkResult(index=index, ok=False, error=err))
+                continue
+            created.append((index, link))
+            results.append(BulkResult(index=index, ok=True))
+        await s.commit()
+        for index, link in created:
+            await cache_link(link)
+            results[index].link = to_out(link)
+        return BulkOut(results=results, created=len(created), failed=len(results) - len(created))
+
+    @app.get(
+        "/api/v1/links/export.csv",
+        response_class=StreamingResponse,
+        responses={200: {"content": {"text/csv": {}}}},
+    )
+    async def export_csv(user: CurrentUser) -> StreamingResponse:
+        """All my live links as CSV, streamed in pages. Formula-like cells are escaped."""
+        user_id = user.id
+
+        async def rows():
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+
+            def flush_buf() -> str:
+                out = buf.getvalue()
+                buf.seek(0)
+                buf.truncate()
+                return out
+
+            writer.writerow(EXPORT_COLUMNS)
+            yield flush_buf()
+            # Own session: the request's session may be closed while the body streams.
+            async with db.sessionmaker() as s:
+                n = 0
+                async for link in service.iter_links(s, user_id):
+                    out = to_out(link, await clicks.pending(link.id))
+                    writer.writerow([
+                        csv_safe(out.short_url), csv_safe(out.code), csv_safe(out.domain),
+                        csv_safe(out.url), out.clicks, csv_safe(as_utc(out.created_at)),
+                        csv_safe(as_utc(out.expires_at)),
+                    ])
+                    n += 1
+                    if n % 200 == 0:
+                        yield flush_buf()
+            yield flush_buf()
+
+        return StreamingResponse(
+            rows(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="links.csv"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.get("/api/v1/links", response_model=LinkList)
     async def my_links(
@@ -302,9 +431,7 @@ def create_app(
         return LinkList(items=items, total=total)
 
     async def check_url(s: AsyncSession, url: str) -> None:
-        # Loop check: neither the primary host nor any verified custom domain.
-        hosts = await service.verified_hosts(s) | {own_host}
-        service.validate_url(url, settings.max_url_length, hosts)
+        service.validate_url(url, settings.max_url_length, await own_hosts(s))
 
     # Codes are unique per domain, so one user can own the same code on two domains;
     # `?domain_id=` picks one. Without it an ambiguous code is a 409.

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { checkRows, csvCell, parseCsv, rowsFromCsv, rowsFromPaste, toCsv } from './bulk'
+
+describe('parseCsv', () => {
+  it('splits plain records with LF and CRLF', () => {
+    expect(parseCsv('a,b,c\r\nd,e\nf')).toEqual([['a', 'b', 'c'], ['d', 'e'], ['f']])
+  })
+
+  it('handles quoted fields with commas, escaped quotes and newlines', () => {
+    expect(parseCsv('"https://e.x/?q=a,b","say ""hi""",3\n"multi\nline",x\n')).toEqual([
+      ['https://e.x/?q=a,b', 'say "hi"', '3'],
+      ['multi\nline', 'x'],
+    ])
+  })
+
+  it('skips blank lines and a BOM, keeps empty fields', () => {
+    expect(parseCsv('﻿a,,c\n\n  \r\n,b\n')).toEqual([['a', '', 'c'], ['', 'b']])
+  })
+})
+
+describe('rowsFromCsv', () => {
+  it('drops a header row and ignores extra columns', () => {
+    const rows = rowsFromCsv('URL,alias,expires_in_days,note\nhttps://a.x, my-a ,7,ignored\nhttps://b.x\n')
+    expect(rows).toEqual([
+      { line: 1, url: 'https://a.x', alias: 'my-a', days: '7' },
+      { line: 2, url: 'https://b.x', alias: '', days: '' },
+    ])
+  })
+
+  it('treats the first row as data when it is not a header', () => {
+    expect(rowsFromCsv('https://a.x,abc\n').map((r) => r.url)).toEqual(['https://a.x'])
+  })
+})
+
+describe('rowsFromPaste', () => {
+  it('takes one URL per line and skips blanks', () => {
+    expect(rowsFromPaste(' https://a.x \n\n\r\nhttps://b.x\r\n')).toEqual([
+      { line: 1, url: 'https://a.x', alias: '', days: '' },
+      { line: 2, url: 'https://b.x', alias: '', days: '' },
+    ])
+  })
+})
+
+describe('checkRows', () => {
+  it('flags bad URLs, aliases, days, repeats and the 100 limit', () => {
+    const row = (url: string, alias = '', days = '') => ({ line: 0, url, alias, days })
+    const checked = checkRows([
+      row('https://ok.x'),
+      row('ftp://nope.x'),
+      row('not a url'),
+      row('https://a.x', 'a!'),
+      row('https://a.x', 'api'),
+      row('https://a.x', 'dup'),
+      row('https://a.x', 'dup'),
+      row('https://a.x', '', '0'),
+      row('https://a.x', '', '1.5'),
+      row('https://a.x', '', '3651'),
+      row('https://a.x', '', '30'),
+    ])
+    expect(checked.map((r) => r.errors.join('; '))).toEqual([
+      '',
+      'not an http(s) URL',
+      'not an http(s) URL',
+      "alias must be 3-32 letters, digits, '-' or '_'",
+      'alias is reserved',
+      '',
+      'alias repeated in this batch',
+      'days must be a whole number 1-3650',
+      'days must be a whole number 1-3650',
+      'days must be a whole number 1-3650',
+      '',
+    ])
+    const many = checkRows(Array.from({ length: 102 }, (_, i) => row(`https://e.x/${i}`)))
+    expect(many.filter((r) => !r.errors.length)).toHaveLength(100)
+    expect(many[100].errors).toEqual(['over the 100-link limit'])
+  })
+})
+
+describe('results CSV', () => {
+  it('guards formula cells and quotes', () => {
+    expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
+    expect(['+1', '-1', '@a', '\tx'].map(csvCell)).toEqual(["'+1", "'-1", "'@a", "'\tx"])
+    expect(csvCell('\rx')).toBe(`"'\rx"`)
+    expect(csvCell('a,b')).toBe('"a,b"')
+    expect(csvCell(null)).toBe('')
+    expect(csvCell(409)).toBe('409')
+    expect(toCsv([['a', 'b'], ['-x', 'c"d']])).toBe(`a,b\r\n'-x,"c""d"\r\n`)
+  })
+})

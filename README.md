@@ -5,12 +5,12 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 05:27 UTC_
+_Last run: 2026-12-02 05:35 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 221 | 221 | 0 | 16.61s | ✅ pass |
-| Frontend (vitest) | 66 | 66 | 0 | 5.92s | ✅ pass |
+| Backend (pytest) | 232 | 232 | 0 | 19.54s | ✅ pass |
+| Frontend (vitest) | 80 | 80 | 0 | 7.18s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -54,6 +54,8 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `GET` | `/api/v1/auth/me` | cookie | current user · `401` if not logged in |
 | `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?, domain_id?}` → `201` link owned by you. `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host |
 | `GET` | `/api/v1/links?limit=20&offset=0` | cookie | `{items, total}`: your links, newest first, `limit` ≤ 100 |
+| `POST` | `/api/v1/links/bulk` | cookie + CSRF | body `{items: [{url, alias?, expires_in_days?, domain_id?}, …]}` with 1–100 items (else `422`) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
+| `GET` | `/api/v1/links/export.csv` | cookie | CSV download (`Content-Disposition: attachment`) of all your non-deleted links: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
 | `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
 | `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires. Same URL checks as create; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
 | `DELETE` | `/api/v1/links/{code}` | cookie + CSRF | soft delete → `204`; `404` unless you own it. See below |
@@ -112,6 +114,29 @@ request, other workers catch up within `CACHE_TTL_SECONDS`). Deleting is a soft 
 redirect answers `410 Gone` (the redirect caches a tombstone, so cached hits are `410` too), and the code
 stays reserved, so creating a link with that alias returns `409`.
 
+### Bulk creation and CSV export
+
+`POST /api/v1/links/bulk` runs the single-create logic (validation, domain ownership/verification,
+loop check, alias conflicts) for each item. Each insert runs in its own **SAVEPOINT**
+(`session.begin_nested()`), so a failing item only undoes itself; the batch is committed once at the
+end. Each result carries the status the single endpoint would have returned (`422` invalid item,
+`404`/`422` bad `domain_id`, `409` alias taken, including an alias repeated earlier in the same batch
+or held by a deleted link).
+
+**Rate limit:** every item that passes schema validation costs one unit of the same per-user budget as
+`POST /api/v1/links` (`RATE_LIMIT_PER_MINUTE`, default 30). The batch is never rejected as a whole: once
+the budget runs out, that item and every later valid item get `{status: 429, detail: "rate limit
+exceeded"}` and the earlier items are still created, so a client can resubmit just the `429` rows a
+minute later. Items rejected by schema validation (`422`) are free, as they are for the single endpoint.
+
+On SQLite, pysqlite/aiosqlite start transactions lazily, which breaks savepoints; `app/db.py` applies
+SQLAlchemy's documented fix (driver autocommit off, explicit `BEGIN` on the engine's `begin` event).
+
+`GET /api/v1/links/export.csv` streams your links (keyset pages of 500, its own DB session) through the
+`csv` module, so commas, quotes and newlines are quoted properly. Cells starting with `=`, `+`, `-`, `@`,
+tab or CR are prefixed with `'` so spreadsheet apps don't run them as formulas (an alias like `-cmd`
+exports as `'-cmd`). Both routes are declared before `/links/{code}` so they aren't taken for codes.
+
 ### Custom domains
 
 Users can serve their short links from their own hostname (e.g. `go.example.com/promo`).
@@ -154,11 +179,12 @@ API (all their paths are redirects).
 | `/` | Shorten form when logged in (with a "just created" list); otherwise a prompt to log in or register. If you have verified custom domains, a **Domain** picker appears (default: the primary host; unverified domains are not offered) and the chosen one is sent as `domain_id` |
 | `/app/register` | Email + password (8–128 chars, typed twice). Validated client-side; a taken email shows "An account with this email already exists." On success you are logged in and sent to the dashboard |
 | `/app/login` | Email + password. Wrong credentials show "Invalid email or password."; rate limiting shows the API message. On success you land on the dashboard (or the page that sent you to login) with a "Logged in as …" notice |
-| `/app/dashboard` | Your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link, a **QR** toggle that opens a QR preview with **Download SVG** / **Download PNG** buttons, **Edit** (dialog: destination URL, expiry date or "never expires") and **Delete** (confirmation dialog). The short URL shows the link's domain; Stats, Edit, Delete and QR pass the link's `domain_id`, so a code you own on several domains always hits the right link |
+| `/app/dashboard` | Your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link, a **QR** toggle that opens a QR preview with **Download SVG** / **Download PNG** buttons, **Edit** (dialog: destination URL, expiry date or "never expires") and **Delete** (confirmation dialog). **Export CSV** downloads all your links from `/api/v1/links/export.csv`. The short URL shows the link's domain; Stats, Edit, Delete and QR pass the link's `domain_id`, so a code you own on several domains always hits the right link |
 | `/app/links/:code` | Stats for one of your links: all-time clicks, a 7 / 30 / 90 day range toggle (kept in the URL as `?days=`), the period total, an inline SVG line chart of clicks per day (no chart library) and breakdowns by referrer, source, device, browser and OS, plus a QR preview with SVG / PNG downloads (1024 px), and the same **Edit** / **Delete** buttons (after a delete you're sent back to the dashboard). Someone else's or a deleted link shows "Link not found." Takes `?domain_id=` (set by the dashboard) and keeps it when the range changes |
+| `/app/bulk` | Bulk create (linked as **Bulk** in the header): paste URLs one per line, or upload a CSV `url[,alias,expires_in_days]` (header row optional, quoted fields and extra columns handled), plus the same **Domain** picker as the shorten form. A preview table flags bad URLs, aliases, days, aliases repeated in the batch and rows past 100; only valid rows are sent. After submitting, a per-row results table shows each short URL or the server's error, with **Download results CSV** (generated in the browser, same formula guard) |
 | `/app/domains` | Your custom domains (linked as **Domains** in the header): add a hostname, see each one's status (**Verified** / **Not verified**). Unverified domains show the two DNS records to create, with copy buttons: `TXT _shrt-verify.<host>` = the token and `CNAME <host>` → the service host. **Verify** runs the DNS check and shows the server's message (e.g. which record is missing) on failure. **Delete** asks for confirmation; if the domain still has links, a second warning says they will be **permanently** deleted (with their clicks) and only then calls `DELETE …?delete_links=true` |
 
-- **Session state:** on startup the app calls `GET /api/v1/auth/me`; the header then shows **Log in / Register**, or your email, Dashboard and Domains links and **Log out**.
+- **Session state:** on startup the app calls `GET /api/v1/auth/me`; the header then shows **Log in / Register**, or your email, Dashboard, Bulk and Domains links and **Log out**.
 - **API client** (`frontend/src/api.ts`): every request uses `credentials: 'include'` so the httpOnly session cookie is sent, and every non-GET request adds `X-Requested-With: XMLHttpRequest` (the backend's CSRF check). A `401` from any authenticated call clears the session and redirects to `/app/login` ("Please log in to continue."); `/auth/me` and `/auth/login` handle their own `401`s.
 - Links are no longer kept in `localStorage`; the dashboard is the list of your links.
 

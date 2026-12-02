@@ -228,3 +228,25 @@ export const verifyDomain = (id: number) =>
  */
 export const deleteDomain = (id: number, deleteLinks = false) =>
   request<null>(`/api/v1/domains/${id}${deleteLinks ? '?delete_links=true' : ''}`, { method: 'DELETE' })
+
+export interface BulkItemResult {
+  /** Position in the submitted `items`. */
+  index: number
+  ok: boolean
+  link?: Link | null
+  /** What the single-create endpoint would have answered (409 taken alias, 429 rate limit…). */
+  error?: { status: number; detail: string } | null
+}
+
+export interface BulkResponse {
+  results: BulkItemResult[]
+  created: number
+  failed: number
+}
+
+/** Up to 100 links in one request; always 200 with a result per item, in order. */
+export const createLinksBulk = (items: CreateLinkInput[]) =>
+  request<BulkResponse>('/api/v1/links/bulk', { method: 'POST', body: JSON.stringify({ items }) })
+
+/** CSV of all my links (a plain GET download: the session cookie authenticates it). */
+export const EXPORT_CSV_URL = `${BASE}/api/v1/links/export.csv`

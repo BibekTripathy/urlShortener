@@ -176,3 +176,22 @@ button.danger { background: var(--red); color: var(--crust); }
 .dns code, .domains .hint code { font-size: 12px; background: var(--mantle); padding: 1px 4px; border-radius: 4px; }
 .dns td button.ghost { padding: 2px 8px; font-size: 12px; margin-top: 2px; }
 .domain-pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--subtext0); margin-bottom: 10px; }
+
+/* bulk create */
+.bulk .card > label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--subtext0); }
+.bulk .card > label.file { margin-top: 12px; }
+.bulk code { font-size: 12px; background: var(--base); padding: 1px 4px; border-radius: 4px; }
+.bulk textarea {
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); resize: vertical;
+  background: var(--base); border: 1px solid var(--surface0); border-radius: 8px; padding: 10px 12px; outline: none;
+}
+.bulk textarea:focus { border-color: var(--accent); }
+.bulk input[type="file"] { padding: 6px; font-size: 13px; }
+.bulk-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; margin: 8px 0 12px; }
+.bulk-table th { text-align: left; color: var(--subtext0); font-weight: 500; padding: 4px 6px; }
+.bulk-table th:first-child { width: 36px; }
+.bulk-table td { padding: 6px; border-top: 1px solid var(--surface0); vertical-align: top; overflow-wrap: anywhere; }
+.bulk-table td .error { margin: 0; font-size: 13px; }
+.bulk-table a { color: var(--accent); }
+.bulk-table tr.bad td:not(:last-child) { color: var(--subtext0); }
+.bulk .row { flex-wrap: wrap; }

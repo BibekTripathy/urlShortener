@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { listLinks, type Link, type LinkPage } from '../api'
+import { EXPORT_CSV_URL, listLinks, type Link, type LinkPage } from '../api'
 import { useAuth } from '../useAuth'
 import { LinkList } from '../components/LinkList'
 import { linkKey } from '../links'
@@ -75,6 +75,7 @@ export default function Dashboard() {
           <option value="clicks-desc">Most clicks</option>
           <option value="clicks-asc">Fewest clicks</option>
         </select>
+        <a className="btn ghost" href={EXPORT_CSV_URL} download="links.csv">Export CSV</a>
       </div>
 
       {error && <p role="alert" className="error">{error}</p>}

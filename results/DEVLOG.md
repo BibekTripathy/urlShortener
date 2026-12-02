@@ -127,3 +127,24 @@ two-step delete ending in `?delete_links=true`), a domain picker in the shorten 
 verified only, hidden otherwise), and `domain_id` threaded through every `/links/{code}…` call from the
 dashboard and stats page (rows keyed by domain + code). 221 backend and 66 frontend tests passing;
 `ruff check`, `npm run lint` and `npm run build` clean.
+
+## M6 — Bulk creation
+
+### tests/test_bulk.py::test_bulk_rate_limit_counts_each_item
+- Error: `assert [True, False, True, False, ...] == [True, False, True, True, False, False, False]`
+  (item 3 got 429 one item early).
+- Root cause: test bug. The "schema-invalid" filler items used `{"url": "bad"}`, but `LinkCreate`
+  only requires a non-empty string; URL format is checked by `validate_url` after the item has
+  been charged, so each "bad" item used one unit of budget (as designed: only items that fail
+  schema validation are free).
+- Fix: the free filler items are now genuinely schema-invalid (`{"url": ""}` and a bad alias);
+  the documented rule (validation errors are free, everything that reaches the DB is charged) stays.
+
+Notes: `POST /links/bulk` reuses the single-create path (`new_link`) with each insert in a SAVEPOINT
+and one commit at the end; SQLite gets SQLAlchemy's pysqlite savepoint workaround in `app/db.py`
+(the existing suite stayed green with it). Rate limit: each schema-valid item costs one unit of the
+per-user create budget; once exhausted the remaining valid items get 429 and earlier ones are kept.
+Export streams keyset pages from its own session with a `'` formula guard. Bulk, API, domain and
+edit/delete suites also verified on a temporary local PostgreSQL (110 passed). Frontend `/app/bulk`
+page with CSV parser, preview validation, results table and client-side results CSV; dashboard
+Export CSV link. 232 backend and 80 frontend tests passing; ruff, oxlint and build clean.

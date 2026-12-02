@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -87,6 +88,33 @@ class LinkOut(BaseModel):
 class LinkList(BaseModel):
     items: list[LinkOut]
     total: int
+
+
+BULK_MAX = 100
+
+
+class BulkCreate(BaseModel):
+    """Items are validated one by one (as `LinkCreate`) so a bad item fails alone."""
+
+    items: list[dict[str, Any]] = Field(min_length=1, max_length=BULK_MAX)
+
+
+class BulkError(BaseModel):
+    status: int  # what the single-create endpoint would have answered
+    detail: str
+
+
+class BulkResult(BaseModel):
+    index: int  # position in the request
+    ok: bool
+    link: LinkOut | None = None
+    error: BulkError | None = None
+
+
+class BulkOut(BaseModel):
+    results: list[BulkResult]  # in input order
+    created: int
+    failed: int
 
 
 class _Credentials(BaseModel):

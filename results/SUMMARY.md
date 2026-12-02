@@ -1,10 +1,10 @@
 # Test results
 
-_Last run: 2026-12-02 05:27 UTC_
+_Last run: 2026-12-02 05:35 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 221 | 221 | 0 | 16.61s | ✅ pass |
-| Frontend (vitest) | 66 | 66 | 0 | 5.92s | ✅ pass |
+| Backend (pytest) | 232 | 232 | 0 | 19.54s | ✅ pass |
+| Frontend (vitest) | 80 | 80 | 0 | 7.18s | ✅ pass |
 
 Raw reports: [backend-junit.xml](backend-junit.xml), [frontend-junit.xml](frontend-junit.xml)

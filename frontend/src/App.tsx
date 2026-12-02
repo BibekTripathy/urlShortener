@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth'
 import { Header } from './components/Header'
+import Bulk from './pages/Bulk'
 import Dashboard from './pages/Dashboard'
 import Domains from './pages/Domains'
 import Home from './pages/Home'
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="/app/dashboard" element={<Dashboard />} />
           <Route path="/app/links/:code" element={<LinkStatsPage />} />
           <Route path="/app/domains" element={<Domains />} />
+          <Route path="/app/bulk" element={<Bulk />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         <footer>

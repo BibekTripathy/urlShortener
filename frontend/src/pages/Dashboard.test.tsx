@@ -27,6 +27,14 @@ describe('dashboard', () => {
     expect(init.headers).not.toHaveProperty('X-Requested-With')
   })
 
+  it('has an Export CSV download pointing at the export endpoint', async () => {
+    loggedIn({ 'GET /api/v1/links': [200, { items: [mkLink('aaa')], total: 1 }] })
+    renderAt('/app/dashboard')
+    const link = await screen.findByRole('link', { name: 'Export CSV' })
+    expect(link).toHaveAttribute('href', '/api/v1/links/export.csv')
+    expect(link).toHaveAttribute('download', 'links.csv')
+  })
+
   it('shows an empty state', async () => {
     loggedIn({ 'GET /api/v1/links': [200, { items: [], total: 0 }] })
     renderAt('/app/dashboard')
