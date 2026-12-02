@@ -13,19 +13,32 @@ describe('theme switch', () => {
   it('renders a labelled radio group defaulting to System', () => {
     render(<ThemeSwitch />)
     expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Light' })).not.toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Dark' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: /system/i })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /light/i })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: /dark/i })).not.toBeChecked()
+  })
+
+  it('shows icons with tooltips instead of visible text labels', () => {
+    const { container } = render(<ThemeSwitch />)
+    expect(container.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(3)
+    for (const t of ['System theme', 'Light theme', 'Dark theme']) {
+      expect(container.querySelector(`label[title="${t}"]`)).not.toBeNull()
+    }
+    container.querySelectorAll('label').forEach((l) => {
+      const text = l.querySelector('.sr-only')
+      expect(text).not.toBeNull()
+      expect(l.textContent).toBe(text?.textContent)
+    })
   })
 
   it('Dark sets data-theme and stores it; System removes both', async () => {
     render(<ThemeSwitch />)
-    await userEvent.click(screen.getByRole('radio', { name: 'Dark' }))
+    await userEvent.click(screen.getByRole('radio', { name: /dark/i }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(localStorage.getItem('shrt-theme')).toBe('dark')
-    await userEvent.click(screen.getByRole('radio', { name: 'Light' }))
+    await userEvent.click(screen.getByRole('radio', { name: /light/i }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
-    await userEvent.click(screen.getByRole('radio', { name: 'System' }))
+    await userEvent.click(screen.getByRole('radio', { name: /system/i }))
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
     expect(localStorage.getItem('shrt-theme')).toBeNull()
   })
@@ -33,15 +46,15 @@ describe('theme switch', () => {
   it('restores the stored choice on load', () => {
     localStorage.setItem('shrt-theme', 'dark')
     render(<ThemeSwitch />)
-    expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /dark/i })).toBeChecked()
   })
 
   it('does not crash when storage throws', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
     render(<ThemeSwitch />)
-    expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
-    await userEvent.click(screen.getByRole('radio', { name: 'Dark' }))
+    expect(screen.getByRole('radio', { name: /system/i })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: /dark/i }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
   })
 })

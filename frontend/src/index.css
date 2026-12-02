@@ -364,12 +364,14 @@ button.ghost.more { min-width: 34px; padding: 0 10px; font-size: 18px; line-heig
 }
 
 /* ---------- theme switch ---------- */
-.theme-switch { display: inline-flex; align-self: flex-start; border: 1px solid var(--border); border-radius: 8px;
+.theme-switch { display: inline-flex; align-self: flex-start; gap: 2px; border: 1px solid var(--border); border-radius: 999px;
                 padding: 2px; margin: 0; min-width: 0; background: var(--bg); }
 .theme-switch legend { padding: 0; }
-.theme-switch label { position: relative; display: block; cursor: pointer; }
-.theme-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; min-height: 0; width: 100%; cursor: pointer; }
-.theme-switch span { display: block; padding: 4px 10px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.theme-switch input:checked + span { background: var(--accent-soft); color: var(--accent); }
-.theme-switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme-opt { position: relative; display: block; }
+.theme-opt input { position: absolute; inset: 0; opacity: 0; margin: 0; min-height: 0; width: 100%; height: 100%; pointer-events: none; }
+.theme-opt label { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px;
+                   cursor: pointer; color: var(--muted); }
+.theme-opt label:hover { color: var(--text); }
+.theme-opt input:checked + label { background: var(--accent-soft); color: var(--accent); }
+.theme-opt input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pubtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
