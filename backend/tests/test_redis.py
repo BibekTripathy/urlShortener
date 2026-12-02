@@ -26,6 +26,15 @@ async def test_redis_cache_roundtrip(redis):
     assert 0 < await redis.ttl("l:abc") <= 60
 
 
+async def test_redis_cache_delete(redis):
+    c = RedisCache(redis, ttl=60)
+    await c.set("abc", ("https://x", None))
+    await c.delete("abc")
+    assert await c.get("abc") is None
+    assert await redis.exists("l:abc") == 0
+    await c.delete("missing")  # missing key is a no-op
+
+
 async def test_redis_rate_limiter_shared_across_instances(redis):
     # two limiter objects = two workers sharing one Redis
     a, b = RedisRateLimiter(redis, limit=3), RedisRateLimiter(redis, limit=3)

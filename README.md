@@ -5,11 +5,11 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-11-22 20:24 UTC_
+_Last run: 2026-12-02 04:38 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 38 | 38 | 0 | 0.33s | ✅ pass |
+| Backend (pytest) | 45 | 45 | 0 | 0.41s | ✅ pass |
 | Frontend (vitest) | 8 | 8 | 0 | 0.41s | ✅ pass |
 <!-- TESTS:END -->
 
@@ -60,6 +60,22 @@ cd backend && uv sync && .venv/bin/uvicorn app.main:app --reload
 cd frontend && npm install && npm run dev
 ```
 
+### Database migrations
+
+Schema changes are managed with Alembic (`backend/alembic.ini`, `backend/migrations/`).
+The URL comes from `DATABASE_URL` (app settings).
+
+```bash
+cd backend
+.venv/bin/python -m app.init_db          # upgrade to head (waits for the DB, stamps old DBs)
+.venv/bin/alembic upgrade head           # or plain alembic
+.venv/bin/alembic revision --autogenerate -m "describe change"   # new migration
+```
+
+`app.init_db` stamps databases created before migrations existed: a v0.1 DB (only `links`)
+is stamped `0001` and upgraded; a dev DB built by `create_all` (with `users`) is stamped `head`.
+In dev/tests `AUTO_CREATE_TABLES=true` still creates tables directly with `create_all`.
+
 ## Deploy
 
 ```bash
@@ -67,6 +83,7 @@ cp .env.example .env     # set POSTGRES_PASSWORD and BASE_URL (your public domai
 docker compose up -d --build
 ```
 
+The API container runs `python -m app.init_db` (Alembic `upgrade head`) before starting the workers.
 The app is served on `PORT` (default 8080). Put it behind a TLS-terminating proxy (Caddy, Traefik, Cloudflare) on any VPS.
 
 ## Configuration (backend env vars)
@@ -79,4 +96,5 @@ The app is served on `PORT` (default 8080). Put it behind a TLS-terminating prox
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list |
 | `CODE_LENGTH` | `7` | base62 → 3.5×10¹² codes |
 | `RATE_LIMIT_PER_MINUTE` | `30` | link creations per IP (shared across workers via Redis) |
+| `AUTO_CREATE_TABLES` | `true` | `create_all` on startup (dev/tests); `false` in Docker, where migrations run instead |
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |

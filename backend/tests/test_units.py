@@ -44,3 +44,11 @@ def test_cache_serialization_roundtrip():
 async def test_memory_rate_limiter():
     rl = MemoryRateLimiter(limit=2, window=60)
     assert [await rl.allow(k) for k in ("ip", "ip", "ip", "other")] == [True, True, False, True]
+
+
+async def test_memory_cache_delete():
+    c = MemoryCache(max_items=10, ttl=60)
+    await c.set("a", ("https://a", None))
+    await c.delete("a")
+    assert await c.get("a") is None
+    await c.delete("never-set")  # missing key is a no-op

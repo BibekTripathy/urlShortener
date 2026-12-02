@@ -1,23 +1,72 @@
-"""Create tables once before starting multiple workers: python -m app.init_db"""
+"""Migrate the database once before starting multiple workers: python -m app.init_db
+
+Runs `alembic upgrade head`. Databases created before migrations existed (no
+`alembic_version` table) are stamped first so their tables aren't re-created:
+- only `links` (a v0.1 DB)            -> stamp 0001, then upgrade
+- `users` too (a dev DB from create_all) -> stamp head
+"""
 
 import asyncio
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from .config import get_settings
 from .db import Database
 
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+BASELINE = "0001"
+
+
+def alembic_config(url: str) -> Config:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))  # configparser escaping
+    return cfg
+
+
+async def table_names(db: Database) -> set[str]:
+    async with db.engine.connect() as conn:
+        return set(await conn.run_sync(lambda c: inspect(c).get_table_names()))
+
+
+async def wait_for_db(db: Database, attempts: int = 30, delay: float = 1.0) -> set[str]:
+    for _ in range(attempts):  # wait for the database to come up
+        try:
+            return await table_names(db)
+        except (OSError, OperationalError, InterfaceError):
+            await asyncio.sleep(delay)
+    raise SystemExit("database not reachable")
+
+
+async def migrate(url: str, attempts: int = 30) -> str:
+    """Bring the DB at `url` to head. Returns what was done (for logs/tests)."""
+    db = Database(url)
+    try:
+        tables = await wait_for_db(db, attempts)
+    finally:
+        await db.dispose()
+
+    cfg = alembic_config(url)
+    # env.py calls asyncio.run(), which can't run inside this loop -> use a thread.
+    action = "upgraded"
+    if "alembic_version" not in tables:
+        if "users" in tables:
+            await asyncio.to_thread(command.stamp, cfg, "head")
+            action = "stamped head"
+        elif "links" in tables:
+            await asyncio.to_thread(command.stamp, cfg, BASELINE)
+            action = f"stamped {BASELINE}, upgraded"
+    await asyncio.to_thread(command.upgrade, cfg, "head")
+    return action
+
 
 async def main() -> None:
-    db = Database(get_settings().database_url)
-    for attempt in range(30):  # wait for the database to come up
-        try:
-            await db.create_all()
-            break
-        except OSError:
-            await asyncio.sleep(1)
-    else:
-        raise SystemExit("database not reachable")
-    await db.dispose()
-    print("tables ready")
+    action = await migrate(get_settings().database_url)
+    print(f"database ready ({action})")
 
 
 if __name__ == "__main__":

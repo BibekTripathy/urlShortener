@@ -9,30 +9,30 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## M0a — Migrations + cache delete (backend)
 
 **Cache delete**
-- [ ] Add `delete(code)` to the `Cache` protocol
-- [ ] Implement `MemoryCache.delete` (missing key = no-op)
-- [ ] Implement `RedisCache.delete`
-- [ ] Tests: delete removes key; deleting missing key is a no-op (both caches)
+- [x] Add `delete(code)` to the `Cache` protocol
+- [x] Implement `MemoryCache.delete` (missing key = no-op)
+- [x] Implement `RedisCache.delete`
+- [x] Tests: delete removes key; deleting missing key is a no-op (both caches)
 
 **Alembic setup**
-- [ ] `uv add alembic`
-- [ ] Create `backend/alembic.ini` and `backend/migrations/` (`alembic init -t async`)
-- [ ] `env.py`: read URL from Settings unless `sqlalchemy.url` is already set in Config
-- [ ] `env.py`: `target_metadata = Base.metadata`, `render_as_batch=True`
-- [ ] Revision `0001` baseline: `links` table + unique index `ix_links_code`
-- [ ] Test: upgrade head on temp SQLite → `compare_metadata` has no diffs → `downgrade base` works
+- [x] `uv add alembic`
+- [x] Create `backend/alembic.ini` and `backend/migrations/` (`alembic init -t async`)
+- [x] `env.py`: read URL from Settings unless `sqlalchemy.url` is already set in Config
+- [x] `env.py`: `target_metadata = Base.metadata`, `render_as_batch=True`
+- [x] Revision `0001` baseline: `links` table + unique index `ix_links_code`
+- [x] Test: upgrade head on temp SQLite → `compare_metadata` has no diffs → `downgrade base` works
 
 **init_db**
-- [ ] `init_db.py` runs `command.upgrade(cfg, "head")` via `asyncio.to_thread` (env.py uses `asyncio.run` — can't run inside the loop)
-- [ ] Keep the wait-for-DB retry loop
-- [ ] Detect DB without `alembic_version`: only `links` → stamp `0001` then upgrade
-- [ ] Detect DB without `alembic_version`: `users` present too → stamp `head`
-- [ ] Keep `auto_create_tables` (`create_all`) path for tests/dev
-- [ ] Tests: fresh DB init; init twice (idempotent); stamping a v0.1 DB (build it via upgrade to `0001` + drop `alembic_version`, **not** `create_all`)
+- [x] `init_db.py` runs `command.upgrade(cfg, "head")` via `asyncio.to_thread` (env.py uses `asyncio.run` — can't run inside the loop)
+- [x] Keep the wait-for-DB retry loop
+- [x] Detect DB without `alembic_version`: only `links` → stamp `0001` then upgrade
+- [x] Detect DB without `alembic_version`: `users` present too → stamp `head`
+- [x] Keep `auto_create_tables` (`create_all`) path for tests/dev
+- [x] Tests: fresh DB init; init twice (idempotent); stamping a v0.1 DB (build it via upgrade to `0001` + drop `alembic_version`, **not** `create_all`)
 
 **Docker**
-- [ ] Dockerfile copies `alembic.ini` and `migrations/`
-- [ ] Finish: green checks, README, commit
+- [x] Dockerfile copies `alembic.ini` and `migrations/`
+- [x] Finish: green checks, README, commit
 
 ---
 

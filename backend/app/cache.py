@@ -12,6 +12,7 @@ CacheEntry = tuple[str, datetime | None]  # (url, expires_at)
 class Cache(Protocol):
     async def get(self, code: str) -> CacheEntry | None: ...
     async def set(self, code: str, entry: CacheEntry) -> None: ...
+    async def delete(self, code: str) -> None: ...
     async def close(self) -> None: ...
 
 
@@ -47,6 +48,9 @@ class MemoryCache:
         while len(self._data) > self.max_items:
             self._data.popitem(last=False)
 
+    async def delete(self, code: str) -> None:
+        self._data.pop(code, None)
+
     async def close(self) -> None:
         self._data.clear()
 
@@ -61,6 +65,9 @@ class RedisCache:
 
     async def set(self, code: str, entry: CacheEntry) -> None:
         await self._r.set(f"l:{code}", _dump(entry), ex=self.ttl)
+
+    async def delete(self, code: str) -> None:
+        await self._r.delete(f"l:{code}")
 
     async def close(self) -> None:
         await self._r.aclose()

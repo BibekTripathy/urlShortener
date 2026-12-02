@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="8" failures="0" errors="0" time="0.41415186">
-    <testsuite name="src/App.test.tsx" timestamp="2026-11-22T20:24:12.875Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.409937588">
-        <testcase classname="src/App.test.tsx" name="App &gt; renders the form with submit disabled until a URL is typed" time="0.119548924">
+<testsuites name="vitest tests" tests="8" failures="0" errors="0" time="0.416229031">
+    <testsuite name="src/App.test.tsx" timestamp="2026-12-02T04:38:27.254Z" hostname="ArchLOQ" tests="6" failures="0" errors="0" skipped="0" time="0.410941756">
+        <testcase classname="src/App.test.tsx" name="App &gt; renders the form with submit disabled until a URL is typed" time="0.124597406">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="App &gt; creates a link via the API and lists it" time="0.074617057">
+        <testcase classname="src/App.test.tsx" name="App &gt; creates a link via the API and lists it" time="0.074549794">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="App &gt; sends alias and expiry options" time="0.097829521">
+        <testcase classname="src/App.test.tsx" name="App &gt; sends alias and expiry options" time="0.092332954">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="App &gt; shows API error messages" time="0.055043534">
+        <testcase classname="src/App.test.tsx" name="App &gt; shows API error messages" time="0.054533526">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="App &gt; formats validation errors" time="0.052353423">
+        <testcase classname="src/App.test.tsx" name="App &gt; formats validation errors" time="0.053433971">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="App &gt; refreshes click counts for stored links on load" time="0.009260994">
+        <testcase classname="src/App.test.tsx" name="App &gt; refreshes click counts for stored links on load" time="0.010083599">
         </testcase>
     </testsuite>
-    <testsuite name="src/storage.test.ts" timestamp="2026-11-22T20:24:12.876Z" hostname="ArchLOQ" tests="2" failures="0" errors="0" skipped="0" time="0.004214272">
-        <testcase classname="src/storage.test.ts" name="storage &gt; returns [] for empty or corrupt storage" time="0.002204942">
+    <testsuite name="src/storage.test.ts" timestamp="2026-12-02T04:38:27.255Z" hostname="ArchLOQ" tests="2" failures="0" errors="0" skipped="0" time="0.005287275">
+        <testcase classname="src/storage.test.ts" name="storage &gt; returns [] for empty or corrupt storage" time="0.002902637">
         </testcase>
-        <testcase classname="src/storage.test.ts" name="storage &gt; caps the list at 8 entries" time="0.000837348">
+        <testcase classname="src/storage.test.ts" name="storage &gt; caps the list at 8 entries" time="0.000919676">
         </testcase>
     </testsuite>
 </testsuites>
