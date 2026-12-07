@@ -250,7 +250,12 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] _(feature C fills in)_
 
 **D — Auto-attach custom domains to Vercel**
-- [ ] _(feature D fills in)_
+- [x] `vercel_domains.py`: active only with `VERCEL_API_TOKEN` + `VERCEL_PROJECT_ID`; Bearer token read in one place, never logged; `?teamId=` when set; names quoted in paths
+- [x] `attach` on verify: GET → add if missing (400 race → re-GET) → verify if Vercel hasn't → 422 naming the TXT record(s) / 409 another project / 502 network, 5xx, auth, quota, bad JSON; domain stays unverified on any error
+- [x] `detach` on delete (verified domains only, background task): 200/204/404 fine, everything else logged, never raises, never the primary host or its aliases
+- [x] Backfill CLI `python -m app.vercel_domains --backfill [--dry-run]`: one line per verified custom domain, `verified_at` never changed, exit 1 on failure
+- [x] Tests (`httpx.MockTransport` for every call): unit branches, request shape, token secrecy, end to end through `/verify` and `DELETE /domains`, backfill
+- [x] README "Custom domains on Vercel" (env vars, 422/409/502, detach rule, previews, backfill); finish: green checks, commit
 
 ---
 
