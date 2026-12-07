@@ -294,8 +294,8 @@ Top-level rewrites reproduce the nginx routing; the first match wins:
 | `CRON_SECRET` | for the threat-feed cron | long random string; Vercel Cron sends it as `Authorization: Bearer …` |
 | `URLHAUS_AUTH_KEY` | for URLhaus scanning | free abuse.ch key (keyless downloads are retired) |
 | `SAFE_BROWSING_API_KEY` | optional | Google Safe Browsing v4 Lookup API (non-commercial use only) |
-| `VERCEL_API_TOKEN` | for custom domains | token that may manage this project's domains; `VERCEL_PROJECT_ID` is set by Vercel automatically |
-| `VERCEL_TEAM_ID` | team-owned project | sent as `?teamId=` |
+| `VERCEL_API_TOKEN` | for custom domains | access token for the account/team that owns the project (it can manage the project's domains); switches on auto-attach, see below. `VERCEL_PROJECT_ID` is set by Vercel automatically |
+| `VERCEL_TEAM_ID` | team-owned project | `team_…`, sent as `?teamId=`; without it verification fails with `502` |
 
 What changes automatically when `VERCEL` is set (each can be overridden with its env var):
 
@@ -327,11 +327,55 @@ What changes automatically when `VERCEL` is set (each can be overridden with its
 - **Client IP** for login rate limits comes from Vercel's `X-Real-IP` header.
 
 **Custom domains on Vercel.** Set `CUSTOM_DOMAIN_TARGET=cname.vercel-dns.com` so the domains page
-asks users for that CNAME (or an A record sharing its address). Verification in the app only
-proves ownership: Vercel serves a hostname only after it has been **added to the Vercel project**
-too (dashboard → Settings → Domains, or the Vercel REST API). Do that by hand for each verified
-domain for now; the app does not call the Vercel API. The `/api/v1/domains/allowed` endpoint stays
-for Caddy on-demand TLS in self-hosted deploys.
+asks users for that CNAME (or an A record sharing its address). The app's DNS check proves the
+user controls the name, but Vercel serves a hostname only once it has been **added to the Vercel
+project**. With `VERCEL_API_TOKEN` set, the app does that itself (`app/vercel_domains.py`). Once
+the DNS check passes, `POST /api/v1/domains/{id}/verify` adds the name to the project through the
+Vercel REST API and asks Vercel to verify it if needed. The domain is marked verified only after
+Vercel accepts it.
+`VERCEL_API_TOKEN` is an access token (Account Settings → Tokens) scoped to the account or team
+that owns the project. It can manage the project's domains, so store it as a sensitive variable.
+The app never logs it. A team-owned project also needs `VERCEL_TEAM_ID` (`team_…`, sent as
+`?teamId=`); without it the API can't find the project and verification fails with `502`.
+`VERCEL_PROJECT_ID` is a system variable that Vercel sets on every deployment, so the token alone
+switches the feature on. Docker deploys leave it off. When Vercel says no, the domain stays
+unverified and the response says why:
+- `422`: Vercel wants one more TXT record proving ownership. This usually means the name or its
+  apex is already used by another Vercel account. The message names the record (e.g.
+  `TXT _vercel.example.com = vc-domain-verify=…`); add it and click Verify again.
+- `409`: the name is attached to another Vercel project. Remove it there first.
+- `502`: Vercel couldn't be reached or refused the call (bad token, team id, rate limit, outage).
+  The function log has the status and Vercel's error code.
+
+Deleting a **verified** domain removes it from the project after the `204` has been sent, as a
+background task. A failure there is logged and not shown to the user, and Vercel keeps routing
+the name to the app until someone removes it in the dashboard. **Unverified domains are never
+detached.** Registering a hostname proves nothing, so if deleting an unverified row called the
+API, anyone could register a name the operator attached by hand (say `www.` of the main site)
+and delete it to knock it off the project. Only a passed DNS check makes a name ours to remove.
+The primary host and its `*.vercel.app` aliases are never detached either. A name that passed
+the DNS check but is still waiting for Vercel's TXT record stays on the project as a pending
+entry, which Vercel doesn't serve, even if the user then deletes it. Remove it in the dashboard
+if needed.
+
+**Previews** get the same `VERCEL_PROJECT_ID` and share the production database, so they attach
+domains to the production project too. That's intended: it is one project with one domain list.
+Set the token for every environment that uses this database. A deployment without it would mark
+domains verified without attaching them.
+
+**Backfill.** Domains verified before this feature were attached by hand. To check them or attach
+them all, run this from your machine (Project Settings → General shows the project id):
+
+```bash
+cd backend   # team-owned project: also set VERCEL_TEAM_ID="team_…"
+DATABASE_URL="…" VERCEL_API_TOKEN="…" VERCEL_PROJECT_ID="prj_…" \
+  uv run python -m app.vercel_domains --backfill --dry-run   # read-only report
+# then run the same command without --dry-run to attach
+```
+
+It prints one line per verified custom domain and exits with `1` if any failed. It never changes
+`verified_at`, because a domain attached by hand may be serving links right now. The
+`/api/v1/domains/allowed` endpoint stays for Caddy on-demand TLS in self-hosted deploys.
 
 **Limitations without Redis.** The link cache and the rate limits fall back to in-memory, so they
 are per function instance: limits are approximate and an edited/deleted link can be served from
@@ -369,6 +413,6 @@ branch.
 | `SAFE_BROWSING_API_KEY` | – | Google Safe Browsing v4 Lookup API; unset = not used |
 | `THREAT_REFRESH_HOURS` | `6` | Docker: feed refresh + rescan interval (one worker, Redis lock); `0` = off |
 | `CRON_SECRET` | – | bearer secret for `GET /api/v1/internal/threats/refresh`; unset = `404` |
-| `VERCEL_API_TOKEN` | – | attach verified custom domains to the Vercel project (with `VERCEL_PROJECT_ID`) |
-| `VERCEL_PROJECT_ID` | set by Vercel | the project to attach domains to |
-| `VERCEL_TEAM_ID` | – | for team-owned projects |
+| `VERCEL_API_TOKEN` | – | attach verified custom domains to the Vercel project (with `VERCEL_PROJECT_ID`); never logged |
+| `VERCEL_PROJECT_ID` | set by Vercel | the project to attach domains to (`prj_…`); set it by hand only for the backfill CLI |
+| `VERCEL_TEAM_ID` | – | for team-owned projects (`?teamId=`) |

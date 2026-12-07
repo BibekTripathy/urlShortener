@@ -240,4 +240,28 @@ _(feature C: test failures and notes go here)_
 
 ## M7 D — Auto-attach custom domains to Vercel
 
-_(feature D: test failures and notes go here)_
+No test failures. All 58 new tests passed on their first run, and the full suite stayed green.
+The only finding was from ruff: `ISC004` (implicit string concatenation inside a list) in
+`test_backfill_attaches_verified_custom_domains`. It was a style issue, not a bug, and
+parenthesising the expected line fixed it.
+
+Notes: `app/vercel_domains.py` implements the foundation's `attach` / `detach` hooks against
+the Vercel REST API (`GET`/`DELETE /v9/projects/{id}/domains/{name}`,
+`POST /v10/projects/{id}/domains`, `POST /v9/…/{name}/verify`), with `?teamId=` when set and
+`Authorization: Bearer` built from the SecretStr in a single place. Error mapping: the
+ownership TXT challenge isn't met → 422, naming the record(s) from Vercel's `verification`
+array; 409 from the add → 409; network errors, timeouts, 5xx, 401/402/403/429, other 4xx and
+non-JSON bodies → 502. Neither the detail nor the log carries the token: the detail has only
+the status and Vercel's error code, and the log adds Vercel's message. A 400 from the add (a
+racing double-click) re-reads the domain instead of matching Vercel's message text. A failed
+verify keeps the pending domain on the project, because Vercel's challenge is tied to that
+entry. `detach` runs as a background task and never raises. It treats 200/204/404 as done,
+refuses the primary host and its aliases, and catches any unexpected exception. Backfill CLI:
+`python -m app.vercel_domains --backfill [--dry-run]` attaches every verified custom domain
+(`--dry-run` is a read-only GET report), prints one line per domain, never touches
+`verified_at` and exits 1 on any failure. Tests mock every call with `httpx.MockTransport`:
+switched off, all attach branches, the request shape (header, teamId on/off, quoting), token
+secrecy at DEBUG level, detach statuses and exceptions, end to end through `/verify` and
+`DELETE /domains` (FakeResolver + scripted Vercel), and the backfill and its dry run. 343
+backend tests passing (285 + 58); ruff clean. No frontend change: the domains page already
+shows the server's `detail` string on a failed verify.
