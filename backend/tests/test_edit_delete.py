@@ -147,7 +147,7 @@ async def test_edit_with_redis_cache(tmp_path):
         code = await shorten(c, url="https://one.example")
         assert (await c.get(f"/{code}")).headers["location"] == "https://one.example"
         await c.patch(f"{LINKS}/{code}", json={"url": "https://two.example"})
-        assert await redis.get(f"l:sho.rt:{code}") is None
+        assert await redis.get(f"l2:sho.rt:{code}") is None
         assert (await c.get(f"/{code}")).headers["location"] == "https://two.example"
         assert (await c.delete(f"{LINKS}/{code}")).status_code == 204
         assert (await c.get(f"/{code}")).status_code == 410

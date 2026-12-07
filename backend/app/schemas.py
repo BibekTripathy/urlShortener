@@ -9,6 +9,11 @@ from .auth import normalize_email
 ALIAS_RE = re.compile(r"^[A-Za-z0-9_-]{3,32}$")
 RESERVED = {"api", "app", "docs", "redoc", "openapi.json", "healthz", "assets", "static", "favicon.ico"}
 
+# Link passwords are a light gate for a shared link, not account credentials, hence the
+# low minimum; the upper bound keeps Argon2 input (and the unlock form body) small.
+LINK_PASSWORD_MIN, LINK_PASSWORD_MAX = 4, 128
+MAX_CLICKS_LIMIT = 1_000_000
+
 
 class LinkCreate(BaseModel):
     url: str = Field(min_length=1)
@@ -16,6 +21,13 @@ class LinkCreate(BaseModel):
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
     # A verified custom domain of yours; omitted = the primary host.
     domain_id: int | None = Field(default=None, ge=1)
+    # Visitors must enter this before being redirected (stored as an Argon2 hash only).
+    # Not stripped: spaces are legitimate password characters.
+    password: str | None = Field(
+        default=None, min_length=LINK_PASSWORD_MIN, max_length=LINK_PASSWORD_MAX
+    )
+    # The link stops redirecting (410) after this many uses; omitted = unlimited.
+    max_clicks: int | None = Field(default=None, ge=1, le=MAX_CLICKS_LIMIT)
 
     @field_validator("url")
     @classmethod
@@ -38,13 +50,18 @@ MAX_EXPIRY_DAYS = 3650
 
 
 class LinkUpdate(BaseModel):
-    """PATCH body. Omitted fields stay unchanged; `expires_at: null` means never expires.
+    """PATCH body. Omitted fields stay unchanged; `expires_at: null` means never expires,
+    `password: null` removes the password and `max_clicks: null` removes the limit.
     The code is immutable, so unknown fields (e.g. `code`) are rejected."""
 
     model_config = ConfigDict(extra="forbid")
 
     url: str | None = Field(default=None, min_length=1)
     expires_at: datetime | None = None
+    password: str | None = Field(
+        default=None, min_length=LINK_PASSWORD_MIN, max_length=LINK_PASSWORD_MAX
+    )
+    max_clicks: int | None = Field(default=None, ge=1, le=MAX_CLICKS_LIMIT)
 
     @field_validator("url")
     @classmethod
@@ -68,7 +85,9 @@ class LinkUpdate(BaseModel):
     @model_validator(mode="after")
     def check_fields(self) -> "LinkUpdate":
         if not self.model_fields_set:
-            raise ValueError("nothing to update: send url and/or expires_at")
+            raise ValueError(
+                "nothing to update: send url, expires_at, password and/or max_clicks"
+            )
         if "url" in self.model_fields_set and self.url is None:
             raise ValueError("url cannot be null")
         return self
@@ -83,6 +102,12 @@ class LinkOut(BaseModel):
     clicks: int
     created_at: datetime
     expires_at: datetime | None
+    # M7. Never the hash itself: only whether a password is set.
+    has_password: bool = False
+    max_clicks: int | None = None
+    uses: int = 0  # redirects reserved against max_clicks
+    flagged: bool = False  # target URL is on a threat feed: redirects are disabled
+    flag_reason: str | None = None  # e.g. "URLhaus: malware_download"
 
 
 class LinkList(BaseModel):

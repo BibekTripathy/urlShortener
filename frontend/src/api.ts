@@ -8,6 +8,14 @@ export interface Link {
   clicks: number
   created_at: string
   expires_at: string | null
+  /** Visitors must enter a password first (the password itself is never returned). */
+  has_password: boolean
+  /** Redirect budget; null = unlimited. `uses` counts redirects spent against it. */
+  max_clicks: number | null
+  uses: number
+  /** The target is on a threat feed: redirects show a "link disabled" page. */
+  flagged: boolean
+  flag_reason: string | null
 }
 
 export interface LinkPage {
@@ -27,12 +35,19 @@ export interface CreateLinkInput {
   expires_in_days?: number
   /** One of my verified custom domains; omitted = the primary host. */
   domain_id?: number
+  /** 4–128 characters. */
+  password?: string
+  /** 1–1,000,000. */
+  max_clicks?: number
 }
 
-/** PATCH body: omitted fields stay unchanged; `expires_at: null` means never expires. */
+/** PATCH body: omitted fields stay unchanged; `expires_at: null` means never expires,
+ *  `password: null` removes the password, `max_clicks: null` removes the limit. */
 export interface UpdateLinkInput {
   url?: string
   expires_at?: string | null
+  password?: string | null
+  max_clicks?: number | null
 }
 
 export interface Credentials {

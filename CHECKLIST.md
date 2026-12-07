@@ -228,6 +228,32 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 
 ---
 
+## M7 — Security features + Go redirector
+
+**Foundation (shared)**
+- [x] Link columns `password_hash`, `max_clicks`, `uses` (server default 0), `flagged_at`, `flag_reason`; table `threat_urls`
+- [x] Migration `0006` (additive only, `lock_timeout` on Postgres) + downgrade; `init_db` stamps pre-M7 dev DBs `0005`
+- [x] Cache v2: `CachedLink` NamedTuple, JSON object under `l2:{host}:{code}`; deletes also drop legacy `l:` keys
+- [x] Schemas: `password`, `max_clicks` on create/PATCH (`null` removes); `LinkOut` flags
+- [x] `AppContext` + `resolve.py` / `redirect.py` / `pages.py`; stub hooks in `threats.py`, `protect.py`, `vercel_domains.py`
+- [x] `httpx` runtime dependency; tests default to an offline HTTP client
+- [x] Click drain tolerates a malformed / extra-key event (second writer: Go)
+- [x] Frontend types + `FlagBadge` / `AccessBadges` slots
+
+**A — Malicious-URL scanning**
+- [ ] _(feature A fills in)_
+
+**B — Password-protected and max-click links**
+- [ ] _(feature B fills in)_
+
+**C — Go redirect service**
+- [ ] _(feature C fills in)_
+
+**D — Auto-attach custom domains to Vercel**
+- [ ] _(feature D fills in)_
+
+---
+
 ## After M6 — Deploy
 - [ ] VPS + docker compose
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)

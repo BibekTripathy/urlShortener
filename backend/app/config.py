@@ -3,7 +3,7 @@ import secrets
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -51,11 +51,50 @@ class Settings(BaseSettings):
     # host). An A/AAAA record sharing an address with it is accepted too.
     custom_domain_target: str | None = None
     dns_timeout_seconds: float = 5.0
+    # Outbound HTTP (threat feeds, Safe Browsing, Vercel API): one shared client.
+    http_timeout_seconds: float = 10.0
+
+    # --- M7 A: malicious-URL scanning (see threats.py) ------------------------------------
+    # Secrets are SecretStr: they print as '**********' in a repr / log line, and code has
+    # to ask for the value explicitly (`.get_secret_value()`) where it is really needed.
+    # URLhaus (abuse.ch). Since mid-2025 every abuse.ch download needs a free Auth-Key, and
+    # file exports take it in the URL path: `{auth_key}` in URLHAUS_FEED_URL is replaced by
+    # it. Without a key the URLhaus source is skipped (logged), never a startup error.
+    urlhaus_auth_key: SecretStr | None = None
+    urlhaus_feed_url: str = (
+        "https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/urls_recent.txt"
+    )
+    # Google Safe Browsing v4 Lookup API; checks are skipped while unset.
+    safe_browsing_api_key: SecretStr | None = None
+    # Docker: background feed refresh + rescan interval (one worker runs it, Redis lock).
+    # 0 disables the loop. On Vercel the daily cron calls the refresh endpoint instead.
+    threat_refresh_hours: float = 6.0
+    # Bearer secret for GET /api/v1/internal/threats/refresh (Vercel Cron sends it);
+    # the endpoint answers 404 while unset.
+    cron_secret: SecretStr | None = None
+
+    # --- M7 D: attach verified custom domains to the Vercel project (vercel_domains.py) --
+    # Active only when both the token and the project id are set. Never logged.
+    vercel_api_token: SecretStr | None = None
+    # Vercel sets VERCEL_PROJECT_ID itself (a system env var, build + runtime), so on
+    # Vercel only the token (and the team id for team projects) has to be added.
+    vercel_project_id: str | None = None
+    vercel_team_id: str | None = None  # team-owned projects: sent as ?teamId=
     # Set by Vercel at build and run time (https://vercel.com/docs/environment-variables).
     vercel: bool = False
     vercel_url: str | None = None  # this deployment's *.vercel.app host
     vercel_branch_url: str | None = None  # the git branch's *.vercel.app host (previews)
     vercel_project_production_url: str | None = None  # production host (*.vercel.app or own)
+
+    @field_validator(
+        "urlhaus_auth_key", "safe_browsing_api_key", "cron_secret", "vercel_api_token",
+        "vercel_project_id", "vercel_team_id", mode="before",
+    )
+    @classmethod
+    def _blank_is_unset(cls, v):
+        # docker compose passes `${X:-}` as an empty string; treat that as "not configured"
+        # so `is None` checks mean what they say.
+        return None if isinstance(v, str) and not v.strip() else v
 
     @model_validator(mode="after")
     def _check(self) -> "Settings":

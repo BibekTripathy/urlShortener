@@ -27,6 +27,10 @@ services:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (e.g. openssl rand -base64 48)}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       SESSION_DAYS: ${SESSION_DAYS:-7}
+      # M7: malicious-URL scanning (optional; empty = off). See README "Malicious-URL scanning".
+      URLHAUS_AUTH_KEY: ${URLHAUS_AUTH_KEY:-}
+      SAFE_BROWSING_API_KEY: ${SAFE_BROWSING_API_KEY:-}
+      THREAT_REFRESH_HOURS: ${THREAT_REFRESH_HOURS:-6}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
