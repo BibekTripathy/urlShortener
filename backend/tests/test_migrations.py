@@ -104,8 +104,21 @@ async def test_init_db_stamps_head_for_current_dev_db(tmp_path):
         conn.execute("CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT)")
         conn.execute("CREATE TABLE clicks (id INTEGER PRIMARY KEY)")
         conn.execute("CREATE TABLE domains (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE threat_urls (id INTEGER PRIMARY KEY)")
     assert await migrate(url) == "stamped head"
     assert _version(path) == _head()
+
+
+async def test_init_db_stamps_0005_for_pre_m7_dev_db(tmp_path):
+    # A create_all dev DB from M5/M6 (domains, no threat_urls): stamp 0005, then 0006.
+    path, url, sync_url = _urls(tmp_path)
+    await asyncio.to_thread(command.upgrade, alembic_config(url), "0005")
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE alembic_version")
+    assert await migrate(url) == "stamped 0005, upgraded"
+    assert _version(path) == _head()
+    assert "threat_urls" in _tables(sync_url)
+    assert {"password_hash", "max_clicks", "uses"} <= _columns(sync_url, "links")
 
 
 async def test_init_db_stamps_0003_for_pre_m4_dev_db(tmp_path):
@@ -385,3 +398,49 @@ def test_upgrade_0005_and_downgrade_to_0004(tmp_path, monkeypatch):
         assert _links(path) == before
     finally:
         get_settings.cache_clear()
+
+
+M7_LINK_COLUMNS = {"password_hash", "max_clicks", "uses", "flagged_at", "flag_reason"}
+
+
+def test_upgrade_0006_is_additive_and_downgrades_to_0005(tmp_path):
+    path, url, sync_url = _urls(tmp_path)
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0005")
+    old_insert = (  # exactly what the previous release's INSERT names: no M7 columns
+        "INSERT INTO links (code, url, clicks, created_at, domain_id) "
+        "SELECT '{code}', 'https://old', 5, '2025-01-01', id FROM domains WHERE owner_id IS NULL"
+    )
+    with sqlite3.connect(path) as conn:
+        conn.execute(old_insert.format(code="before"))
+
+    command.upgrade(cfg, "0006")
+    assert _version(path) == "0006"
+    assert M7_LINK_COLUMNS <= _columns(sync_url, "links")
+    assert _columns(sync_url, "threat_urls") == {
+        "id", "url_hash", "source", "threat", "fetched_at"
+    }
+    eng = create_engine(sync_url)
+    try:
+        idx = {i["name"]: i for i in inspect(eng).get_indexes("threat_urls")}
+        assert idx["ix_threat_urls_url_hash"]["unique"]
+    finally:
+        eng.dispose()
+    with sqlite3.connect(path) as conn:
+        # Old code keeps working on the migrated table: its INSERT still succeeds and the
+        # server default fills `uses`; existing rows are unprotected, unlimited, unflagged.
+        conn.execute(old_insert.format(code="after"))
+        rows = conn.execute(
+            "SELECT code, clicks, uses, password_hash, max_clicks, flagged_at, flag_reason "
+            "FROM links ORDER BY id"
+        ).fetchall()
+    assert rows == [("before", 5, 0, None, None, None, None),
+                    ("after", 5, 0, None, None, None, None)]
+
+    command.downgrade(cfg, "0005")
+    assert _version(path) == "0005"
+    assert "threat_urls" not in _tables(sync_url)
+    assert not M7_LINK_COLUMNS & _columns(sync_url, "links")
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT count(*), sum(clicks) FROM links").fetchone() == (2, 10)
+    command.upgrade(cfg, "head")  # and back up again

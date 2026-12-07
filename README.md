@@ -52,12 +52,12 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `POST` | `/api/v1/auth/login` | – | body `{email, password}` → `200` user + cookie · `401` "invalid email or password" (same for unknown email) |
 | `POST` | `/api/v1/auth/logout` | cookie | `204`, clears the cookie |
 | `GET` | `/api/v1/auth/me` | cookie | current user · `401` if not logged in |
-| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?, domain_id?}` → `201` link owned by you. `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host |
+| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}` → `201` link owned by you. `password` 4–128 chars (stored as an Argon2 hash; links report only `has_password`), `max_clicks` 1–1,000,000. `422` if the URL is on a threat feed (see [Malicious-URL scanning](#malicious-url-scanning)). `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host, plus `has_password`, `max_clicks`, `uses`, `flagged` and `flag_reason` |
 | `GET` | `/api/v1/links?limit=20&offset=0` | cookie | `{items, total}`: your links, newest first, `limit` ≤ 100 |
 | `POST` | `/api/v1/links/bulk` | cookie + CSRF | body `{items: [{url, alias?, expires_in_days?, domain_id?}, …]}` with 1–100 items (else `422`) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
 | `GET` | `/api/v1/links/export.csv` | cookie | CSV download (`Content-Disposition: attachment`) of all your non-deleted links: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
 | `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
-| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires. Same URL checks as create; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
+| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?, password?, max_clicks?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
 | `DELETE` | `/api/v1/links/{code}` | cookie + CSRF | soft delete → `204`; `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/stats?days=7` | cookie | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` |
@@ -66,7 +66,9 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `POST` | `/api/v1/domains/{id}/verify` | cookie + CSRF | checks DNS → `200` verified domain · `422` with what is missing · `404` unless you own it |
 | `DELETE` | `/api/v1/domains/{id}?delete_links=false` | cookie + CSRF | `204` · `409` while it still has links, unless `delete_links=true` (then its links and their clicks are deleted permanently) |
 | `GET` | `/api/v1/domains/allowed?domain=` | public | `200` if the host is the primary host or a verified custom domain, else `404` (for Caddy on-demand TLS) |
-| `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired or deleted. Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
+| `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired, deleted or out of uses · `403` "link disabled" page if the target is flagged · password-protected links answer `200` with an unlock form. Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
+| `POST` | `/{code}` | public | unlock a password-protected link: urlencoded `password=…` → `303` to the target, or `401` with the form again. See [Password-protected and limited links](#password-protected-and-limited-links) |
+| `GET` | `/api/v1/internal/threats/refresh` | `Authorization: Bearer $CRON_SECRET` | refresh the threat feed and rescan all links (Vercel Cron). `404` while `CRON_SECRET` is unset |
 | `GET` | `/healthz` | public | liveness |
 
 Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF header, `409` alias/email taken,
@@ -114,6 +116,16 @@ request, other workers catch up within `CACHE_TTL_SECONDS`). Deleting is a soft 
 redirect answers `410 Gone` (the redirect caches a tombstone, so cached hits are `410` too), and the code
 stays reserved, so creating a link with that alias returns `409`.
 
+### Redirect cache
+
+Each `l2:{host}:{code}` value is a JSON object `{"u": url, "e": expiry as epoch seconds or null,
+"id": link id, "f": flagged, "p": password protected, "m": max-clicks limited}` (`u: null` is a
+tombstone for a deleted link → `410`). The flags let a redirect, or the Go redirector, tell a
+plain link (answerable from the cache alone) from one that needs the database or a form.
+Releases before M7 stored a 3-element list under `l:`; the new format uses a new prefix so the
+two versions never read each other's values while they share Redis during a deploy (or with a
+preview). Edits and deletes remove both keys, so old code also sees changes made by new code.
+
 ### Bulk creation and CSV export
 
 `POST /api/v1/links/bulk` runs the single-create logic (validation, domain ownership/verification,
@@ -137,6 +149,16 @@ SQLAlchemy's documented fix (driver autocommit off, explicit `BEGIN` on the engi
 tab or CR are prefixed with `'` so spreadsheet apps don't run them as formulas (an alias like `-cmd`
 exports as `'-cmd`). Both routes are declared before `/links/{code}` so they aren't taken for codes.
 
+### Malicious-URL scanning
+
+<!-- M7 feature A owns this section -->
+_Feature A: how feeds are fetched and matched, fail-open trade-off, rescans, cron._
+
+### Password-protected and limited links
+
+<!-- M7 feature B owns this section -->
+_Feature B: unlock form, rate limit, use reservation, bots._
+
 ### Custom domains
 
 Users can serve their short links from their own hostname (e.g. `go.example.com/promo`).
@@ -155,7 +177,7 @@ Users can serve their short links from their own hostname (e.g. `go.example.com/
 
 **Host-based redirects.** `GET /{code}` looks the link up by the request's `Host` (port and trailing dot
 ignored) plus the code: the primary host (from `BASE_URL`) or a verified custom domain; any other host →
-`404`. Cache keys are `host:code` (Redis `l:host:code`), so hosts never share entries; edit/delete
+`404`. Cache keys are `host:code` (Redis `l2:host:code`, see [Redirect cache](#redirect-cache)), so hosts never share entries; edit/delete
 invalidate the link's own host key, deleting a domain drops all of its keys. Buffered clicks are keyed by
 link id. On a custom domain `/` redirects to `BASE_URL`, and `/api/*`, `/app*`, `/docs`, `/redoc` and
 `/openapi.json` return `404` (only short codes are served there); unknown hosts, e.g. an internal name
@@ -269,6 +291,11 @@ Top-level rewrites reproduce the nginx routing; the first match wins:
 | `CORS_ORIGINS` | only for a cross-origin frontend | the SPA and the API share one origin on Vercel |
 | `REDIS_URL` | optional | e.g. Upstash Redis from the Vercel Marketplace (`rediss://…`) |
 | `CUSTOM_DOMAIN_TARGET` | for custom domains | `cname.vercel-dns.com` |
+| `CRON_SECRET` | for the threat-feed cron | long random string; Vercel Cron sends it as `Authorization: Bearer …` |
+| `URLHAUS_AUTH_KEY` | for URLhaus scanning | free abuse.ch key (keyless downloads are retired) |
+| `SAFE_BROWSING_API_KEY` | optional | Google Safe Browsing v4 Lookup API (non-commercial use only) |
+| `VERCEL_API_TOKEN` | for custom domains | token that may manage this project's domains; `VERCEL_PROJECT_ID` is set by Vercel automatically |
+| `VERCEL_TEAM_ID` | team-owned project | sent as `?teamId=` |
 
 What changes automatically when `VERCEL` is set (each can be overridden with its env var):
 
@@ -310,7 +337,8 @@ for Caddy on-demand TLS in self-hosted deploys.
 are per function instance: limits are approximate and an edited/deleted link can be served from
 another instance's cache for up to `CACHE_TTL_SECONDS` (default 1 h; lower it if that matters).
 Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them. Services are in
-beta; the local `vercel build` of this config succeeded, but it has not been deployed yet.
+beta. This configuration is deployed: production runs on Vercel and auto-deploys from the `dev`
+branch.
 
 ## Configuration (backend env vars)
 
@@ -335,3 +363,12 @@ beta; the local `vercel build` of this config succeeded, but it has not been dep
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |
 | `CUSTOM_DOMAIN_TARGET` | `BASE_URL` host | the host custom domains must CNAME to (`cname.vercel-dns.com` on Vercel) |
 | `DNS_TIMEOUT_SECONDS` | `5` | per-lookup timeout for domain verification |
+| `HTTP_TIMEOUT_SECONDS` | `10` | outbound HTTP (threat feeds, Safe Browsing, Vercel API) |
+| `URLHAUS_AUTH_KEY` | – | abuse.ch Auth-Key; without it the URLhaus feed is skipped |
+| `URLHAUS_FEED_URL` | `https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/urls_recent.txt` | plain-text URL list; `{auth_key}` is replaced by the key |
+| `SAFE_BROWSING_API_KEY` | – | Google Safe Browsing v4 Lookup API; unset = not used |
+| `THREAT_REFRESH_HOURS` | `6` | Docker: feed refresh + rescan interval (one worker, Redis lock); `0` = off |
+| `CRON_SECRET` | – | bearer secret for `GET /api/v1/internal/threats/refresh`; unset = `404` |
+| `VERCEL_API_TOKEN` | – | attach verified custom domains to the Vercel project (with `VERCEL_PROJECT_ID`) |
+| `VERCEL_PROJECT_ID` | set by Vercel | the project to attach domains to |
+| `VERCEL_TEAM_ID` | – | for team-owned projects |

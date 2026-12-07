@@ -2,7 +2,9 @@ import { Fragment, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
 import type { Link } from '../api'
 import { linkKey, statsPath } from '../links'
+import { AccessBadges } from './AccessBadges'
 import { CopyButton } from './CopyButton'
+import { FlagBadge } from './FlagBadge'
 import { LinkActions } from './LinkActions'
 import { QrCode } from './QrCode'
 
@@ -42,6 +44,8 @@ export function LinkList({
                         {l.short_url.replace(/^https?:\/\//, '')}
                       </a>
                       <CopyButton text={l.short_url} />
+                      <FlagBadge link={l} />
+                      <AccessBadges link={l} />
                     </div>
                   </td>
                   <td className="dest"><span className="long" title={l.url}>{l.url}</span></td>

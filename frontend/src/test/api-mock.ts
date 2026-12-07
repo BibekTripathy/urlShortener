@@ -8,7 +8,8 @@ export const user = { id: 1, email: 'me@example.com', created_at: '2026-01-01T00
 
 export const mkLink = (code: string, extra: Record<string, unknown> = {}) => ({
   code, short_url: `http://sho.rt/${code}`, url: `https://example.com/${code}`,
-  clicks: 0, created_at: '2026-01-01T00:00:00Z', expires_at: null, ...extra,
+  clicks: 0, created_at: '2026-01-01T00:00:00Z', expires_at: null,
+  has_password: false, max_clicks: null, uses: 0, flagged: false, flag_reason: null, ...extra,
 })
 
 type Reply = [number, unknown] | ((url: string, init: RequestInit) => [number, unknown])

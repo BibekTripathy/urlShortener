@@ -6,7 +6,9 @@ import {
   ApiError, getLink, getLinkStats, STATS_RANGES,
   type Bucket, type Link, type LinkStats, type StatsRange,
 } from '../api'
+import { AccessBadges } from '../components/AccessBadges'
 import { CopyButton } from '../components/CopyButton'
+import { FlagBadge } from '../components/FlagBadge'
 import { LinkActions } from '../components/LinkActions'
 import { LineChart } from '../components/LineChart'
 import { QrCode } from '../components/QrCode'
@@ -99,6 +101,10 @@ export default function LinkStatsPage() {
               {link.short_url.replace(/^https?:\/\//, '')}
             </a>
             <span className="long" title={link.url}>{link.url}</span>
+            <span className="link-badges">
+              <FlagBadge link={link} />
+              <AccessBadges link={link} />
+            </span>
           </div>
           <span className="clicks">{link.clicks} clicks all time</span>
           <CopyButton text={link.short_url} />

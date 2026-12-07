@@ -356,11 +356,11 @@ async def test_redis_cache_keys_per_host(tmp_path):
         c.app.state.resolver = fake
         d = await verified_domain(c, fake)
         await shorten(c, url="https://custom.example/", alias="promo", domain_id=d["id"])
-        assert await redis.get(f"l:{HOST}:promo") is not None
-        assert await redis.get("l:sho.rt:promo") is None
+        assert await redis.get(f"l2:{HOST}:promo") is not None
+        assert await redis.get("l2:sho.rt:promo") is None
         assert (await c.get("/promo", headers=on(HOST))).status_code == 302
         assert (await c.delete(f"{DOMAINS}/{d['id']}?delete_links=true")).status_code == 204
-        assert await redis.keys(f"l:{HOST}:*") == []
+        assert await redis.keys(f"l2:{HOST}:*") == []
         assert (await c.get("/promo", headers=on(HOST))).status_code == 404
 
 

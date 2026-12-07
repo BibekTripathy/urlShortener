@@ -1,7 +1,8 @@
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 
-from app.cache import TOMBSTONE, MemoryCache, _dump, _load
+from app.cache import TOMBSTONE, CachedLink, MemoryCache, _dump, _load
 from app.ratelimit import MemoryRateLimiter
 from app.service import is_expired, new_code
 
@@ -37,8 +38,44 @@ async def test_memory_cache_ttl():
 
 def test_cache_serialization_roundtrip():
     exp = datetime(2030, 1, 1, tzinfo=UTC)
-    assert _load(_dump(("https://x", exp, 7))) == ("https://x", exp, 7)
-    assert _load(_dump(("https://x", None, 7))) == ("https://x", None, 7)
+    entry = CachedLink("https://x", exp, 7, flagged=True, limited=True)
+    assert _load(_dump(entry)) == entry
+    assert _load(_dump(entry))[0] == "https://x"  # still indexable like the v1 tuple
+
+
+def test_cache_v2_wire_format():
+    # The exact JSON the Go redirector reads: short keys, expiry as epoch seconds.
+    exp = datetime(2030, 1, 1, tzinfo=UTC)
+    assert json.loads(_dump(CachedLink("https://x", exp, 7, protected=True))) == {
+        "u": "https://x", "e": exp.timestamp(), "id": 7, "f": False, "p": True, "m": False,
+    }
+    assert json.loads(_dump(TOMBSTONE)) == {
+        "u": None, "e": None, "id": None, "f": False, "p": False, "m": False,
+    }
+
+
+def test_cache_v2_naive_expiry_is_utc():
+    # SQLite returns naive datetimes (UTC wall time): they must not be read as local time.
+    naive = datetime(2030, 1, 1, 12, 0)
+    assert json.loads(_dump(CachedLink("u", naive, 1)))["e"] == \
+        datetime(2030, 1, 1, 12, 0, tzinfo=UTC).timestamp()
+    assert _load(_dump(CachedLink("u", naive, 1))).expires_at == naive.replace(tzinfo=UTC)
+
+
+def test_cache_v2_unreadable_value_is_a_miss():
+    # Garbage (or a v1 list) is a cache miss, not a 500: the redirect reloads from the DB.
+    for raw in (b"not json", b'["https://x", null, 3]', b'{"e": "soon"}', b"null"):
+        assert _load(raw) is None
+
+
+def test_cached_link_plain():
+    assert CachedLink("u", None, 1).plain
+    assert not any(CachedLink("u", None, 1, **{f: True}).plain
+                   for f in ("flagged", "protected", "limited"))
+
+
+def test_cache_v2_roundtrip_without_expiry_and_tombstone():
+    assert _load(_dump(CachedLink("https://x", None, 7))) == CachedLink("https://x", None, 7)
     assert _load(_dump(TOMBSTONE)) == TOMBSTONE
 
 

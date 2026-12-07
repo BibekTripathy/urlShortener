@@ -8,24 +8,27 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import auth, qr, service
-from .cache import TOMBSTONE, Cache, MemoryCache, RedisCache, link_key
+# Feature modules (M7). main.py only calls their hooks; the logic lives in each module.
+from . import auth, protect, qr, redirect, service, threats, vercel_domains
+from .cache import Cache, MemoryCache, RedisCache, link_key
 from .clicks import (
+    SOURCE_RE,  # noqa: F401 - re-exported (moved to clicks.py in M7)
     ClickBuffer,
-    ClickEvent,
     MemoryClickBuffer,
     RedisClickBuffer,
+    click_event,  # noqa: F401 - re-exported (moved to clicks.py in M7)
     flush,
     flush_forever,
-    write_click,
 )
 from .config import Settings, get_settings
+from .context import AppContext
 from .db import Database
 from .domains import (
     DnsResolver,
@@ -41,7 +44,6 @@ from .domains import (
 from .models import Domain, Link, User
 from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter
 from .schemas import (
-    ALIAS_RE,
     BulkCreate,
     BulkError,
     BulkOut,
@@ -59,9 +61,7 @@ from .schemas import (
     RegisterIn,
     UserOut,
 )
-from .useragent import parse_ua
 
-SOURCE_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # Never served on a custom domain: those hosts only redirect.
 SERVICE_PATH_RE = re.compile(r"^/(?:api|app|docs|redoc|openapi\.json)(?:/|$)")
 
@@ -92,28 +92,13 @@ def validation_detail(e: ValidationError) -> str:
     )
 
 
-def click_event(link_id: int, request: Request) -> ClickEvent:
-    """Reduce a redirect request to analytics buckets: no IP, no raw user agent."""
-    ua = parse_ua(request.headers.get("user-agent"))
-    referer = request.headers.get("referer")
-    try:
-        ref_host = urlsplit(referer).hostname if referer else None
-    except ValueError:
-        ref_host = None
-    src = request.query_params.get("src", "").strip()
-    return ClickEvent(
-        link_id=link_id,
-        device=ua.device,
-        browser=ua.browser,
-        os=ua.os,
-        referrer_host=ref_host[:255] if ref_host else None,
-        source=src.lower() if SOURCE_RE.fullmatch(src) else None,
-    )
-
-
 def create_app(
-    settings: Settings | None = None, redis=None, resolver: Resolver | None = None
+    settings: Settings | None = None,
+    redis=None,
+    resolver: Resolver | None = None,
+    http: httpx.AsyncClient | None = None,
 ) -> FastAPI:
+    """`http`: the client for outbound calls (tests pass one with an httpx.MockTransport)."""
     settings = settings or get_settings()
     db = Database(
         settings.database_url,
@@ -146,6 +131,16 @@ def create_app(
     primary_hosts = {own_host} | aliases
     scheme = urlsplit(settings.base_url).scheme or "https"
     cname_target = (settings.custom_domain_target or own_host).rstrip(".").lower()
+    # No redirects followed: every outbound URL is a fixed API / feed endpoint, so a 3xx is
+    # an error, not something to chase (and never a way to reach an internal address).
+    http = http or httpx.AsyncClient(
+        timeout=settings.http_timeout_seconds, follow_redirects=False
+    )
+    ctx = AppContext(
+        settings=settings, db=db, cache=cache, clicks=clicks, limiter=limiter,
+        auth_limiter=auth_limiter, http=http, redis=redis, own_host=own_host,
+        aliases=aliases, direct_clicks=direct_clicks,
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -154,17 +149,23 @@ def create_app(
         app.state.primary_domain_id = await service.ensure_primary_domain(
             db.sessionmaker, own_host
         )
+        ctx.primary_domain_id = app.state.primary_domain_id
         flusher = None
         if not direct_clicks:  # direct mode writes each click itself: nothing to flush
             flusher = asyncio.create_task(
                 flush_forever(clicks, db.sessionmaker, settings.click_flush_seconds)
             )
+        # Hook (feature A): periodic threat-feed refresh + rescan (Docker); None on Vercel.
+        threat_task = threats.start_background(ctx)
         yield
+        for task in (threat_task, flusher):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         if flusher is not None:
-            flusher.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await flusher
             await flush(clicks, db.sessionmaker)  # don't lose buffered clicks on shutdown
+        await http.aclose()
         await cache.close()
         await db.dispose()
 
@@ -177,6 +178,7 @@ def create_app(
         allow_headers=["Content-Type", auth.CSRF_HEADER],
     )
     app.state.db, app.state.cache, app.state.clicks = db, cache, clicks
+    app.state.ctx, app.state.http = ctx, http  # for routers outside main.py (context.py)
     app.state.resolver = resolver or DnsResolver(settings.dns_timeout_seconds)
     app.state.primary_domain_id = None  # set at startup
     Session = Annotated[AsyncSession, Depends(db.session)]
@@ -209,6 +211,11 @@ def create_app(
             clicks=link.clicks + pending,
             created_at=link.created_at,
             expires_at=link.expires_at,
+            has_password=link.password_hash is not None,
+            max_clicks=link.max_clicks,
+            uses=link.uses or 0,
+            flagged=link.flagged_at is not None,
+            flag_reason=link.flag_reason,
         )
 
     def guard(fn):
@@ -223,14 +230,7 @@ def create_app(
     async def healthz() -> dict:
         return {"status": "ok"}
 
-    def client_ip(request: Request) -> str:
-        if settings.vercel:
-            # Vercel's edge sets X-Real-IP (overwriting any client value); the function
-            # itself only sees the proxy as its peer.
-            real = request.headers.get("x-real-ip", "").strip()
-            if real:
-                return real
-        return request.client.host if request.client else "unknown"
+    client_ip = ctx.client_ip  # X-Real-IP on Vercel, the proxy-resolved peer elsewhere
 
     async def current_user(request: Request, s: Session) -> User:
         token = request.cookies.get(auth.COOKIE_NAME)
@@ -324,20 +324,25 @@ def create_app(
         return domain.id
 
     async def new_link(
-        s: AsyncSession, user: User, body: LinkCreate, hosts: set[str], commit: bool = True
+        s: AsyncSession,
+        user: User,
+        body: LinkCreate,
+        hosts: set[str],
+        commit: bool = True,
+        verdicts: dict[str, threats.Verdict] | None = None,
     ) -> Link:
-        """Single-create logic shared with bulk: domain check, loop check, insert."""
+        """Single-create logic shared with bulk: domain check, loop check, threat check,
+        insert. Bulk passes `verdicts` from its one batched scan."""
         domain_id = await link_domain(s, user, body.domain_id)
         service.validate_url(body.url, settings.max_url_length, hosts)
+        await threats.check_target(ctx, body.url, verdicts)  # hook (feature A): 422 if flagged
         return await service.create_link(
             s, body.url, body.alias, body.expires_in_days, settings.code_length, user.id,
-            domain_id, commit=commit,
+            domain_id, commit=commit, password=body.password, max_clicks=body.max_clicks,
         )
 
     async def cache_link(link: Link) -> None:
-        await cache.set(
-            link_key(link.domain.hostname, link.code), (link.url, link.expires_at, link.id)
-        )
+        await cache.set(link_key(link.domain.hostname, link.code), service.cache_entry(link))
 
     async def own_hosts(s: AsyncSession) -> set[str]:
         # Loop check: neither the primary host (or its aliases) nor any verified custom domain.
@@ -364,6 +369,11 @@ def create_app(
         per-user budget as single creates. When the budget runs out mid-batch, that item and
         every later valid item fail with status 429; earlier items are still created."""
         hosts = await own_hosts(s)
+        # Hook (feature A): ONE batched threat lookup for every URL in the request, before
+        # the loop (keys match LinkCreate's stripped `url`). Items without a usable URL are
+        # left out here; they fail validation in the loop anyway.
+        urls = [u.strip() for raw in body.items if isinstance(u := raw.get("url"), str)]
+        verdicts = await threats.scan_urls(ctx, [u for u in urls if u])
         results: list[BulkResult] = []
         created: list[tuple[int, Link]] = []
         limited = False
@@ -380,7 +390,7 @@ def create_app(
                 results.append(BulkResult(index=index, ok=False, error=err))
                 continue
             try:
-                link = await new_link(s, user, item, hosts, commit=False)
+                link = await new_link(s, user, item, hosts, commit=False, verdicts=verdicts)
             except service.LinkError as e:
                 err = BulkError(status=e.status, detail=e.detail)
                 results.append(BulkResult(index=index, ok=False, error=err))
@@ -484,6 +494,7 @@ def create_app(
         changes = body.model_dump(include=body.model_fields_set)
         if "url" in changes:
             await guard(check_url)(s, changes["url"])
+            await guard(threats.check_target)(ctx, changes["url"])  # hook (feature A)
         link = await service.update_link(s, link, changes)
         # next redirect on that host reloads from the DB
         await cache.delete(link_key(link.domain.hostname, code))
@@ -592,6 +603,9 @@ def create_app(
             )
             if problem:
                 raise HTTPException(422, f"verification failed: {problem}")
+            # Hook (feature D): add the domain to the Vercel project first; raises 422 / 409
+            # / 502 (domain stays unverified) if Vercel can't serve it. No-op off Vercel.
+            await vercel_domains.attach(ctx, domain.hostname)
             domain.verified_at = datetime.now(UTC)
             await s.commit()
         return domain_out(domain)
@@ -601,6 +615,7 @@ def create_app(
         domain_id: int,
         user: CurrentUser,
         s: Session,
+        background: BackgroundTasks,
         delete_links: Annotated[bool, Query()] = False,
     ) -> Response:
         domain = await owned_domain(domain_id, user, s)
@@ -610,8 +625,15 @@ def create_app(
                 409, f"domain has {live} link(s); pass ?delete_links=true to delete them too"
             )
         host = domain.hostname
+        # Only a verified domain can have been attached by us. Never detach an unverified
+        # one: that would let anyone register (not prove) a hostname and detach it.
+        was_verified = domain.verified_at is not None
         await service.delete_domain(s, domain)
         await cache.delete_prefix(link_key(host, ""))
+        if was_verified:
+            # Hook (feature D): after the response, so a slow Vercel API never delays the
+            # 204. detach() logs failures and never raises.
+            background.add_task(vercel_domains.detach, ctx, host)
         return Response(status_code=204)
 
     # --- redirects -------------------------------------------------------------------------
@@ -626,42 +648,10 @@ def create_app(
                     return RedirectResponse(settings.base_url, status_code=302)
         raise HTTPException(404, "not found")
 
-    @app.get("/{code}", include_in_schema=False)
-    async def redirect(
-        code: str, request: Request, background: BackgroundTasks
-    ) -> RedirectResponse:
-        host = request_host(request.headers.get("host"))
-        if not host or not ALIAS_RE.fullmatch(code):
-            raise HTTPException(404, "link not found")
-        if host in aliases:
-            host = own_host  # same links, same cache entries
-        key = link_key(host, code)
-        entry = await cache.get(key)
-        if entry is None:
-            async with db.sessionmaker() as s:
-                link = await service.resolve_link(
-                    s, host, code, app.state.primary_domain_id, own_host
-                )
-            if link is None:  # unknown code, or unknown / unverified host
-                raise HTTPException(404, "link not found")
-            entry = (
-                TOMBSTONE if link.deleted_at is not None
-                else (link.url, link.expires_at, link.id)
-            )
-            await cache.set(key, entry)
-        url, expires_at, link_id = entry
-        if url is None or link_id is None:
-            raise HTTPException(410, "link deleted")
-        if service.is_expired(expires_at):
-            raise HTTPException(410, "link expired")
-        event = click_event(link_id, request)
-        if direct_clicks:
-            # Runs after the response is sent: row + counter in one transaction.
-            background.add_task(write_click, event, db.sessionmaker)
-        else:
-            # Only buffered here; the flusher task writes the row + counter in one transaction.
-            await clicks.record(event)
-        return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
+    # Feature routers. The GET /{code} redirect goes LAST: it matches any single segment.
+    app.include_router(threats.router)  # feature A: GET /api/v1/internal/threats/refresh
+    app.include_router(protect.router)  # feature B: POST /{code} (password unlock)
+    app.include_router(redirect.router)  # GET /{code}
 
     return app
 

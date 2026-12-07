@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -18,6 +19,15 @@ def make_settings(tmp_path, name="test.db", **overrides) -> Settings:
         "rate_limit_per_minute": 1000,
         "login_rate_limit_per_minute": 1000,
         "secret_key": "test-secret-key-that-is-long-enough-for-hs256",
+        # Settings also reads the environment / .env: never let a developer's or CI's
+        # variables switch on outbound integrations in tests. Tests opt in explicitly.
+        "urlhaus_auth_key": None,
+        "safe_browsing_api_key": None,
+        "cron_secret": None,
+        "vercel_api_token": None,
+        "vercel_project_id": None,
+        "vercel_team_id": None,
+        "threat_refresh_hours": 0,  # no background refresh loop unless a test asks
     }
     values.update(overrides)
     return Settings(**values)
@@ -28,9 +38,21 @@ def settings(tmp_path) -> Settings:
     return make_settings(tmp_path)
 
 
+def _no_network(request: httpx.Request) -> httpx.Response:
+    raise AssertionError(f"unexpected outbound HTTP in a test: {request.method} {request.url}")
+
+
+def offline_http() -> httpx.AsyncClient:
+    """The default outbound client in tests: any request fails the test loudly."""
+    return httpx.AsyncClient(transport=httpx.MockTransport(_no_network))
+
+
 @asynccontextmanager
-async def make_client(settings: Settings, redis=None):
-    app = create_app(settings, redis=redis)
+async def make_client(settings: Settings, redis=None, http=None):
+    """`http`: an httpx.AsyncClient for the app's OUTBOUND calls (threat feeds, Safe
+    Browsing, Vercel API), e.g. `httpx.AsyncClient(transport=httpx.MockTransport(handler))`.
+    Default: `offline_http()`, so a test can never reach the real network by accident."""
+    app = create_app(settings, redis=redis, http=http or offline_http())
     async with app.router.lifespan_context(app), AsyncClient(
         # Host must be the primary host (BASE_URL): redirects resolve by Host header.
         transport=ASGITransport(app=app), base_url="http://sho.rt"
