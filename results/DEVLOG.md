@@ -601,7 +601,28 @@ Failures (recorded before fixing):
 
 ## M8 C
 
-TODO(agent C)
+Both failures were found by the first `go test ./...` run of `cli/` and recorded here before fixing.
+
+### Failure 1: `auth login` with a rejected key lost the "key not saved" context
+
+- **Symptom:** `TestLoginDoesNotSaveAKeyTheServerRejects` expected `key not saved` in stderr, got
+  only `error: invalid or expired API key (HTTP 401)`.
+- **Root cause:** `login` wraps the API error (`fmt.Errorf("key not saved: %w", err)`), but
+  `fail()` used `errors.As` to dig out the `*APIError` and printed its `Detail`, throwing away
+  every wrapper's text. Any context added by a caller would have been dropped the same way.
+- **Fix:** `APIError.Error()` now returns just the detail, and `fail()` prints `err.Error()`
+  (masked); the status and Retry-After still come from `errors.As` for the `(HTTP n)` suffix
+  and the JSON fields.
+
+### Failure 2 (test bug): bulk chunking test saw empty request bodies
+
+- **Symptom:** `TestBulkChunksAtServerLimit`: exit 6, "250 row(s) failed", although the fake
+  server answered `ok` for every item it was sent.
+- **Root cause:** the test harness records each request with `io.ReadAll(r.Body)` before
+  calling the test's handler, so a handler that decodes the body (to answer once per item)
+  read an empty stream and returned zero results. Product code was fine.
+- **Fix:** the harness puts the bytes back (`r.Body = io.NopCloser(bytes.NewReader(body))`)
+  after recording them.
 
 ## M8 D
 

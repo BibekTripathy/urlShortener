@@ -1,6 +1,6 @@
 """Turn the test reports in results/ into SUMMARY.md and update the README block.
 
-JUnit XML for pytest and vitest; `go test -json` output for the redirector.
+JUnit XML for pytest and vitest; `go test -json` output for the redirector and the CLI.
 """
 
 import json
@@ -16,6 +16,7 @@ suites = {
     "Backend (pytest)": "backend-junit.xml",
     "Frontend (vitest)": "frontend-junit.xml",
     "Redirector (go test)": "redirector-go-test.json",
+    "CLI (go test)": "cli-go-test.json",
 }
 
 

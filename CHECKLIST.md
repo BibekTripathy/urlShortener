@@ -330,7 +330,15 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Tests: backend `test_api_keys.py`, `test_bearer_auth.py`; frontend `ApiKeysSection.test.tsx`, `CreateKeyDialog.test.tsx`
 
 ### M8 C CLI
-- [ ] TODO(agent C)
+- [x] `cli/` Go module (`shrt`), stdlib `flag` + one dependency (`golang.org/x/term` for the hidden key prompt); justification in README
+- [x] Commands: `auth login|logout`, `create`, `list`, `info`, `edit`, `delete`, `stats`, `qr`, `bulk`, `export`, `version`
+- [x] Bearer key only (no cookie, no CSRF header); key read from a hidden prompt or stdin, never argv; verified before saving; masked in errors
+- [x] Config `$XDG_CONFIG_HOME/shrt/config.json` (0600 file, 0700 dir, atomic write); `SHRT_API_KEY` / `SHRT_BASE_URL` / `--base-url` override
+- [x] `--json` (stdout object, errors as JSON on stderr) and exit codes 0-6 (auth 3, not found 4, rate limit 5 + Retry-After, validation 6)
+- [x] `bulk` CSV: local row validation with line numbers, batches of 100, exit 6 on any failed row
+- [x] Tests against `httptest` (about 50); `cli` CI job; `scripts/run_tests.sh` writes `results/cli-go-test.json`, summarised in SUMMARY.md
+- [x] Release workflow on tags `cli/v*`: linux/darwin/windows x amd64/arm64, `SHA256SUMS`, fixed plain release note
+- [ ] Known limitation: `--domain` needs the numeric domain id, which the web UI does not show (keys cannot call `/domains`)
 
 ### M8 D reports and moderation
 - [x] `POST /api/v1/reports`: always 202, honeypot, foreign hosts dropped, unknown codes kept with `link_id` NULL
