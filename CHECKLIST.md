@@ -247,7 +247,15 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] _(feature B fills in)_
 
 **C — Go redirect service**
-- [ ] _(feature C fills in)_
+- [x] `redirector/` Go module: GET + live plain `l2:` entry → click (`RPUSH` + `HINCRBY` in one `MULTI`, bots not counted) + `302` (`no-store`, Starlette quoting, `X-Served-By`); everything else reverse-proxied with Host and `X-Forwarded-For` preserved
+- [x] Fails closed: misses, tombstones, expired / flagged / protected / limited entries, missing or unknown keys, non-GET, bad host / code, Redis errors and >100 ms Redis → proxied
+- [x] Python parity ports: `request_host`, `click_event` (`?src=` last value, Python whitespace, `urlsplit().hostname` incl. IPv6 / 3.14 rules), `useragent.py` (now `re.ASCII`), Location quoting
+- [x] Shared vectors `testdata/*.json` run by `go test` and `tests/test_shared_vectors.py` (UA table moved there)
+- [x] Dockerfile (static build → distroless nonroot, self health check), compose service, graceful shutdown, throttled logs
+- [x] nginx: short codes → redirector; exact `/healthz`, `/docs`, `/redoc`, `/openapi.json` → API; `X-Forwarded-For $remote_addr` (spoofing fix)
+- [x] CI: setup-go, `go vet` + gofmt, `go test` via `run_tests.sh` (README table row), smoke test covers miss → hit, POST, `/healthz`, clicks
+- [x] `bench.py --label` with before / after blocks; BENCHMARK.md "before" filled
+- [ ] Final "after" benchmark (lead, after merging)
 
 **D — Auto-attach custom domains to Vercel**
 - [ ] _(feature D fills in)_
