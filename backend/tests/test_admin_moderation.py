@@ -41,7 +41,7 @@ async def set_2fa(app, email: str, on: bool = True) -> None:
 @pytest.fixture
 async def world(tmp_path):
     """An app with an admin (2FA on), an owner with link `abc`, and a plain user."""
-    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL)
+    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL, require_verified_email=False)
     mail = RecordingSender()
     async with make_client(settings, email=mail) as c:
         c.mail = mail
@@ -122,7 +122,7 @@ async def test_posts_need_the_csrf_header(world):
 
 
 async def test_demoting_via_admin_emails_revokes_access(tmp_path):
-    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL)
+    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL, require_verified_email=False)
     async with make_client(settings) as c:
         h = auth_headers(await register(c, ADMIN_EMAIL))
         await set_2fa(c.app, ADMIN_EMAIL)
@@ -231,7 +231,7 @@ async def test_disable_flips_a_live_redirect_to_the_403_page_at_once(world):
 
 async def test_disable_flips_a_redirect_with_the_redis_cache_too(tmp_path):
     redis = FakeAsyncRedis()
-    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL)
+    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL, require_verified_email=False)
     async with make_client(settings, redis=redis) as c:
         admin = auth_headers(await register(c, ADMIN_EMAIL))
         owner = auth_headers(await register(c, OWNER_EMAIL))
@@ -313,7 +313,7 @@ async def test_a_disabled_password_link_is_still_403_and_cannot_be_unlocked(worl
 
 
 async def test_the_threat_rescan_neither_sets_nor_clears_disabled_at(tmp_path):
-    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL)
+    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL, require_verified_email=False)
     async with make_client(settings) as c:
         admin = auth_headers(await register(c, ADMIN_EMAIL))
         owner = auth_headers(await register(c, OWNER_EMAIL))
@@ -409,7 +409,7 @@ async def test_a_failing_mail_sender_never_changes_the_response(tmp_path):
         async def send(self, msg):
             raise RuntimeError("smtp down: owner@example.com")
 
-    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL)
+    settings = make_settings(tmp_path, admin_emails=ADMIN_EMAIL, require_verified_email=False)
     async with make_client(settings, email=Broken()) as c:
         admin = auth_headers(await register(c, ADMIN_EMAIL))
         owner = auth_headers(await register(c, OWNER_EMAIL))

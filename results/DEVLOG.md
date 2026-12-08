@@ -665,6 +665,19 @@ and `routes_admin.py` are thin. Choices worth remembering:
 - Password-link tests got 404: alias `pw` is below the 3-character minimum, so the link was
   never created. Fix: alias `pwl`.
 
+### Failure (merge, lead): 22 tests in `test_admin_moderation.py` after merging A and D
+
+- **Symptom:** every test using the `world` fixture failed in setup with
+  `403 "verify your email address to create links, domains or API keys"` on the owner's
+  `POST /api/v1/links`. Passed on D's branch alone.
+- **Root cause:** D was built on the foundation, where `ensure_verified` was a no-op. The fixture
+  passes a `RecordingSender`, so email counts as configured, and with `REQUIRE_VERIFIED_EMAIL`
+  unset A's real policy now requires a verified email before creating a link. The fixture's
+  users never verify. A test-setup mismatch, not a product bug: the gate is doing its job.
+- **Fix:** the `world` fixture and the four tests that build their own app pass
+  `require_verified_email=False` to `make_settings`. These tests are about moderation,
+  and the verification gate has its own tests in `test_email_verification.py`.
+
 ## M8 E
 
 - `test_request_id.py::test_access_log_line_has_the_same_id` failed with `IndexError`: no
