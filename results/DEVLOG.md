@@ -517,6 +517,11 @@ Failures (recorded before fixing):
   - Fix: `UserOut` keeps its M7 shape for register and login (backward compatibility). The
     four account flags moved to `MeOut(UserOut)`, returned by `GET /auth/me` (`schemas.me_out`),
     which the SPA already calls on load. test_auth.py is untouched.
+- Frontend foundation: `src/App.test.tsx` "sidebar shell" failed after the Settings nav link
+  was added.
+  - Root cause: the test pins the nav to exactly Links, Bulk and Domains (labels and hrefs).
+  - Fix: the expected lists now include Settings. The Admin link is covered separately in
+    `src/M8Routes.test.tsx`: it shows only for admins.
 
 ## M8 A
 
