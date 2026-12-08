@@ -312,7 +312,15 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] TODO(agent A)
 
 ### M8 B API keys
-- [ ] TODO(agent B)
+- [x] `api_keys` lifecycle: `POST/GET/DELETE /api/v1/keys` (cookie + CSRF only), 25 active keys max, revoke is idempotent
+- [x] Key format `shrt_<prefix>_<secret>`, SHA-256 at rest, full key returned once
+- [x] `Authorization: Bearer` on link endpoints by scope (`links:read`, `links:write`, `stats:read`); no CSRF header needed
+- [x] 400 cookie + Bearer; 401 + `WWW-Authenticate: Bearer` for unknown/revoked/expired; 403 missing scope
+- [x] Keys never reach keys, domains, auth or admin (test iterates the OpenAPI schema)
+- [x] Per-key rate budget; `last_used_at` written at most once a minute
+- [x] OpenAPI `ApiKey` Bearer scheme on link routes only; QR `Vary` includes `Authorization`
+- [x] Settings -> API keys UI: create (name, scopes, expiry), copy-once dialog, revoke with confirmation
+- [x] Tests: backend `test_api_keys.py`, `test_bearer_auth.py`; frontend `ApiKeysSection.test.tsx`, `CreateKeyDialog.test.tsx`
 
 ### M8 C CLI
 - [ ] TODO(agent C)

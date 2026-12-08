@@ -465,7 +465,61 @@ TODO(agent A): token design, SHA-256 vs Argon2, session invalidation, TOTP and `
 
 ### API keys (B)
 
-TODO(agent B): key format, scopes, a curl example, why browsers cannot send `Authorization` cross-origin (CORS `allow_headers` is deliberately narrow), endpoint table.
+Scripts and the CLI authenticate with an API key instead of the browser session cookie.
+
+**Format:** `shrt_<prefix>_<secret>`, e.g. `shrt_9f3a1c2e_Zk3b...` (43 URL-safe chars). `prefix` is 8
+random hex characters (not secret; the Settings page shows it so you can tell keys apart), `secret` is
+32 random bytes (256 bits). The server stores only the prefix and `SHA-256(full key)`; the full key is
+returned **once**, by `POST /api/v1/keys`, and cannot be recovered. SHA-256 is enough here because a
+256-bit random key cannot be guessed at any hash speed, so a leaked table is useless; passwords have
+low entropy and need a slow salted hash (Argon2). A fast hash also keeps the per-request lookup cheap
+(`WHERE key_hash = ?` on a unique index).
+
+**Scopes** (a key has one or more; keys never get account, domain, key or admin access):
+
+| Scope | Endpoints |
+|---|---|
+| `links:read` | `GET /api/v1/links`, `GET /api/v1/links/{code}`, `GET /api/v1/links/export.csv`, `GET /api/v1/links/{code}/qr` |
+| `links:write` | `POST /api/v1/links`, `POST /api/v1/links/bulk`, `PATCH /api/v1/links/{code}`, `DELETE /api/v1/links/{code}` |
+| `stats:read` | `GET /api/v1/links/{code}/stats` |
+
+**Using a key:** send `Authorization: Bearer shrt_...`. No CSRF header is needed (nothing attaches an
+API key to a request on its own). Rules:
+
+| Situation | Answer |
+|---|---|
+| Unknown, malformed, revoked or expired key | `401` + `WWW-Authenticate: Bearer` (one message for all, so a guesser learns nothing) |
+| Key lacks the endpoint's scope | `403 {"detail": "API key lacks the links:write scope"}` |
+| Session cookie **and** Bearer header together | `400 send either a session cookie or an API key, not both` |
+| Another scheme (`Basic ...`) | ignored; the cookie decides |
+| Any non-link route (`/api/v1/keys`, `/domains`, `/auth/*`, admin) with a key | `401` (those routes never read `Authorization`) |
+| Owner not email-verified, creating links | `403` as for a cookie session |
+
+Each key has its **own rate budget** (`key:<id>`, same per-minute limit as a user), so a runaway key
+cannot starve the owner's browser session, and two keys do not share one. `last_used_at` is written
+at most once per minute per key (a conditional `UPDATE`), so busy keys do not turn reads into writes.
+Revocation applies on the next request (keys are never cached).
+
+**Managing keys (cookie session + CSRF header only; `/docs` shows the lock on link routes only):**
+
+| Method, path | Body | Response |
+|---|---|---|
+| `POST /api/v1/keys` | `{name: 1-100 chars, scopes: [..non-empty..], expires_in_days: 1-365 or null}` | `201 {id, name, prefix, scopes, created_at, last_used_at, expires_at, revoked_at, key}`; `403` unverified, `409` at 25 active keys, `422` bad scope or name, `429` rate limit |
+| `GET /api/v1/keys` | none | `200 [{id, name, prefix, scopes, created_at, last_used_at, expires_at, revoked_at}]`, newest first, revoked keys included, never the key or hash |
+| `DELETE /api/v1/keys/{id}` | none | `204` (idempotent revoke); `404` if it is not yours |
+
+```bash
+curl -s https://sho.rt/api/v1/links \
+  -H "Authorization: Bearer shrt_9f3a1c2e_YOUR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/some/long/path"}'
+# -> 201 {"code": "aB3xYz9", "short_url": "https://sho.rt/aB3xYz9", ...}
+```
+
+**CORS note:** `Authorization` is deliberately **not** in the CORS `allow_headers`. A browser on
+another origin therefore cannot send a key (the preflight fails), which is by design: keys are for
+servers, scripts and the CLI, not for web pages, where a key in JavaScript would be readable by any
+XSS. The first-party UI uses the cookie.
 
 ## Abuse reports and moderation (D)
 
