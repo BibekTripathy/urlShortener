@@ -10,6 +10,7 @@ package main
 // in CI exercises the real Redis 8 server end to end.
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -48,6 +49,41 @@ type fixture struct {
 
 	mu       sync.Mutex
 	upstream []upstreamRequest
+	logs     syncBuffer // what the redirector and its proxy logged (JSON lines)
+}
+
+// syncBuffer is a bytes.Buffer that the proxy's goroutines and the test can share.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// logLines parses every JSON log line written so far.
+func (f *fixture) logLines() []map[string]any {
+	var out []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(f.logs.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			f.t.Fatalf("log line %q: %v", line, err)
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // newFixture wires the real handler, the real proxy and the real Redis client options to
@@ -76,7 +112,7 @@ func (f *fixture) newRedirector(rdb redis.Cmdable, timeout time.Duration) *redir
 	}))
 	f.t.Cleanup(api.Close)
 	apiURL, _ := url.Parse(api.URL)
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	log := slog.New(slog.NewJSONHandler(&f.logs, nil))
 	s := newRedirector(rdb, newAPIProxy(apiURL, log), timeout, log)
 	s.now = func() time.Time { return testNow }
 	return s
@@ -477,5 +513,121 @@ func TestLoadConfig(t *testing.T) {
 	t.Setenv("API_URL", "api:8000")
 	if _, err := loadConfig(); err == nil {
 		t.Error("API_URL without a scheme must be rejected")
+	}
+}
+
+// --- request IDs (M8 E) ---------------------------------------------------------------------
+
+const goodID = "req-0123456789"
+
+func withID(id string) http.Header {
+	h := http.Header{}
+	h.Set("X-Request-ID", id)
+	return h
+}
+
+// A valid ID from nginx reaches the API unchanged, so one ID follows a request through
+// nginx, the redirector and Python.
+func TestValidRequestIDIsForwardedToTheAPI(t *testing.T) {
+	f := newFixture(t)
+	assertProxied(t, f.do("GET", "/missing", "sho.rt", withID(goodID), ""))
+	if got := f.proxied()[0].header.Get("X-Request-ID"); got != goodID {
+		t.Errorf("upstream saw X-Request-ID %q, want %q", got, goodID)
+	}
+}
+
+// Anything that is not a valid ID is replaced, never forwarded: it would end up in the
+// API's logs and response headers.
+func TestInvalidOrMissingRequestIDIsReplaced(t *testing.T) {
+	f := newFixture(t)
+	for _, bad := range []string{"short", "has space in it", strings.Repeat("a", 65)} {
+		f.do("GET", "/missing", "sho.rt", withID(bad), "")
+	}
+	f.do("GET", "/missing", "sho.rt", nil, "")
+	seen := map[string]bool{}
+	for _, up := range f.proxied() {
+		id := up.header.Get("X-Request-ID")
+		if !validRequestID(id) {
+			t.Errorf("upstream saw %q, want a valid generated ID", id)
+		}
+		if id == "short" || id == "has space in it" || strings.HasPrefix(id, "aaaaaaaa") {
+			t.Errorf("an invalid ID was forwarded: %q", id)
+		}
+		if seen[id] {
+			t.Errorf("generated ID %q was reused", id)
+		}
+		seen[id] = true
+	}
+	if len(seen) != 4 {
+		t.Errorf("got %d distinct IDs, want 4", len(seen))
+	}
+}
+
+// The 302 Go serves itself carries the ID, like every Python response does.
+func TestRequestIDOnGoServedRedirectAndHealthz(t *testing.T) {
+	f := newFixture(t)
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 1))
+	if got := f.do("GET", "/abc", "sho.rt", withID(goodID), "").Header().Get("X-Request-ID"); got != goodID {
+		t.Errorf("302 X-Request-ID = %q, want %q", got, goodID)
+	}
+	w := f.do("GET", "/abc", "sho.rt", withID("bad id"), "")
+	if id := w.Header().Get("X-Request-ID"); !validRequestID(id) || id == "bad id" {
+		t.Errorf("302 without a valid ID got %q, want a generated one", id)
+	}
+	if got := f.do("GET", "/healthz", "r:8080", withID(goodID), "").Header().Get("X-Request-ID"); got != goodID {
+		t.Errorf("healthz X-Request-ID = %q", got)
+	}
+}
+
+// The existing warn / error lines carry the same ID, so a log search for one request ID
+// finds the Go side too.
+func TestWarnAndErrorLinesCarryTheRequestID(t *testing.T) {
+	f := newFixture(t)
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 42))
+	f.redis.Set(clickEventsKey, "not a list")
+	f.do("GET", "/abc", "sho.rt", withID(goodID), "")
+	f.redis.Close() // every later Redis read fails: "redis read failed", then proxied
+	f.do("GET", "/abd", "sho.rt", withID("req-read-failed-1"), "")
+
+	want := map[string]string{
+		"click write failed; redirect served anyway": goodID,
+		"redis read failed; proxying to the API":     "req-read-failed-1",
+	}
+	for _, line := range f.logLines() {
+		msg, _ := line["msg"].(string)
+		if id, ok := want[msg]; ok {
+			if line["request_id"] != id {
+				t.Errorf("%q: request_id = %v, want %q", msg, line["request_id"], id)
+			}
+			delete(want, msg)
+		}
+	}
+	for msg := range want {
+		t.Errorf("no %q line was logged", msg)
+	}
+}
+
+func TestProxyFailureLineCarriesTheRequestID(t *testing.T) {
+	f := newFixture(t)
+	dead, _ := url.Parse("http://127.0.0.1:1")
+	f.srv.api = newAPIProxy(dead, slog.New(slog.NewJSONHandler(&f.logs, nil)))
+	w := f.do("GET", "/missing", "sho.rt", withID(goodID), "")
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("status %d, want 502", w.Code)
+	}
+	if w.Header().Get("X-Request-ID") != goodID {
+		t.Errorf("502 X-Request-ID = %q", w.Header().Get("X-Request-ID"))
+	}
+	var found bool
+	for _, line := range f.logLines() {
+		if line["msg"] == "proxy to API failed" {
+			found = true
+			if line["request_id"] != goodID {
+				t.Errorf("request_id = %v, want %q", line["request_id"], goodID)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no 'proxy to API failed' line: %s", f.logs.String())
 	}
 }

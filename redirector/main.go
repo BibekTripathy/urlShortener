@@ -13,6 +13,10 @@
 //	REDIS_URL      the Redis the API uses                 default redis://localhost:6379/0
 //	REDIS_TIMEOUT  per-operation Redis budget (Go format) default 100ms
 //
+// Logs are JSON lines on stdout. Every request carries an X-Request-ID (the valid inbound one,
+// else a fresh random one), forwarded to the API and echoed in the response; the warn / error
+// lines include it as `request_id`, so one ID finds a request in nginx, here and in Python.
+//
 // `redirector -healthcheck` calls this process's /healthz and exits 0 or 1. The runtime
 // image (distroless) has no shell or curl, so the binary is its own health probe.
 package main

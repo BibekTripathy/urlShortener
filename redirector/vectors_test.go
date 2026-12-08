@@ -184,3 +184,23 @@ func TestPythonWhitespaceSet(t *testing.T) {
 		}
 	}
 }
+
+// testdata/request_id_vectors.json is shared with backend/tests/test_request_id.py: the
+// same strings must be valid (kept) on both sides and invalid (replaced) on both.
+func TestRequestIDVectors(t *testing.T) {
+	var v struct{ Valid, Invalid []string }
+	loadVectors(t, "request_id_vectors.json", &v)
+	if len(v.Valid) < 5 || len(v.Invalid) < 5 {
+		t.Fatalf("too few request ID vectors: %d valid, %d invalid", len(v.Valid), len(v.Invalid))
+	}
+	for _, id := range v.Valid {
+		if !validRequestID(id) {
+			t.Errorf("validRequestID(%q) = false, want true", id)
+		}
+	}
+	for _, id := range v.Invalid {
+		if validRequestID(id) {
+			t.Errorf("validRequestID(%q) = true, want false", id)
+		}
+	}
+}
