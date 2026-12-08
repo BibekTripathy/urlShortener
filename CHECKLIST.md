@@ -241,7 +241,18 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Frontend types + `FlagBadge` / `AccessBadges` slots
 
 **A — Malicious-URL scanning**
-- [ ] _(feature A fills in)_
+- [x] `normalize_url` (scheme/host case, IDN → punycode, default ports, trailing dot, userinfo, fragment, empty path) + sha256 `url_hash`, table-tested
+- [x] URLhaus feed: key in the export path + `Auth-Key` header, skipped (warned once) without a key, comments/CRLF/junk/duplicates tolerated, 50 MB streamed cap, https-only manual redirects (key header dropped off-host)
+- [x] Atomic refresh: DELETE + chunked INSERT in one transaction; failed / empty download keeps the previous rows
+- [x] Google Safe Browsing v4 Lookup (`X-Goog-Api-Key` header, ≤ 500 URLs per request, normalized URLs sent, matches mapped back exactly)
+- [x] `scan_urls` fails open (logged, never raises); create / PATCH `422` naming source + threat; bulk scans once
+- [x] `refresh_and_rescan`: keyset pages, flag + unflag, a failed source never unflags, compare-and-set updates, cache keys dropped after commit, 240 s budget (`partial`)
+- [x] Docker loop with Redis lock (`SET NX EX <interval>`), off on Vercel / `THREAT_REFRESH_HOURS <= 0`
+- [x] Vercel daily cron (`crons`) → `GET /api/v1/internal/threats/refresh` (`404` unset, `401` bad bearer, constant-time compare)
+- [x] `403` "Link disabled" page (source named, target never shown)
+- [x] Secrets never logged (httpx logger at WARNING, exception types only); tests assert it
+- [x] `FlagBadge` on dashboard rows and the stats page (reason in tooltip + screen-reader text)
+- [x] README section, config / env rows; DEVLOG
 
 **B — Password-protected and max-click links**
 - [ ] _(feature B fills in)_
