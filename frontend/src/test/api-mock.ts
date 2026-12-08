@@ -52,3 +52,10 @@ export const callsTo = (fn: ReturnType<typeof mockApi>, key: string) =>
 // ---------------------------------------------------------------------------------------
 // M8: feature agents append their own mock blocks below (A: account, B: API keys, D: reports
 // and admin). Leave everything above untouched so parallel branches merge cleanly.
+
+// ---- M8 B: API keys ----
+export const mkKey = (id: number, extra: Record<string, unknown> = {}) => ({
+  id, name: `key ${id}`, prefix: `abcd000${id}`, scopes: ['links:read'],
+  created_at: '2026-01-01T00:00:00Z', last_used_at: null, expires_at: null, revoked_at: null,
+  ...extra,
+})

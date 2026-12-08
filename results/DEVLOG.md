@@ -529,7 +529,27 @@ TODO(agent A)
 
 ## M8 B
 
-TODO(agent B)
+### Failure 1: first Bearer request crashed with `TypeError: can't compare offset-naive and offset-aware datetimes`
+
+- **Symptom:** every Bearer request that wrote `last_used_at` raised inside `require_link_scope`
+  (11 backend tests failed).
+- **Root cause:** `session.execute(update(ApiKey).where(... last_used_at <= cutoff))` is an
+  ORM-enabled UPDATE, whose default `synchronize_session="auto"` first tries to evaluate the
+  WHERE clause in Python against the `ApiKey` already loaded in the session. SQLite returns
+  that row's datetimes naive, while `cutoff` is aware, so the Python-side comparison blows up.
+  The SQL itself was fine.
+- **Fix:** `.execution_options(synchronize_session=False)`. The in-memory object is not read
+  again after the write, and the database performs the comparison (that is the point of the
+  conditional UPDATE).
+
+### Failure 2 (test bug): second user could not create the shared fixture link
+
+- **Symptom:** `409 alias already taken` in `setup()` of `test_bearer_auth.py` when two users
+  were created in one test.
+- **Root cause:** the helper gave every user the same alias `abc1234`; aliases are globally unique.
+- **Fix:** the helper takes the alias per user; the second user's link gets another code.
+  (Follow-on: `test_key_only_sees_its_owners_links` then expected 0 links for a user who now
+  has one; it asserts the list is exactly that user's own link instead.)
 
 ## M8 C
 

@@ -176,7 +176,10 @@ Migration `0007` (additive, PostgreSQL-checked), settings, `access.py` / `email.
 TODO(agent A): email verification, password reset and change, TOTP 2FA with recovery codes, session invalidation.
 
 ### M8 B API keys
-TODO(agent B): `shrt_<prefix>_<secret>` keys with scopes, Bearer auth on the link endpoints only, key management UI.
+Done. `shrt_<prefix>_<secret>` keys (SHA-256 at rest, shown once) with scopes `links:read`,
+`links:write`, `stats:read`; Bearer auth on the link endpoints only (`access.require_link_scope`), key
+CRUD cookie-only under `/api/v1/keys`; per-key rate budget; throttled `last_used_at`; Settings ->
+API keys UI. See README `### API keys (B)`.
 
 ### M8 C CLI
 TODO(agent C): Go command-line tool using an API key.
