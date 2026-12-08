@@ -273,7 +273,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] nginx: short codes → redirector; exact `/healthz`, `/docs`, `/redoc`, `/openapi.json` → API; `X-Forwarded-For $remote_addr` (spoofing fix)
 - [x] CI: setup-go, `go vet` + gofmt, `go test` via `run_tests.sh` (README table row), smoke test covers miss → hit, POST, `/healthz`, clicks
 - [x] `bench.py --label` with before / after blocks; BENCHMARK.md "before" filled
-- [ ] Final "after" benchmark (lead, after merging)
+- [x] Final before/after benchmark on one machine (lead, after merging): `results/BENCHMARK.md`, README Performance; server CPU per redirect via `scripts/bench_cpu.py`
 
 **D — Auto-attach custom domains to Vercel**
 - [x] `vercel_domains.py`: active only with `VERCEL_API_TOKEN` + `VERCEL_PROJECT_ID`; Bearer token read in one place, never logged; `?teamId=` when set; names quoted in paths
@@ -282,6 +282,13 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Backfill CLI `python -m app.vercel_domains --backfill [--dry-run]`: one line per verified custom domain, `verified_at` never changed, exit 1 on failure
 - [x] Tests (`httpx.MockTransport` for every call): unit branches, request shape, token secrecy, end to end through `/verify` and `DELETE /domains`, backfill
 - [x] README "Custom domains on Vercel" (env vars, 422/409/502, detach rule, previews, backfill); finish: green checks, commit
+
+**Integration (lead)**
+- [x] Merge A–D into `feat/security-go-redirect` (README conflicts only: adjacent table rows)
+- [x] `./scripts/run_tests.sh` green: backend, frontend, redirector (go test)
+- [x] Docker compose smoke on the merged stack: Go fast path, password unlock and one-time links through the redirector, bot previews, cron endpoint off, clicks flushed, X-Forwarded-For spoofing closed; CI smoke extended with the password / one-time steps
+- [ ] Independent review of the full diff vs `dev`, findings fixed
+- [ ] PR into `dev` (not merged)
 
 ---
 

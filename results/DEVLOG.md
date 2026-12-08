@@ -362,3 +362,34 @@ secrecy at DEBUG level, detach statuses and exceptions, end to end through `/ver
 `DELETE /domains` (FakeResolver + scripted Vercel), and the backfill and its dry run. 343
 backend tests passing (285 + 58); ruff clean. No frontend change: the domains page already
 shows the server's `detail` string on a failed verify.
+
+## M7 integration — merge, smoke test, benchmark (lead)
+
+- No test failures while merging. The only conflicts were in README.md, where A, B and D
+  edited adjacent rows of the API and configuration tables. They were resolved by keeping
+  each feature's own row. After merging, `./scripts/run_tests.sh` was green for all three
+  suites (backend 654 passed / 2 skipped on Python 3.13 (`py314` vectors), frontend 136,
+  redirector 43).
+- Compose smoke test on the merged stack (manual, with the same steps as CI plus more):
+  - the first redirect is a cache miss and is answered by Python; the second is answered by
+    the Go fast path (`X-Served-By: redirector`);
+  - a password link shows the unlock form, proxied (it is never served by Go): 401 for a
+    wrong password, 303 for the right one, and the click is recorded;
+  - a one-time link gives a bot preview 200 and spends no use, then 302, then 410, and
+    `uses` is 1;
+  - the cron endpoint answers 404 without `CRON_SECRET`;
+  - 12 logins with spoofed `X-Forwarded-For` values get 429 from the 11th on;
+  - the threat loop ran once across 4 workers (Redis lock TTL = the interval) and logged
+    that `URLHAUS_AUTH_KEY` isn't set once.
+  CI's docker job now also checks the password and one-time steps.
+- Benchmark. The sandbox was restarted between the agents' work and the merge and landed on
+  a different host, so the 2026-12-07 "before" numbers are no longer comparable: `/healthz`
+  alone moved from 1,443 to ~1,800 req/s. Both stacks were therefore measured again, back to
+  back, on the same machine (the `dev` worktree at 2c5b453 and this branch).
+  - req/s is bounded by the load generator, which shares the 4 CPUs: `/healthz` and the Go
+    redirect both reach ~1,700–1,900 req/s.
+  - Server CPU per redirect, read from cgroup counters with the new `scripts/bench_cpu.py`,
+    shows the real difference: FastAPI took 845–897 µs per redirect, while the redirector
+    plus FastAPI take 259–316 µs. The whole stack went from 1,029–1,097 µs to 448–528 µs.
+    p50 latency fell from 30–32 ms to 21–23 ms.
+
