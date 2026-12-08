@@ -1,6 +1,6 @@
 import re
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -271,5 +271,40 @@ class DomainList(BaseModel):
 # ---- M8 A ----
 
 # ---- M8 B ----
+
+class ApiKeyCreate(BaseModel):
+    """Create-key body. `Literal` scopes make an unknown scope a 422 for free; the key never
+    gets more than the three link scopes (keys can't manage keys, domains or the account)."""
+
+    name: str = Field(min_length=1, max_length=100)
+    scopes: list[Literal["links:read", "links:write", "stats:read"]] = Field(min_length=1)
+    expires_in_days: int | None = Field(default=None, ge=1, le=365)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name must not be blank")
+        return v
+
+
+class ApiKeyOut(BaseModel):
+    """A key as listed: never the secret or its hash, only the public prefix."""
+
+    id: int
+    name: str
+    prefix: str
+    scopes: list[str]
+    created_at: datetime
+    last_used_at: datetime | None
+    expires_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ApiKeyCreated(ApiKeyOut):
+    """The create response: the only time the full key is ever returned."""
+
+    key: str
 
 # ---- M8 D ----

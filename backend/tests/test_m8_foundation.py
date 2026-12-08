@@ -110,8 +110,8 @@ def test_require_link_scope_rejects_unknown_scopes():
 
 
 async def test_cookie_only_routes_and_stubs_are_wired(auth_client):
-    # keys: the stub answers 501 to a logged-in user and 401 to nobody.
-    assert (await auth_client.post("/api/v1/keys")).status_code == 501
+    # keys: a logged-in user gets past auth (422: no body; the stub was 501 before M8 B).
+    assert (await auth_client.post("/api/v1/keys")).status_code == 422
     del auth_client.headers["Cookie"]
     assert (await auth_client.post("/api/v1/keys")).status_code == 401
     paths = (await auth_client.get("/openapi.json")).json()["paths"]

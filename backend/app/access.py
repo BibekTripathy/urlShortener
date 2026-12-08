@@ -14,14 +14,17 @@ of the dependencies below. Cookie-only routes (account, keys, domains, admin) us
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select, update
 
-from . import auth, observability, verification
-from .config import Settings
+from . import apikeys, auth, observability, verification
+from .config import API_KEY_LAST_USED_THROTTLE_SECONDS, Settings
 from .context import Ctx, Session
-from .models import ApiKey, User, as_utc
+from .models import ApiKey, User, as_utc, utcnow
 
 SCOPES = ("links:read", "links:write", "stats:read")
 
@@ -102,23 +105,78 @@ async def require_verified_user(request: Request, ctx: Ctx, s: Session) -> Princ
 
 # --- link endpoints: agent B edits ONLY `require_link_scope` below (and adds bearer helpers) ---
 
+# `auto_error=False`: a missing header is not an error here (the cookie path may apply), and
+# declaring the scheme as a dependency is what makes /docs show the lock on link routes only.
+_bearer = HTTPBearer(
+    auto_error=False, scheme_name="ApiKey", description="API key: shrt_<prefix>_<secret>"
+)
+_UNAUTHORIZED = {"WWW-Authenticate": "Bearer"}
+
+
+async def _bearer_principal(
+    token: str, scope: str, ctx: Ctx, s: Session, request: Request
+) -> Principal:
+    """Authenticate `Authorization: Bearer <key>`. No CSRF header: nothing attaches an API
+    key to a request on its own, so a cross-site form can't forge one (unlike a cookie)."""
+    digest = apikeys.parse(token)
+    key = None
+    if digest is not None:
+        key = await s.scalar(select(ApiKey).where(ApiKey.key_hash == digest))
+    now = utcnow()
+    expires = as_utc(key.expires_at) if key is not None else None
+    # One message for unknown / revoked / expired: don't tell a guesser which it was.
+    if key is None or key.revoked_at is not None or (expires is not None and expires <= now):
+        raise HTTPException(401, "invalid API key", headers=_UNAUTHORIZED)
+    user = await s.get(User, key.user_id)
+    if user is None:
+        raise HTTPException(401, "invalid API key", headers=_UNAUTHORIZED)
+    if not apikeys.has_scope(key.scopes, scope):
+        raise HTTPException(403, f"API key lacks the {scope} scope")
+    # Throttled `last_used_at`: the row is already loaded, so skip the write when the stored
+    # value is fresh; the conditional UPDATE also keeps concurrent requests to one write.
+    last = as_utc(key.last_used_at)
+    throttle = timedelta(seconds=API_KEY_LAST_USED_THROTTLE_SECONDS)
+    if last is None or now - last >= throttle:
+        await s.execute(
+            update(ApiKey)
+            .where(
+                ApiKey.id == key.id,
+                ApiKey.last_used_at.is_(None) | (ApiKey.last_used_at <= now - throttle),
+            )
+            .values(last_used_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        await s.commit()
+    observability.annotate(request, user_id=user.id, api_key_id=key.id)
+    return Principal(user, key)
+
+
 def require_link_scope(
     scope: str, *, verified: bool = False
 ) -> Callable[..., Awaitable[Principal]]:
     """Dependency factory for the link endpoints: `Depends(require_link_scope("links:read"))`.
 
-    FOUNDATION BEHAVIOUR: identical to `require_user` (plus `ensure_verified` when
-    `verified`). Agent B replaces the body so that it also accepts `Authorization: Bearer`:
-    cookie + Bearer together is a 400, a Bearer key needs `scope` (else 403) and no CSRF
-    header, and `observability.annotate(request, api_key_id=...)` is called. The signature
-    (`scope`, keyword-only `verified`, returns an async dependency yielding a `Principal`)
-    is what main.py and the tests rely on: keep it.
+    Accepts a session cookie (as `require_user`) OR `Authorization: Bearer shrt_...` holding
+    `scope`. Both together is a 400: it is ambiguous which identity (and which budget) applies.
+    An Authorization header with another scheme (e.g. Basic) is ignored. With `verified`,
+    the email-verification policy applies to the key's owner too.
     """
     if scope not in SCOPES:
         raise ValueError(f"unknown scope {scope!r}")
 
-    async def dependency(request: Request, ctx: Ctx, s: Session) -> Principal:
-        principal = await session_principal(request, ctx, s)
+    async def dependency(
+        request: Request,
+        ctx: Ctx,
+        s: Session,
+        bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)] = None,
+    ) -> Principal:
+        has_cookie = bool(request.cookies.get(auth.COOKIE_NAME))
+        if bearer is not None and has_cookie:
+            raise HTTPException(400, "send either a session cookie or an API key, not both")
+        if bearer is not None:
+            principal = await _bearer_principal(bearer.credentials, scope, ctx, s, request)
+        else:
+            principal = await session_principal(request, ctx, s)
         if verified:
             verification.ensure_verified(ctx, principal)
         return principal
