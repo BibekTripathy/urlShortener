@@ -100,7 +100,8 @@ async def test_init_db_stamps_head_for_current_dev_db(tmp_path):
     # A dev DB built by create_all with the current models: everything present, stamp head.
     path, url, _ = _urls(tmp_path)
     with sqlite3.connect(path) as conn:
-        conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY)")
+        # `users.email_verified_at` is the M8 sentinel (see init_db.migrate).
+        conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email_verified_at TEXT)")
         conn.execute(
             "CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT, uses INT)"
         )
@@ -465,4 +466,89 @@ def test_upgrade_0006_is_additive_and_downgrades_to_0005(tmp_path):
     assert not M7_LINK_COLUMNS & _columns(sync_url, "links")
     with sqlite3.connect(path) as conn:
         assert conn.execute("SELECT count(*), sum(clicks) FROM links").fetchone() == (2, 10)
+    command.upgrade(cfg, "head")  # and back up again
+
+
+M8_USER_COLUMNS = {
+    "email_verified_at", "password_changed_at", "is_admin", "totp_secret_enc",
+    "totp_enabled_at", "totp_last_step",
+}
+M8_TABLES = {"api_keys", "user_tokens", "recovery_codes", "reports"}
+
+
+async def test_init_db_m7_create_all_db_is_stamped_0006_and_gets_m8(tmp_path):
+    # An M7 dev DB built by create_all has links.uses but NOT users.email_verified_at, so
+    # stamping head would skip 0007 and the app would crash on the missing columns. It is
+    # stamped 0006 instead, and 0007 tolerates tables that M8's create_all already made.
+    path, url, sync_url = _urls(tmp_path)
+    await asyncio.to_thread(command.upgrade, alembic_config(url), "0006")
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE alembic_version")
+        conn.execute("CREATE TABLE api_keys (id INTEGER PRIMARY KEY)")  # a stray M8 table
+    assert "email_verified_at" not in _columns(sync_url, "users")
+
+    assert await migrate(url) == "stamped 0006, upgraded"
+    assert _version(path) == _head()
+    assert M8_USER_COLUMNS <= _columns(sync_url, "users")
+    assert {"disabled_at", "disabled_reason"} <= _columns(sync_url, "links")
+    assert M8_TABLES <= _tables(sync_url)
+
+
+def test_upgrade_0007_backfills_verification_and_is_additive(tmp_path):
+    path, url, sync_url = _urls(tmp_path)
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0006")
+    with sqlite3.connect(path) as conn:
+        conn.executemany(
+            "INSERT INTO users (email, password_hash, created_at) VALUES (?, 'x', ?)",
+            [("a@example.com", "2026-01-02 03:04:05"), ("b@example.com", "2026-02-03 04:05:06")],
+        )
+
+    command.upgrade(cfg, "head")
+    assert _version(path) == "0007"
+    with sqlite3.connect(path) as conn:
+        # Existing users count as verified from the day they registered; nobody is admin.
+        rows = conn.execute(
+            "SELECT email, email_verified_at = created_at, is_admin, password_changed_at, "
+            "totp_enabled_at FROM users ORDER BY id"
+        ).fetchall()
+        assert rows == [("a@example.com", 1, 0, None, None), ("b@example.com", 1, 0, None, None)]
+
+        # The M7 release is still running against this schema until promotion: its INSERTs
+        # name none of the new columns and must keep working.
+        conn.execute(
+            "INSERT INTO users (email, password_hash, created_at) "
+            "VALUES ('m7@example.com', 'x', '2026-03-01')"
+        )
+        conn.execute(
+            "INSERT INTO links (code, url, clicks, created_at, domain_id) "
+            "SELECT 'old', 'https://old', 0, '2026-03-01', id FROM domains WHERE owner_id IS NULL"
+        )
+        # ...and what M7 inserts is "unverified" (NULL), the one legacy case.
+        assert conn.execute(
+            "SELECT email_verified_at, is_admin FROM users WHERE email='m7@example.com'"
+        ).fetchone() == (None, 0)
+        assert conn.execute(
+            "SELECT disabled_at, disabled_reason FROM links WHERE code='old'"
+        ).fetchone() == (None, None)
+
+    assert M8_USER_COLUMNS <= _columns(sync_url, "users")
+    assert M8_TABLES <= _tables(sync_url)
+    eng = create_engine(sync_url)
+    try:
+        insp = inspect(eng)
+        assert {i["name"]: i["unique"] for i in insp.get_indexes("api_keys")} == {
+            "ix_api_keys_user_id": 0, "ix_api_keys_key_hash": 1,
+        }
+        assert {u["name"] for u in insp.get_unique_constraints("reports")} == {"uq_reports_dedupe"}
+    finally:
+        eng.dispose()
+
+    command.downgrade(cfg, "0006")  # development only
+    assert _version(path) == "0006"
+    assert not M8_TABLES & _tables(sync_url)
+    assert not M8_USER_COLUMNS & _columns(sync_url, "users")
+    assert not {"disabled_at", "disabled_reason"} & _columns(sync_url, "links")
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT count(*) FROM users").fetchone() == (3,)
     command.upgrade(cfg, "head")  # and back up again

@@ -1,3 +1,4 @@
+import re
 from contextlib import asynccontextmanager
 
 import httpx
@@ -6,6 +7,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.auth import COOKIE_NAME, CSRF_HEADER, CSRF_VALUE
 from app.config import Settings
+from app.email import Email
 from app.main import create_app
 
 PASSWORD = "correct horse battery"
@@ -27,6 +29,14 @@ def make_settings(tmp_path, name="test.db", **overrides) -> Settings:
         "vercel_api_token": None,
         "vercel_project_id": None,
         "vercel_team_id": None,
+        # M8: no real mail, no admins, no /metrics unless a test asks for them.
+        "resend_api_key": None,
+        "email_from": "",
+        "require_verified_email": None,
+        "log_email_bodies": False,
+        "admin_emails": "",
+        "metrics_token": None,
+        "log_level": "INFO",
         "threat_refresh_hours": 0,  # no background refresh loop unless a test asks
     }
     values.update(overrides)
@@ -47,12 +57,39 @@ def offline_http() -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(_no_network))
 
 
+class RecordingSender:
+    """An email sender that keeps what it was asked to send. `delivers = True`, so injecting
+    it turns email verification on without touching settings (see `strict_client`)."""
+
+    delivers = True
+
+    def __init__(self) -> None:
+        self.sent: list[Email] = []
+
+    async def send(self, msg: Email) -> None:
+        self.sent.append(msg)
+
+    def last(self, kind: str) -> Email:
+        """The newest message of this kind."""
+        for msg in reversed(self.sent):
+            if msg.kind == kind:
+                return msg
+        raise AssertionError(f"no {kind!r} email sent; got {[m.kind for m in self.sent]}")
+
+    def token(self, kind: str) -> str:
+        """The `token=` value in the link of the newest message of this kind."""
+        match = re.search(r"[?&]token=([A-Za-z0-9_-]+)", self.last(kind).text)
+        assert match, f"no token link in the {kind!r} email"
+        return match.group(1)
+
+
 @asynccontextmanager
-async def make_client(settings: Settings, redis=None, http=None):
+async def make_client(settings: Settings, redis=None, http=None, email=None):
     """`http`: an httpx.AsyncClient for the app's OUTBOUND calls (threat feeds, Safe
     Browsing, Vercel API), e.g. `httpx.AsyncClient(transport=httpx.MockTransport(handler))`.
-    Default: `offline_http()`, so a test can never reach the real network by accident."""
-    app = create_app(settings, redis=redis, http=http or offline_http())
+    Default: `offline_http()`, so a test can never reach the real network by accident.
+    `email`: an email sender (e.g. RecordingSender); default is the console sender."""
+    app = create_app(settings, redis=redis, http=http or offline_http(), email_sender=email)
     async with app.router.lifespan_context(app), AsyncClient(
         # Host must be the primary host (BASE_URL): redirects resolve by Host header.
         transport=ASGITransport(app=app), base_url="http://sho.rt"
@@ -96,6 +133,18 @@ async def login_as(client, email: str = "user@example.com") -> None:
 async def client(settings):
     """Anonymous client."""
     async with make_client(settings) as c:
+        yield c
+
+
+@pytest.fixture
+def mail() -> RecordingSender:
+    return RecordingSender()
+
+
+@pytest.fixture
+async def strict_client(settings, mail):
+    """Anonymous client with email verification REQUIRED (the recording sender delivers)."""
+    async with make_client(settings, email=mail) as c:
         yield c
 
 

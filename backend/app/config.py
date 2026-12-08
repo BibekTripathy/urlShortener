@@ -8,6 +8,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
 
+# M8 constants (not settings: nobody should tune these per deployment, and a test or reader
+# can see every security timing in one place).
+VERIFY_TOKEN_TTL_SECONDS = 24 * 3600  # email verification link
+RESET_TOKEN_TTL_SECONDS = 30 * 60  # password reset link
+MFA_PENDING_TTL_SECONDS = 300  # `shrt_mfa` cookie: time to type the second factor
+MAX_ACTIVE_API_KEYS = 25  # per user
+API_KEY_LAST_USED_THROTTLE_SECONDS = 60  # at most one `last_used_at` write per key per minute
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -86,9 +94,33 @@ class Settings(BaseSettings):
     vercel_branch_url: str | None = None  # the git branch's *.vercel.app host (previews)
     vercel_project_production_url: str | None = None  # production host (*.vercel.app or own)
 
+    # --- M8: accounts, email, abuse reports, metrics --------------------------------------
+    # Email goes out through Resend (https://resend.com) when BOTH the key and a From address
+    # are set; otherwise a ConsoleSender logs a one-line note and nothing is delivered.
+    resend_api_key: SecretStr | None = None
+    email_from: str = ""  # e.g. "Shrt <no-reply@example.com>"
+    # None = auto: verification is required only when the sender really delivers mail (a
+    # deployment that can't send mail must not lock users out). True / False forces it.
+    require_verified_email: bool | None = None
+    # Dev only: the ConsoleSender then logs full message text, which contains working
+    # verify / reset links. Off by default so a Docker deployment without a key never writes
+    # usable tokens into its logs.
+    log_email_bodies: bool = False
+    email_rate_limit_per_hour: int = 5  # forgot-password and resend-verification
+    report_rate_limit_per_hour: int = 10  # public abuse reports, per client network
+    # Comma-separated. Authoritative in both directions: `users.is_admin` is synced from it
+    # at startup and at login, so removing an address revokes admin rights. A plain str
+    # (not list[str]) because docker compose passes `${ADMIN_EMAILS:-}` as a bare string.
+    admin_emails: str = ""
+    # /metrics (Prometheus) is registered only when this is set and not on Vercel.
+    metrics_token: SecretStr | None = None
+    log_level: str = "INFO"
+    totp_issuer: str = "urlShortener"  # the label an authenticator app shows
+
     @field_validator(
         "urlhaus_auth_key", "safe_browsing_api_key", "cron_secret", "vercel_api_token",
-        "vercel_project_id", "vercel_team_id", mode="before",
+        "vercel_project_id", "vercel_team_id", "resend_api_key", "metrics_token",
+        "require_verified_email", mode="before",
     )
     @classmethod
     def _blank_is_unset(cls, v):
@@ -96,10 +128,20 @@ class Settings(BaseSettings):
         # so `is None` checks mean what they say.
         return None if isinstance(v, str) and not v.strip() else v
 
+    @field_validator("log_email_bodies", mode="before")
+    @classmethod
+    def _blank_is_false(cls, v):
+        # Same compose `${X:-}` case for a plain bool: blank means "off", not a parse error.
+        return False if isinstance(v, str) and not v.strip() else v
+
     @model_validator(mode="after")
     def _check(self) -> "Settings":
         if "*" in self.cors_origins:
             raise ValueError("CORS_ORIGINS must list explicit origins ('*' not allowed)")
+        # SECRET_KEY also derives the keys for TOTP secrets, the 2FA-pending cookie and the
+        # report IP hash (crypto.py). Rotating it therefore signs everyone out, makes stored
+        # TOTP secrets undecryptable (recovery codes still work: they are hashed on their own)
+        # and restarts report de-duplication. See README "M8 rollout notes".
         if not self.secret_key:
             # Dev convenience only: sessions won't survive a restart and aren't shared
             # between workers. docker-compose refuses to start without SECRET_KEY.
@@ -120,6 +162,16 @@ class Settings(BaseSettings):
             # Never VERCEL_URL here: a changed BASE_URL host renames the primary domain.
             self.base_url = f"https://{self.vercel_project_production_url}"
         return self
+
+    @property
+    def email_configured(self) -> bool:
+        """A real mail sender is possible: both the Resend key and a From address are set."""
+        return self.resend_api_key is not None and bool(self.email_from.strip())
+
+    @property
+    def admin_email_set(self) -> frozenset[str]:
+        """ADMIN_EMAILS as a set of stripped, lower-cased addresses (empty entries dropped)."""
+        return frozenset(e.strip().lower() for e in self.admin_emails.split(",") if e.strip())
 
     @property
     def migration_url(self) -> str:

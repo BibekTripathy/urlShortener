@@ -36,6 +36,7 @@ from fastapi.responses import Response
 from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
+from . import observability
 from .cache import CachedLink, link_key
 from .context import AppContext, Ctx
 from .models import Domain, Link, ThreatUrl
@@ -395,6 +396,10 @@ async def refresh_and_rescan(
         summary["unflagged"] += sum(1 for c in applied if c.reason is None)
         if applied:
             await _recache(ctx, applied)
+    observability.threat_scan(
+        scanned=summary["scanned"], flagged=summary["flagged"], unflagged=summary["unflagged"],
+        errors=len(errors), partial=summary["partial"],
+    )
     return summary
 
 
@@ -455,6 +460,7 @@ async def flagged_response(ctx: AppContext, request: Request, entry: CachedLink)
 
     The cache entry only knows *that* the link is flagged; the source is read from the
     database (one query, on a rare path). Only a known source name is shown, escaped."""
+    observability.redirect_outcome(request, "403")
     source = None
     try:
         async with ctx.db.sessionmaker() as s:
