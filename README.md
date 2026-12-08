@@ -477,7 +477,11 @@ TODO(agent E): log fields, request IDs, redaction policy, `/metrics` and why Ver
 
 ## Rate limiting (BF23)
 
-TODO(agent BF23): which limiter protects what, windows, memory bound, the `rl2:` prefix change and its rollout note.
+- **Which limiter protects what:** `RATE_LIMIT_PER_MINUTE` (per user: create, bulk, edit, delete) and `LOGIN_RATE_LIMIT_PER_MINUTE` (login/register per IP and per email, and unlock attempts per client network and link; the hourly email/report limits use the same classes with a 3600 s window). All use a 60 s sliding window unless stated.
+- **Redis (production, Vercel):** `RedisRateLimiter` is an exact sliding window: one sorted set per key under `rl2:<key>`, updated by one atomic Lua script that uses Redis' own `TIME`. A client can no longer get about twice the limit by straddling a window boundary. Rejected calls are not recorded.
+- **No Redis (dev, single process):** `MemoryRateLimiter` keeps state per process and is bounded: empty keys are deleted, a sweep drops expired keys every 1024 calls, and above `max_keys` (100 000) the least recently used key is evicted. Keys are attacker-chosen (IPs, emails), so unbounded state would be a memory DoS. Trade-off: during a flood of distinct keys a quiet, limited client can be evicted and get a fresh budget.
+- **Rollout note (`rl2:` prefix):** M7 code writes `rl:<key>:<n>` counters; M8 writes `rl2:<key>`. During a deploy (or while preview and production share Redis) the two versions count separately, so for one window a client may get both budgets. The old keys expire on their own.
+- Tests that run the Redis limiter need `lupa` (dev dependency) so fakeredis can run Lua.
 
 ## Command-line tool (C)
 

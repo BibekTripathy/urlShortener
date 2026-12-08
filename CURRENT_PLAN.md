@@ -188,4 +188,6 @@ TODO(agent D): public abuse reports, admin triage, disable / enable links.
 TODO(agent E): structured logs, request IDs, Prometheus `/metrics`.
 
 ### M8 bug fixes
-TODO: flaky test (BF1), rate limiter memory bound and sliding window (BF2, BF3).
+TODO(BF1): flaky test.
+
+`MemoryRateLimiter` now prunes empty keys, sweeps expired ones and caps the table with LRU eviction; `RedisRateLimiter` is an exact sliding window (Lua on a sorted set, prefix `rl2:`) so a client can't double its budget across a window boundary. Rollout: during a deploy old and new code count separately for one window.

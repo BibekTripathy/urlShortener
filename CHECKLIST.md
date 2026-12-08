@@ -324,7 +324,9 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] TODO(agent E)
 
 ### M8 bug fixes
-- [ ] TODO(BF1-BF3)
+- [ ] BF1: flaky backend test
+- [x] BF2: `MemoryRateLimiter` memory is bounded (empty keys removed, sweep, LRU `max_keys`), tested with 200k keys
+- [x] BF3: `RedisRateLimiter` is an atomic sliding window (`rl2:` prefix, Lua), boundary-burst test passes
 
 ---
 
