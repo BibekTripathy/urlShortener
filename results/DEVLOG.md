@@ -273,7 +273,31 @@ are clean. Not verifiable from the sandbox: the exact URLhaus export filename (c
 
 ## M7 B — Password-protected and max-click links
 
-_(feature B: test failures and notes go here)_
+### tests/test_protect.py::test_other_content_types_are_415, ::test_cache_entry_stays_limited_after_exhaustion
+- Error: `AssertionError: {"detail":[{… "msg":"Value error, alias must be 3-32 chars …","input":"ct"}]}`
+  / `"input":"lc"`, `assert 422 == 201` in the `create()` helper.
+- Root cause: test bug (the same one the foundation hit): the aliases `ct` and `lc` are two
+  characters, `ALIAS_RE` needs 3–32, so the link was never created.
+- Fix: aliases `ctype` / `lcache`. `test_protect.py` green (26 passed).
+
+No frontend test failures.
+
+Notes: `protect.py` implements the unlock form (GET), the `POST /{code}` unlock (hand-parsed
+urlencoded body with a streamed 4 KB cap, per IP + link rate limit charged before Argon2, hash and
+URL read from the DB row, stale cache entries sent back through GET) and the max-clicks
+reservation: one conditional `UPDATE … RETURNING url`, the first statement of its own
+transaction. Link-preview bots get a neutral page on limited links. Frontend: password / max
+clicks in the create form and the edit dialog, lock and "3/5 uses" badges. 311 backend tests
+(26 new) and 130 frontend tests (32 new); ruff, oxlint, tsc and build clean. The concurrency
+tests (20 parallel visits of a `max_clicks` 1 or 5 link, 20 parallel unlocks of a password +
+one-time link) were run 5× in a row without a failure. To check they would catch a race, the
+reservation was temporarily swapped (scratch script, not committed) for a read-then-write
+version: 19 of 20 visits got through on SQLite, 20 of 20 on PostgreSQL; `SELECT` then `UPDATE`
+in one transaction gave 13 of 20 on PostgreSQL and `database is locked` on 14 of 20 requests on
+SQLite, which is why the `UPDATE` comes first. Verified on a temporary local PostgreSQL 16 by
+running all of `test_protect.py` against it (a scratch pytest plugin pointing `make_settings` at
+Postgres, fresh schema per test): 26 passed, exactly one use spent per one-time link. No schema
+change or migration was needed (0006 already has `password_hash`, `max_clicks`, `uses`).
 
 ## M7 C — Go redirect service
 

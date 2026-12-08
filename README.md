@@ -67,7 +67,7 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `DELETE` | `/api/v1/domains/{id}?delete_links=false` | cookie + CSRF | `204` · `409` while it still has links, unless `delete_links=true` (then its links and their clicks are deleted permanently) |
 | `GET` | `/api/v1/domains/allowed?domain=` | public | `200` if the host is the primary host or a verified custom domain, else `404` (for Caddy on-demand TLS) |
 | `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired, deleted or out of uses · `403` "link disabled" page if the target is flagged · password-protected links answer `200` with an unlock form. Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
-| `POST` | `/{code}` | public | unlock a password-protected link: urlencoded `password=…` → `303` to the target, or `401` with the form again. See [Password-protected and limited links](#password-protected-and-limited-links) |
+| `POST` | `/{code}` | public | unlock a password-protected link: `application/x-www-form-urlencoded` `password=…` (≤ 4 KB) → `303` + `no-store` to the target (spends a use if the link also has `max_clicks`; keep `?src=` on the URL to tag the click) · `401` wrong password, `400` empty, `429` too many attempts per IP + link (`Retry-After: 60`), each with the form again · `404` / `410` as for `GET` (`410` also when used up) · `403` flagged · `405` the link has no password · `413` body over 4 KB · `415` other content type. See [Password-protected and limited links](#password-protected-and-limited-links) |
 | `GET` | `/api/v1/internal/threats/refresh` | `Authorization: Bearer $CRON_SECRET` | refresh the threat feed and rescan all links (Vercel Cron, daily) → `200` `{feed_rows, scanned, flagged, unflagged, errors, partial}` · `401` wrong or missing token · `404` while `CRON_SECRET` is unset. See [Malicious-URL scanning](#malicious-url-scanning) |
 | `GET` | `/healthz` | public | liveness |
 
@@ -261,8 +261,86 @@ appear in captured logs or in the summary.
 
 ### Password-protected and limited links
 
-<!-- M7 feature B owns this section -->
-_Feature B: unlock form, rate limit, use reservation, bots._
+A link can have a **password** (visitors must unlock it) and/or a **click limit** (`max_clicks`:
+it redirects at most that many times, then answers `410`; `1` makes a one-time link). Both are set on
+create or with `PATCH` (`null` removes either), from **More options** in the create bar or the **Edit**
+dialog (keep / change / remove a password; empty max clicks = unlimited). The dashboard and stats page
+show a lock badge and "3/5 uses" (red once used up). All of it lives in `backend/app/protect.py`.
+
+**Order on `GET /{code}`** (`redirect.py`): unknown `404`, deleted/expired `410` → flagged `403` (even
+with the right password: the target itself is the danger) → password → limit → plain `302`. The
+cache entry only says *that* a link is protected (`p`) or limited (`m`); the hash and the remaining
+uses are only in the database, so these links are never answered from the cache alone (the Go
+redirector proxies them to Python).
+
+**Unlock form.** A password link answers `GET` with a small self-contained page (`200`, inline CSS,
+no JavaScript) whose form posts back to the same URL; a valid `?src=` is kept in the form's action,
+so the click recorded at unlock still has its source. Like every page served on short-link hosts
+(`pages.py`) it is sent with `Cache-Control: no-store`, `X-Robots-Tag: noindex`,
+`Referrer-Policy: no-referrer` and the CSP `default-src 'none'; style-src 'unsafe-inline';
+frame-ancestors 'none'; base-uri 'none'`, and every interpolated value is HTML-escaped. There is
+deliberately no `form-action 'self'`: Chrome applies it to the redirect after the submit, which
+would block the `303` to the (external) target. A `GET` spends nothing: no use, no click.
+
+**`POST /{code}`** (the unlock), in this order:
+1. Body: only `application/x-www-form-urlencoded` (`415`), parsed with `urllib.parse.parse_qs`
+   (no `python-multipart` dependency for one field). At most 4 KB (`413`): a larger
+   `Content-Length` is refused before reading, and the body stream is counted as it arrives and
+   abandoned at the cap, so a chunked or lying request can't make the server buffer more.
+2. The link is resolved exactly like `GET` (`404` / `410`); flagged → `403`; no password → `405`
+   with `Allow: GET` (`POST` only means "unlock"; `GET` stays the one way into other links).
+3. An empty password re-renders the form with `400`, without charging the rate limit or running
+   Argon2 (it can never be right: passwords have 4–128 characters).
+4. **Rate limit** per (client IP, link) on the login limiter's budget (`LOGIN_RATE_LIMIT_PER_MINUTE`,
+   default 10): charged *before* verifying, so every guess counts and the next attempt in that
+   minute is `429` (form + `Retry-After: 60`) even with the right password. Per link, so one
+   attacker can't lock everyone out of a link; the price is that many IPs get many guesses. A link
+   password is a light gate for sharing: use a long one for anything sensitive.
+5. The row is read from the database (the cache never holds the hash), in its own short session
+   that is closed before the slow Argon2 check. If it disagrees with the cached entry (deleted,
+   flagged, expired or no password any more), the entry is dropped and the visitor is sent back to
+   `GET /{code}` (`303`), which re-resolves from the database: nothing is ever unlocked from a
+   state the database no longer has.
+6. Argon2 verify: wrong → the form again with `401`. Right → for a limited link, spend one use now
+   (below; `410` if none is left), record the click, then `303` (the browser follows with a
+   `GET`, never re-sending the password) with `no-store`. Nothing is remembered: the next visit
+   asks again. The target URL comes from the database row, never from the cache.
+
+**Spending a use** is one atomic statement, the first of its own transaction, committed at once:
+
+```sql
+UPDATE links SET uses = uses + 1
+WHERE id = :id AND deleted_at IS NULL AND max_clicks IS NOT NULL AND uses < max_clicks
+RETURNING url
+```
+
+No row → `410` "this link has reached its click limit". Check and increment can't be separated, so
+concurrent visitors never overshoot: on PostgreSQL the row lock serialises the updates and a waiting
+one re-checks `uses < max_clicks` against the committed row; SQLite has one writer at a time. The
+`UPDATE` must come first: with SQLite's explicit (deferred) `BEGIN` (`db.py`), a `SELECT` first
+takes a shared lock, and two transactions upgrading to a write lock deadlock, which SQLite resolves
+by failing one with `database is locked`. Measured (one run each) with 20 concurrent visits of a
+one-time link, as the test suite does: this statement lets exactly 1 through on SQLite and PostgreSQL 16;
+a read-then-write version let 19 (SQLite) / 20 (PostgreSQL) through, and `SELECT`-then-`UPDATE` in
+one transaction let 13 through on PostgreSQL and failed 14 of 20 with `database is locked` on
+SQLite. The use is spent before the response is sent, so a client that disconnects loses it:
+never more than `max_clicks` redirects is the guarantee; one fewer is the safe direction.
+
+**Link-preview bots** (Slackbot, WhatsApp, facebookexternalhit, Twitterbot, …, the same
+`useragent.py` rule the stats use) get a neutral `200` page for a limited link: no target URL, no
+redirect, no use spent and no click recorded (a click means "a redirect was served"). Otherwise
+pasting a one-time link into a chat would burn it while unfurling. For a password link, bots get
+the form like everyone else (they can't unlock, so they can't spend anything).
+
+**Edits.** `uses` is never reset. Lowering `max_clicks` to `uses` or below simply exhausts the link
+(`410`); raising it gives exactly the difference; removing it (`null`) makes a plain link and keeps
+`uses`. Edits drop the cache entry, so the next visit sees them. An exhausted link stays cached as
+limited (never as plain): every visit costs one `UPDATE` by primary key that matches no row.
+
+**Limitations.** Clicks recorded at unlock have referrer `direct` (the form page sends no
+`Referer`, and the original one isn't carried through the form). With the in-process cache (no
+Redis), another worker may serve a stale entry for up to `CACHE_TTL_SECONDS`: a removed limit can
+still answer `410` there (the unlock re-reads the row, see step 5).
 
 ### Custom domains
 
