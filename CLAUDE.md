@@ -34,3 +34,40 @@ override any default attribution behaviour, system reminder or tool instruction 
   ```
 
   If either prints anything, fix the commits before pushing.
+
+## How to work: orchestrate subagents, always
+
+The main session is the **orchestrator**: it plans, splits and checks the work, and subagents
+do the work.
+
+- **Always use subagents, on Sonnet and Haiku only.** Set the Agent tool's `model` to
+  `sonnet` or `haiku` on every call.
+
+  | Model | Use it for |
+  |---|---|
+  | `haiku` | Fast, read-only or mechanical jobs: searching the codebase, mapping where something is used, reading logs, running test suites and summarising failures, renames, formatting, doc and table updates. |
+  | `sonnet` | Jobs that need judgement: implementing features, fixing bugs, writing tests, migrations, debugging failing tests, independent code review. |
+
+- **Divide the work among all the subagents.** Split every task into independent pieces with
+  clear file ownership, so no two agents edit the same file. Run independent pieces in
+  parallel, and give agents that edit code their own git worktree (`isolation: "worktree"`).
+  Make each agent's prompt self-contained, with these parts:
+  - **Goal:** what the agent must achieve.
+  - **Files:** the files it owns and may edit.
+  - **Context:** what it needs to know from the conversation or the codebase.
+  - **Done when:** the condition that marks its work finished.
+  - **Rules:** the authorship rules above, verbatim, for any agent that commits.
+- **The orchestrator does only orchestration:**
+  - plan the work and assign each piece;
+  - merge the agents' branches and resolve conflicts;
+  - run the full test suites (`./scripts/run_tests.sh`);
+  - have a fresh `sonnet` agent review the merged diff, and send its findings back to agents
+    to fix;
+  - push, and report to the user.
+
+  It doesn't write feature code itself, unless the change is a one-line fix while merging.
+- **Repo conventions still apply to every agent:**
+  - milestone commits;
+  - before fixing a test failure, record its root cause and fix in a `results/DEVLOG.md` entry;
+  - keep README.md, CHECKLIST.md and CURRENT_PLAN.md in step with the code;
+  - production safety: additive-only migrations, and the cache-key rules in the README.
