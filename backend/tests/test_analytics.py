@@ -8,7 +8,6 @@ from sqlalchemy import select
 
 from app.clicks import flush
 from app.models import Click, Link
-from app.useragent import parse_ua
 
 CHROME_WIN = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -20,57 +19,8 @@ IPHONE_SAFARI = (
 )
 
 
-@pytest.mark.parametrize(
-    ("ua", "expected"),
-    [
-        (CHROME_WIN, ("desktop", "Chrome", "Windows")),
-        (("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
-         "Version/18.1 Safari/605.1.15"), ("desktop", "Safari", "macOS")),
-        ("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
-         ("desktop", "Firefox", "Linux")),
-        (("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-         "Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"), ("desktop", "Edge", "Windows")),
-        (("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-         "Chrome/131.0.0.0 Safari/537.36 OPR/115.0.0.0"), ("desktop", "Opera", "Windows")),
-        (("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) "
-         "Chrome/131.0.0.0 Safari/537.36"), ("desktop", "Chrome", "ChromeOS")),
-        (IPHONE_SAFARI, ("mobile", "Safari", "iOS")),
-        (("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
-         "(KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1"),
-         ("mobile", "Chrome", "iOS")),
-        (("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
-         "Chrome/131.0.0.0 Mobile Safari/537.36"), ("mobile", "Chrome", "Android")),
-        (("Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) "
-         "SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36"),
-         ("mobile", "Samsung Internet", "Android")),
-        ("Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0",
-         ("mobile", "Firefox", "Android")),
-        (("Mozilla/5.0 (iPad; CPU OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
-         "Version/17.6 Mobile/15E148 Safari/604.1"), ("tablet", "Safari", "iOS")),
-        (("Mozilla/5.0 (Linux; Android 13; SM-X700) AppleWebKit/537.36 (KHTML, like Gecko) "
-         "Chrome/131.0.0.0 Safari/537.36"), ("tablet", "Chrome", "Android")),
-        ("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-         ("bot", "Other", "Other")),
-        (("Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 "
-         "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; "
-         "+http://www.google.com/bot.html)"), ("bot", "Chrome", "Android")),
-        ("Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)", ("bot", "Other", "Other")),
-        ("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
-         ("bot", "Other", "Other")),
-        ("Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
-         ("bot", "Other", "Other")),
-        ("Twitterbot/1.0", ("bot", "Other", "Other")),
-        ("WhatsApp/2.23.20.0", ("bot", "Other", "Other")),
-        (("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-         "HeadlessChrome/131.0.0.0 Safari/537.36"), ("bot", "Chrome", "Linux")),
-        ("curl/8.5.0", ("other", "Other", "Other")),
-        ("python-httpx/0.28.1", ("other", "Other", "Other")),
-        ("", ("other", "Other", "Other")),
-        (None, ("other", "Other", "Other")),
-    ],
-)
-def test_parse_ua(ua, expected):
-    assert tuple(parse_ua(ua)) == expected
+# The user-agent table moved to testdata/useragent_vectors.json (M7 C): it is shared with the
+# Go redirector, and tests/test_shared_vectors.py runs it against parse_ua.
 
 
 async def _new_link(client, alias: str | None = None) -> str:

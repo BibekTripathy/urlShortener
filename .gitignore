@@ -25,3 +25,6 @@ dist/
 coverage/
 .coverage
 htmlcov/
+
+# Go redirector: the binary `go build` leaves in the module directory
+/redirector/redirector

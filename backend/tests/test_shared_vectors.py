@@ -1,0 +1,119 @@
+"""M7 C: the shared test vectors in testdata/ against the REAL Python functions.
+
+The Go redirector (redirector/) answers cached redirects itself, so the parts of a redirect
+it reimplements must behave exactly like the Python code: Host normalisation (picks the cache
+entry), ?src= and Referer parsing and user-agent buckets (end up in the clicks table), the
+Location header, the l2: cache format and the click event JSON. `go test` runs the same files
+against the Go code; if either side changes alone, one of the two suites fails.
+
+Strings in redirect_vectors.json stand for raw header / query bytes, one byte per character:
+they are encoded as latin-1 here, which Starlette decodes back to the same text.
+"""
+
+import json
+import sys
+import unicodedata
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from starlette.requests import Request
+
+from app.cache import CachedLink, _dump, _load
+from app.clicks import ClickEvent, click_event
+from app.domains import request_host
+from app.resolve import redirect_to
+from app.service import is_expired
+from app.useragent import parse_ua
+
+TESTDATA = Path(__file__).resolve().parents[2] / "testdata"
+UA = json.loads((TESTDATA / "useragent_vectors.json").read_text())["vectors"]
+RV = json.loads((TESTDATA / "redirect_vectors.json").read_text())
+
+
+def _ids(rows, key="name"):
+    return [f"{i}-{r.get(key) or ''}"[:60] for i, r in enumerate(rows)]
+
+
+def _skip_before_314(row) -> None:
+    # Python 3.14 tightened urlsplit (IPvFuture hosts must start with a lower-case "v"). The
+    # Docker API runs 3.14 and the Go port follows it; older interpreters differ on these rows.
+    if row.get("py314") and sys.version_info < (3, 14):
+        pytest.skip("Python < 3.14 accepts a capital V in IPvFuture hosts")
+
+
+def test_vector_files_are_not_empty():
+    assert len(UA) >= 50
+    assert all(len(RV[k]) >= 2 for k in ("host", "click", "location", "cache", "event"))
+
+
+@pytest.mark.parametrize("v", UA, ids=_ids(UA))
+def test_user_agent(v):
+    assert tuple(parse_ua(v["ua"])) == (v["device"], v["browser"], v["os"])
+
+
+@pytest.mark.parametrize("v", RV["host"], ids=_ids(RV["host"], "raw"))
+def test_request_host(v):
+    _skip_before_314(v)
+    assert request_host(v["raw"]) == v["host"]
+
+
+def _request(query: str, referer: str | None) -> Request:
+    headers = [] if referer is None else [(b"referer", referer.encode("latin-1"))]
+    return Request({"type": "http", "method": "GET", "path": "/abc", "headers": headers,
+                    "query_string": query.encode("latin-1")})
+
+
+@pytest.mark.parametrize("v", RV["click"], ids=_ids(RV["click"]))
+def test_click_source_and_referrer(v):
+    _skip_before_314(v)
+    event = click_event(1, _request(v["query"], v["referer"]))
+    assert (event.source, event.referrer_host) == (v["source"], v["referrer_host"])
+
+
+@pytest.mark.parametrize("v", RV["location"], ids=_ids(RV["location"], "url"))
+def test_location_header(v):
+    """redirect_to is what GET /{code} returns: Starlette's RedirectResponse quoting."""
+    r = redirect_to(v["url"])
+    assert (r.status_code, r.headers["location"], r.headers["cache-control"]) == (
+        302, v["location"], "no-store")
+
+
+@pytest.mark.parametrize("v", RV["cache"], ids=_ids(RV["cache"]))
+def test_cache_contract(v):
+    """Go may serve only what Python would also answer with a plain 302 from the cache.
+    The converse is deliberately not required: Go fails closed (proxies) on entries it does
+    not fully understand, e.g. a missing or null flag, or an unknown key."""
+    if dumped := v.get("dump"):
+        exp = dumped["expires_at"]
+        link = CachedLink(dumped["url"], datetime.fromtimestamp(exp, UTC) if exp else None,
+                          dumped["link_id"], dumped["flagged"], dumped["protected"],
+                          dumped["limited"])
+        assert _dump(link) == v["raw"]  # these rows are exactly what Python writes
+    if v["fast_path"]:
+        entry = _load(v["raw"])
+        assert entry is not None and entry.url is not None and entry.link_id is not None
+        assert not is_expired(entry.expires_at) and entry.plain
+
+
+@pytest.mark.parametrize("v", RV["event"], ids=_ids(RV["event"], "json"))
+def test_click_event_wire_format(v):
+    """The Go redirector RPUSHes this JSON; the Python flusher must read it back unchanged."""
+    fields = {k: v[k] for k in ("link_id", "ts", "device", "browser", "os", "referrer_host",
+                                "source")}
+    assert ClickEvent(**fields).dumps() == v["json"]
+    assert ClickEvent.loads(v["json"]) == ClickEvent(**fields)
+
+
+def test_python_whitespace_list():
+    """Go's isPySpace is checked against this list for every code point."""
+    assert RV["python_whitespace"] == [c for c in range(0x110000) if chr(c).isspace()]
+
+
+def test_latin1_text_never_trips_the_nfkc_netloc_check():
+    """urlsplit's _checknetloc rejects a netloc whose NFKC form contains one of "/?#@:".
+    Headers reach Python as latin-1 text, and no latin-1 character normalises to those, so
+    the check can never fire on a Host or Referer; the Go port relies on that and skips it."""
+    for code in range(0x80, 0x100):
+        normalized = unicodedata.normalize("NFKC", chr(code))
+        assert not any(c in normalized for c in "/?#@:"), hex(code)
