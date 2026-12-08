@@ -244,7 +244,14 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] _(feature A fills in)_
 
 **B — Password-protected and max-click links**
-- [ ] _(feature B fills in)_
+- [x] `GET /{code}` on a password link: self-contained unlock form (`200`, inline CSS, no JS, locked-down headers, no `form-action`), everything escaped, valid `?src=` kept
+- [x] `POST /{code}` unlock: urlencoded only (`415`), 4 KB cap from `Content-Length` and the streamed body (`413`), `parse_qs` (no `python-multipart`); empty `400`, wrong `401`, right `303` + `no-store` + click; `404`/`410`/`403` like `GET`; `405` + `Allow: GET` without a password
+- [x] Unlock rate limit per (IP, link) on the login limiter, charged before Argon2 (`429` + `Retry-After`)
+- [x] Hash and target read from the DB row (closed before Argon2); a stale cache entry is dropped and the visitor sent back to `GET`
+- [x] Max clicks: one atomic `UPDATE … WHERE uses < max_clicks RETURNING url` as the first statement of its transaction; `410` when used up; password + limit spends the use at unlock
+- [x] Link-preview bots get a neutral `200` page on limited links (no use, no click)
+- [x] Frontend: password / max clicks in More options and the Edit dialog (set, change, remove), lock + "3/5 uses" badges
+- [x] Tests: 26 backend (incl. 20 concurrent visits / unlocks, bots, rate limit, body cap, cache), 32 frontend; backend file also green on PostgreSQL 16
 
 **C — Go redirect service**
 - [ ] _(feature C fills in)_
