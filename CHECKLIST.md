@@ -309,7 +309,14 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Docs skeleton: README sections, config table, "M8 rollout notes"
 
 ### M8 A account security
-- [ ] TODO(agent A)
+- [x] `tokens.py`: 32-byte tokens, SHA-256 only, atomic single use, 24 h verify / 30 min reset
+- [x] Email verification: link opens the SPA and POSTs the token (a GET never consumes it), rate-limited resend, `ensure_verified` on create link / bulk / domain (and keys, via B)
+- [x] Forgot / reset / change password: always-202 forgot with all work in a background task, per-IP and per-email limits, global logout via `password_changed_at`, fresh cookie on the current device, notice mails
+- [x] TOTP 2FA: confirm-before-enable, Fernet-encrypted seed, 10 hashed recovery codes, two-step login with the signed `shrt_mfa` cookie, replay guard, attempt limits, disable needs password + code, notice mails
+- [x] `SECRET_KEY` rotation documented and tested (TOTP fails closed, recovery codes still work)
+- [x] Frontend: verify-email, forgot / reset pages, banner with resend, login 2FA step, Settings → Security (change password, 2FA setup / recovery codes / turn off); `/me` supplies the account flags
+- [x] Tests: `test_email_verification.py`, `test_password_reset.py`, `test_totp.py`, `test_account_emails.py` and the page / banner / section tests
+- [x] Docs: README `Email (A)` and `Verification, passwords and 2FA (A)`
 
 ### M8 B API keys
 - [ ] TODO(agent B)

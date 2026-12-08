@@ -18,7 +18,7 @@ Redo these locally using the specs below; the "lessons" notes record the bugs hi
 
 1. **Login required** to create links. So accounts come right after the foundations, since every link needs an owner. No manage tokens, no "claim anonymous links" endpoint. Old v0.1 links keep `owner_id = NULL`: they still redirect, but nobody can edit them.
 2. **No country/geo data** in analytics.
-3. **Email verification and password reset deferred.** They will use Google SMTP later. Leave room for `users.email_verified_at`.
+3. **Email verification and password reset deferred.** They will use Resend later (M8). Leave room for `users.email_verified_at`.
 4. **No unique-visitor tracking.** Totals and per-day counts only.
 5. **Deploy after all features are built.**
 
@@ -161,7 +161,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 
 ## After M6
 
-Deploy: VPS + docker compose, Caddy in front for TLS (including on-demand TLS for custom domains), Google SMTP for email verification and password reset.
+Deploy: VPS + docker compose, Caddy in front for TLS (including on-demand TLS for custom domains), Resend for email verification and password reset (M8).
 
 ## M8 — Accounts, API keys, abuse reports, logs and metrics, CLI
 
@@ -173,7 +173,7 @@ agents then work in separate files against fixed seams.
 Migration `0007` (additive, PostgreSQL-checked), settings, `access.py` / `email.py` / `crypto.py`, auth routes moved to `routes_auth.py`, stub routers, disabled links folded into the cache flag, observability hooks placed, nginx `/metrics` and request ID, docs skeleton. Behaviour of every existing flow is unchanged.
 
 ### M8 A account security
-TODO(agent A): email verification, password reset and change, TOTP 2FA with recovery codes, session invalidation.
+Email through Resend (console fallback), verification links that POST from the SPA, password reset and change with global logout (`password_changed_at` vs the JWT `iat`), TOTP 2FA with hashed recovery codes, a signed `shrt_mfa` cookie for the two-step login, a replay guard on the last accepted step, and the frontend pages plus Settings → Security. Account flags reach the SPA through `GET /auth/me` only; register and login keep their M7 response shape.
 
 ### M8 B API keys
 TODO(agent B): `shrt_<prefix>_<secret>` keys with scopes, Bearer auth on the link endpoints only, key management UI.

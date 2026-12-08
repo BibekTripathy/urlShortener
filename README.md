@@ -457,11 +457,104 @@ additionally requires two-factor authentication on the admin's own account.
 
 ### Email (A)
 
-TODO(agent A): sender (Resend, console fallback), what is never logged, the message kinds.
+Mail goes through one small interface, `backend/app/email.py`:
+
+- **`ResendSender`** POSTs to the Resend HTTP API with the app's shared `httpx` client. It is
+  used only when both `RESEND_API_KEY` and `EMAIL_FROM` are set.
+- **`ConsoleSender`** is the fallback (dev, tests, Docker without a key). It logs one line per
+  message (kind, recipient domain, subject) and **never the body**, because bodies hold working
+  verify and reset links. `LOG_EMAIL_BODIES=true` (local development only) logs them.
+- Every send runs **after the response** (`BackgroundTasks`), and a failure is logged with the
+  exception type only, then swallowed. A mail outage therefore never changes a response, and
+  the response time never depends on whether a mail was sent (no account probing).
+- Links in mails are built from `BASE_URL`, never from the request's `Host` header (that header
+  is attacker-controlled). Every dynamic value is HTML-escaped; each mail has a plain-text
+  part as well.
+- Message kinds (`email.KINDS`, also a bounded metric label): `verify`, `reset`,
+  `password_changed`, `2fa_enabled`, `2fa_disabled` (account security) and `link_disabled`
+  (moderation). The wording lives in `backend/app/account_emails.py`.
 
 ### Verification, passwords and 2FA (A)
 
-TODO(agent A): token design, SHA-256 vs Argon2, session invalidation, TOTP and `SECRET_KEY` rotation, enumeration policy, endpoint table.
+All under `/api/v1/auth`. "cookie + CSRF" means a session cookie and the
+`X-Requested-With: XMLHttpRequest` header. Request and response models are in `schemas.py`
+(banner `M8 A`).
+
+| Method | Path | Auth | Request, response |
+|---|---|---|---|
+| `POST` | `/register` | none | `{email, password}` → `201` `{id, email, created_at}` + session cookie; also emails a verification link |
+| `POST` | `/login` | none | `{email, password}` → `200` identity + `shrt_session`, **or** `200 {"mfa_required": true}` + `shrt_mfa` cookie (no session yet) when 2FA is on · `401` (same message for a wrong password and an unknown email) · `429`. Unverified users can log in |
+| `POST` | `/login/mfa` | `shrt_mfa` cookie | `{code}` (6-digit TOTP or a recovery code) → `200` identity + `shrt_session` · `401 invalid code` · `401 login expired, start again` (no, expired or superseded pending cookie) · `429` |
+| `POST` | `/verify-email` | none | `{token}` → `200 {"verified": true}` · `400 invalid or expired link` (identical for unknown, used and expired). **POST only**: a `GET` is `405` and does not consume the token |
+| `POST` | `/resend-verification` | cookie + CSRF | `202 {}` always (also when already verified) · `429` (per user and per IP) |
+| `POST` | `/forgot-password` | none | `{email}` → `202 {}` always · `422` only for a malformed address · `429` (per IP and per email) |
+| `POST` | `/reset-password` | none | `{token, password}` → `204` · `400 invalid or expired link` · logs out every session, does not log in |
+| `POST` | `/change-password` | cookie + CSRF | `{current_password, new_password}` → `200` identity + a fresh session cookie · `403 current password is incorrect` (403, not 401: the SPA signs out on any 401) · `429` |
+| `POST` | `/2fa/setup` | cookie + CSRF | → `200 {secret, otpauth_uri, qr_data_uri}` (SVG data URI) · `409` if 2FA is already on. 2FA stays **off** until `/2fa/enable`; calling it again replaces the pending secret |
+| `POST` | `/2fa/enable` | cookie + CSRF | `{code}` → `200 {recovery_codes: [10 strings]}` (shown once) · `400 invalid code` · `409` · `429` |
+| `POST` | `/2fa/disable` | cookie + CSRF | `{password, code}` (TOTP or recovery code) → `204` · `403 password or code is incorrect` · `409` if off · `429` |
+
+`GET /api/v1/auth/me` returns `email_verified`, `totp_enabled`, `is_admin` and
+`verification_required`; register and login keep returning only `{id, email, created_at}`, and
+the SPA reads the flags from `/me` after every sign-in.
+
+**Verification.** A verification link is emailed on register (and by "resend"). It opens the
+SPA page `/app/verify-email?token=...`, which `POST`s the token. The link must not be a `GET` on
+the API: mail scanners and link previews prefetch links and would use the token up before the
+user clicks. Unverified users can log in, read, edit and delete, but get `403 verify your email
+address to create links, domains or API keys` when creating links (single or bulk), domains or
+API keys. `NULL` `email_verified_at` means unverified, with no special case for old accounts
+(the migration backfilled everyone who existed). Enforcement is on only when a real sender is
+configured (or `REQUIRE_VERIFIED_EMAIL=true`), so a deployment that cannot send mail never
+locks anyone out; the app logs a startup warning in that case.
+
+**Tokens (`tokens.py`).** 32 random bytes (`secrets.token_urlsafe(32)`), only the **SHA-256**
+is stored, single use via one atomic `UPDATE ... WHERE used_at IS NULL AND expires_at > now`
+(two simultaneous clicks cannot both win), a newer token retires the older ones. Verify links
+live 24 hours, reset links 30 minutes. **SHA-256 here, Argon2 for passwords:** Argon2 is slow on
+purpose to make guessing a *low-entropy* secret expensive. A 256-bit random token cannot be
+guessed at any speed, so a slow hash would only add latency to every click. The same reasoning
+covers recovery codes (64 random bits each, single use, attempt-limited) and API keys.
+
+**Sessions and password changes.** The session cookie is a JWT with an `iat`. Reset and change
+set `users.password_changed_at`; `access.session_principal` rejects any cookie issued before it,
+which logs out every other device. `iat` has one-second resolution, so the comparison uses the
+floor of the change time: the cookie re-issued by the very request that changed the password
+carries the same second and survives. Reset does not log the user in and does not skip 2FA. A
+"password changed" notice is emailed in both cases. A half-finished 2FA login is cancelled if the
+password changes between its two steps.
+
+**Enumeration policy.** Nothing reveals whether an address has an account. `forgot-password`
+always answers `202` with an identical body; the lookup, token insert and mail all happen in a
+background task, so even the response *time* is independent of the answer, and the rate-limit
+buckets (per IP and per email) are charged for every call. Verify and reset use one message for
+unknown, used and expired tokens. Login hides an unknown email behind a dummy Argon2 verify
+(M7), and a wrong password never reveals whether 2FA is on.
+
+**2FA (`totp.py`).** Standard TOTP (RFC 6238, `pyotp`): 30-second steps, 6 digits, the previous
+and next step accepted for clock drift. Enrolment is *confirm-before-enable*: `setup` stores the
+secret but 2FA turns on only after a valid code, so a lost or mis-scanned QR cannot lock the
+user out. Login is two steps: the password step returns `{mfa_required: true}` and a signed
+`shrt_mfa` cookie (HS256 JWT, 5 minutes, `HttpOnly`, `SameSite=Lax`, scoped to
+`/api/v1/auth/login`, signed with a key derived for that purpose, so a session cookie can never
+stand in for it or vice versa). The second step takes a TOTP or a recovery code; both steps are
+rate limited per IP and per user. Turning 2FA off needs the password **and** a code, so a stolen
+session cookie alone cannot remove it. Notice emails go out when it is turned on and off.
+
+- *Replay guard.* An accepted code stays valid for about 90 seconds, so one that was
+  shoulder-surfed or logged could be reused. The last accepted time step is stored per user
+  (`totp_last_step`) and only a **larger** step is accepted, through one atomic
+  `UPDATE ... WHERE totp_last_step IS NULL OR totp_last_step < :step`, so even two simultaneous
+  submissions of the same code succeed at most once. The code that confirms enrolment is
+  recorded the same way.
+- *Recovery codes.* 10 codes (`xxxx-xxxx-xxxx-xxxx`, 64 random bits each), shown once, stored as
+  SHA-256 of the normalised code, each spent by an atomic `UPDATE ... WHERE used_at IS NULL`.
+- *Secret at rest and `SECRET_KEY` rotation.* The seed is Fernet-encrypted with a key derived
+  from `SECRET_KEY` by HKDF (`crypto.py`). If `SECRET_KEY` changes, every session and `shrt_mfa`
+  cookie stops verifying (everyone logs in again), and stored seeds can no longer be
+  decrypted: TOTP codes are then **rejected** (fail closed, with a log line), never treated as
+  "no 2FA". Recovery codes are hashed without `SECRET_KEY` and keep working, so a user can log
+  in with one, turn 2FA off and set it up again. Plan a rotation as "everyone re-enrols 2FA".
 
 ### API keys (B)
 

@@ -523,9 +523,30 @@ Failures (recorded before fixing):
   - Fix: the expected lists now include Settings. The Admin link is covered separately in
     `src/M8Routes.test.tsx`: it shows only for admins.
 
-## M8 A
+## M8 A — account security
 
-TODO(agent A)
+### Failure 1: `test_concurrent_submissions_of_one_code_succeed_once`
+
+- Error: `sqlite3.OperationalError: database is locked` on the replay-guard
+  `UPDATE users SET totp_last_step=? ... WHERE totp_last_step IS NULL OR totp_last_step < ?`.
+- Root cause: a test bug, not a production bug. Each concurrent attempt first did
+  `s.get(User, 1)` and then the UPDATE in the SAME SQLite transaction. SQLite refuses to
+  upgrade a read transaction to a write one while another writer is active (it answers
+  SQLITE_BUSY immediately to avoid a deadlock). Production code runs the UPDATE as the first
+  statement of its transaction, and Postgres row locks would simply serialise the writers.
+- Fix: load the user once, outside the race, and give every attempt a fresh session whose first
+  statement is the guarded UPDATE.
+
+### Notes (no failures)
+
+- `ensure_verified` has one fixed message ("verify your email address to create links, domains
+  or API keys") instead of one per call site: its signature carries no action and `access.py`
+  (not owned by A) calls it.
+- `UserOut` keeps its M7 shape; the SPA reads the account flags from `/me` after login, register
+  and the MFA step (`auth.tsx`). `useAuth.ts` (the context type) changed with it: `login` now
+  resolves to `null` when a second step is needed, and `refresh` / `loginMfa` were added.
+- The forgot-password background task catches and logs its own failures instead of reusing
+  `email.send_in_background`: it needs a database session and the send in one task.
 
 ## M8 B
 
