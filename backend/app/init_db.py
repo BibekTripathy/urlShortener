@@ -10,7 +10,8 @@ Runs `alembic upgrade head`. Databases created before migrations existed (no
 - `users` too, no `clicks` (dev DB from create_all, pre-M2) -> stamp 0002, then upgrade
 - `clicks` too, no `links.deleted_at` (pre-M4 dev DB)    -> stamp 0003, then upgrade
 - `links.deleted_at` too, no `domains` (pre-M5 dev DB)   -> stamp 0004, then upgrade
-- `domains` too (a current dev DB from create_all)        -> stamp head
+- `domains` too, no `threat_urls` (pre-M7 dev DB)        -> stamp 0005, then upgrade
+- `threat_urls` too (a current dev DB from create_all)    -> stamp head
 
 Revision 0005 seeds the primary domain from BASE_URL; the app re-checks that row against
 the current BASE_URL at every startup (service.ensure_primary_domain).
@@ -72,9 +73,15 @@ async def migrate(url: str, attempts: int = 30) -> str:
     # env.py calls asyncio.run(), which can't run inside this loop -> use a thread.
     action = "upgraded"
     if "alembic_version" not in tables:
-        if "domains" in tables:
+        # Decide on a links COLUMN, not on the threat_urls table: create_all (dev startup)
+        # creates missing tables but never adds columns to an existing one, so a pre-M7 DB
+        # started once with the M7 app has threat_urls but still lacks the M7 columns.
+        if "uses" in link_cols:
             await asyncio.to_thread(command.stamp, cfg, "head")
             action = "stamped head"
+        elif "domains" in tables:
+            await asyncio.to_thread(command.stamp, cfg, "0005")
+            action = "stamped 0005, upgraded"
         elif "deleted_at" in link_cols:
             await asyncio.to_thread(command.stamp, cfg, "0004")
             action = "stamped 0004, upgraded"

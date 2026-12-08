@@ -228,6 +228,70 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 
 ---
 
+## M7 — Security features + Go redirector
+
+**Foundation (shared)**
+- [x] Link columns `password_hash`, `max_clicks`, `uses` (server default 0), `flagged_at`, `flag_reason`; table `threat_urls`
+- [x] Migration `0006` (additive only, `lock_timeout` on Postgres) + downgrade; `init_db` stamps pre-M7 dev DBs `0005`
+- [x] Cache v2: `CachedLink` NamedTuple, JSON object under `l2:{host}:{code}`; deletes also drop legacy `l:` keys
+- [x] Schemas: `password`, `max_clicks` on create/PATCH (`null` removes); `LinkOut` flags
+- [x] `AppContext` + `resolve.py` / `redirect.py` / `pages.py`; stub hooks in `threats.py`, `protect.py`, `vercel_domains.py`
+- [x] `httpx` runtime dependency; tests default to an offline HTTP client
+- [x] Click drain tolerates a malformed / extra-key event (second writer: Go)
+- [x] Frontend types + `FlagBadge` / `AccessBadges` slots
+
+**A — Malicious-URL scanning**
+- [x] `normalize_url` (scheme/host case, IDN → punycode, default ports, trailing dot, userinfo, fragment, empty path) + sha256 `url_hash`, table-tested
+- [x] URLhaus feed: key in the export path + `Auth-Key` header, skipped (warned once) without a key, comments/CRLF/junk/duplicates tolerated, 50 MB streamed cap, https-only manual redirects (key header dropped off-host)
+- [x] Atomic refresh: DELETE + chunked INSERT in one transaction; failed / empty download keeps the previous rows
+- [x] Google Safe Browsing v4 Lookup (`X-Goog-Api-Key` header, ≤ 500 URLs per request, normalized URLs sent, matches mapped back exactly)
+- [x] `scan_urls` fails open (logged, never raises); create / PATCH `422` naming source + threat; bulk scans once
+- [x] `refresh_and_rescan`: keyset pages, flag + unflag, a failed source never unflags, compare-and-set updates, cache keys dropped after commit, 240 s budget (`partial`)
+- [x] Docker loop with Redis lock (`SET NX EX <interval>`), off on Vercel / `THREAT_REFRESH_HOURS <= 0`
+- [x] Vercel daily cron (`crons`) → `GET /api/v1/internal/threats/refresh` (`404` unset, `401` bad bearer, constant-time compare)
+- [x] `403` "Link disabled" page (source named, target never shown)
+- [x] Secrets never logged (httpx logger at WARNING, exception types only); tests assert it
+- [x] `FlagBadge` on dashboard rows and the stats page (reason in tooltip + screen-reader text)
+- [x] README section, config / env rows; DEVLOG
+
+**B — Password-protected and max-click links**
+- [x] `GET /{code}` on a password link: self-contained unlock form (`200`, inline CSS, no JS, locked-down headers, no `form-action`), everything escaped, valid `?src=` kept
+- [x] `POST /{code}` unlock: urlencoded only (`415`), 4 KB cap from `Content-Length` and the streamed body (`413`), `parse_qs` (no `python-multipart`); empty `400`, wrong `401`, right `303` + `no-store` + click; `404`/`410`/`403` like `GET`; `405` + `Allow: GET` without a password
+- [x] Unlock rate limit per (IP, link) on the login limiter, charged before Argon2 (`429` + `Retry-After`)
+- [x] Hash and target read from the DB row (closed before Argon2); a stale cache entry is dropped and the visitor sent back to `GET`
+- [x] Max clicks: one atomic `UPDATE … WHERE uses < max_clicks RETURNING url` as the first statement of its transaction; `410` when used up; password + limit spends the use at unlock
+- [x] Link-preview bots get a neutral `200` page on limited links (no use, no click)
+- [x] Frontend: password / max clicks in More options and the Edit dialog (set, change, remove), lock + "3/5 uses" badges
+- [x] Tests: 26 backend (incl. 20 concurrent visits / unlocks, bots, rate limit, body cap, cache), 32 frontend; backend file also green on PostgreSQL 16
+
+**C — Go redirect service**
+- [x] `redirector/` Go module: GET + live plain `l2:` entry → click (`RPUSH` + `HINCRBY` in one `MULTI`, bots not counted) + `302` (`no-store`, Starlette quoting, `X-Served-By`); everything else reverse-proxied with Host and `X-Forwarded-For` preserved
+- [x] Fails closed: misses, tombstones, expired / flagged / protected / limited entries, missing or unknown keys, non-GET, bad host / code, Redis errors and >100 ms Redis → proxied
+- [x] Python parity ports: `request_host`, `click_event` (`?src=` last value, Python whitespace, `urlsplit().hostname` incl. IPv6 / 3.14 rules), `useragent.py` (now `re.ASCII`), Location quoting
+- [x] Shared vectors `testdata/*.json` run by `go test` and `tests/test_shared_vectors.py` (UA table moved there)
+- [x] Dockerfile (static build → distroless nonroot, self health check), compose service, graceful shutdown, throttled logs
+- [x] nginx: short codes → redirector; exact `/healthz`, `/docs`, `/redoc`, `/openapi.json` → API; `X-Forwarded-For $remote_addr` (spoofing fix)
+- [x] CI: setup-go, `go vet` + gofmt, `go test` via `run_tests.sh` (README table row), smoke test covers miss → hit, POST, `/healthz`, clicks
+- [x] `bench.py --label` with before / after blocks; BENCHMARK.md "before" filled
+- [x] Final before/after benchmark on one machine (lead, after merging): `results/BENCHMARK.md`, README Performance; server CPU per redirect via `scripts/bench_cpu.py`
+
+**D — Auto-attach custom domains to Vercel**
+- [x] `vercel_domains.py`: active only with `VERCEL_API_TOKEN` + `VERCEL_PROJECT_ID`; Bearer token read in one place, never logged; `?teamId=` when set; names quoted in paths
+- [x] `attach` on verify: GET → add if missing (400 race → re-GET) → verify if Vercel hasn't → 422 naming the TXT record(s) / 409 another project / 502 network, 5xx, auth, quota, bad JSON; domain stays unverified on any error
+- [x] `detach` on delete (verified domains only, background task): 200/204/404 fine, everything else logged, never raises, never the primary host or its aliases
+- [x] Backfill CLI `python -m app.vercel_domains --backfill [--dry-run]`: one line per verified custom domain, `verified_at` never changed, exit 1 on failure
+- [x] Tests (`httpx.MockTransport` for every call): unit branches, request shape, token secrecy, end to end through `/verify` and `DELETE /domains`, backfill
+- [x] README "Custom domains on Vercel" (env vars, 422/409/502, detach rule, previews, backfill); finish: green checks, commit
+
+**Integration (lead)**
+- [x] Merge A–D into `feat/security-go-redirect` (README conflicts only: adjacent table rows)
+- [x] `./scripts/run_tests.sh` green: backend, frontend, redirector (go test)
+- [x] Docker compose smoke on the merged stack: Go fast path, password unlock and one-time links through the redirector, bot previews, cron endpoint off, clicks flushed, X-Forwarded-For spoofing closed; CI smoke extended with the password / one-time steps
+- [x] Independent review of the full diff vs `dev`: 10 findings. Each is fixed or documented, with regression tests in `backend/tests/test_m7_review_fixes.py` (see DEVLOG "M7 review")
+- [ ] PR into `dev` (not merged)
+
+---
+
 ## After M6 — Deploy
 - [ ] VPS + docker compose
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)

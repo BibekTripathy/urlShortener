@@ -279,3 +279,132 @@ describe('stats page edit / delete', () => {
     expect(callsTo(fetchMock, 'DELETE /api/v1/links/abc')).toHaveLength(0)
   })
 })
+
+describe('edit dialog: max clicks and password', () => {
+  // The PATCH handler applies the body to the link, like the API would (has_password only).
+  const setup = (link: ReturnType<typeof mkLink>) => {
+    const fetchMock = loggedIn({
+      'GET /api/v1/links': [200, { items: [link], total: 1 }],
+      'PATCH /api/v1/links/aaa': (_url, init) => {
+        const { password, ...rest } = JSON.parse(init.body as string)
+        const pw = password === undefined ? {} : { has_password: password !== null }
+        return [200, { ...link, ...rest, ...pw }]
+      },
+    })
+    renderAt('/app/dashboard')
+    return fetchMock
+  }
+  const openEdit = async () => {
+    await screen.findByText('sho.rt/aaa')
+    await openMenu('aaa')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit aaa' }))
+    return screen.getByRole('dialog', { name: 'Edit aaa' })
+  }
+  const save = (dialog: HTMLElement) =>
+    userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  it('sets a click limit and the row shows the uses badge', async () => {
+    const fetchMock = setup(mkLink('aaa'))
+    const dialog = await openEdit()
+    const max = within(dialog).getByLabelText('Max clicks')
+    expect(max).toHaveValue('')
+    await userEvent.type(max, '5')
+    await save(dialog)
+    await closed()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ max_clicks: 5 })
+    expect(within(linksRegion()).getByText('0/5 uses')).toBeInTheDocument()
+  })
+
+  it('emptying the field removes the limit with an explicit null', async () => {
+    const fetchMock = setup(mkLink('aaa', { max_clicks: 5, uses: 3 }))
+    const dialog = await openEdit()
+    const max = within(dialog).getByLabelText('Max clicks')
+    expect(max).toHaveValue('5')
+    expect(dialog).toHaveTextContent('Used 3 times so far') // never reset: the dialog says so
+    await userEvent.clear(max)
+    await save(dialog)
+    await closed()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ max_clicks: null })
+    expect(within(linksRegion()).queryByText(/uses/)).not.toBeInTheDocument()
+  })
+
+  it('does not send an unchanged limit', async () => {
+    const fetchMock = setup(mkLink('aaa', { max_clicks: 5, uses: 1 }))
+    const dialog = await openEdit()
+    const url = within(dialog).getByLabelText('Destination URL')
+    await userEvent.clear(url)
+    await userEvent.type(url, 'https://new.example/')
+    await save(dialog)
+    await closed()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ url: 'https://new.example/' })
+  })
+
+  it.each(['0', '2.5', 'many', '1000001'])('rejects max clicks %j without calling the API', async (value) => {
+    const fetchMock = setup(mkLink('aaa'))
+    const dialog = await openEdit()
+    await userEvent.type(within(dialog).getByLabelText('Max clicks'), value)
+    await save(dialog)
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Max clicks must be a whole number')
+    expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
+  })
+
+  it('sets a password on a link without one', async () => {
+    const fetchMock = setup(mkLink('aaa'))
+    const dialog = await openEdit()
+    expect(within(dialog).queryByLabelText('Password')).not.toBeInTheDocument() // no keep/remove
+    const pw = within(dialog).getByLabelText('Set password')
+    expect(pw).toHaveAttribute('type', 'password')
+    expect(pw).toHaveAttribute('autocomplete', 'new-password')
+    await userEvent.type(pw, 'letmein')
+    await save(dialog)
+    await closed()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ password: 'letmein' })
+    expect(within(linksRegion()).getByRole('img', { name: 'Password protected' })).toBeInTheDocument()
+  })
+
+  it('rejects a short password', async () => {
+    const fetchMock = setup(mkLink('aaa'))
+    const dialog = await openEdit()
+    await userEvent.type(within(dialog).getByLabelText('Set password'), 'abc')
+    await save(dialog)
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Password must be 4–128 characters.')
+    expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
+  })
+
+  it('keeps an existing password unless asked', async () => {
+    const fetchMock = setup(mkLink('aaa', { has_password: true }))
+    const dialog = await openEdit()
+    expect(within(dialog).getByLabelText('Password')).toHaveDisplayValue('Keep current password')
+    expect(within(dialog).queryByLabelText('New password')).not.toBeInTheDocument()
+    await save(dialog)
+    await closed() // nothing changed: closes without a request
+    expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
+  })
+
+  it('changes an existing password', async () => {
+    const fetchMock = setup(mkLink('aaa', { has_password: true }))
+    const dialog = await openEdit()
+    await userEvent.selectOptions(within(dialog).getByLabelText('Password'), 'Change password')
+    const pw = within(dialog).getByLabelText('New password')
+    expect(pw).toHaveAttribute('autocomplete', 'new-password')
+    await save(dialog) // still empty: refused
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Password must be 4–128 characters.')
+    await userEvent.type(pw, 'brand new')
+    await save(dialog)
+    await closed()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ password: 'brand new' })
+  })
+
+  it('removes an existing password with an explicit null', async () => {
+    const fetchMock = setup(mkLink('aaa', { has_password: true }))
+    expect(await screen.findByRole('img', { name: 'Password protected' })).toBeInTheDocument()
+    const dialog = await openEdit()
+    await userEvent.selectOptions(within(dialog).getByLabelText('Password'), 'Remove password')
+    expect(within(dialog).queryByLabelText('New password')).not.toBeInTheDocument()
+    await save(dialog)
+    await closed()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ password: null })
+    expect(screen.queryByRole('img', { name: 'Password protected' })).not.toBeInTheDocument()
+  })
+})

@@ -331,6 +331,10 @@ button.ghost.more { min-width: 34px; padding: 0 10px; font-size: 18px; line-heig
 .badge { font-size: 12px; font-weight: 500; padding: 2px 10px; border-radius: 999px; color: var(--warning);
          border: 1px solid currentColor; white-space: nowrap; }
 .badge.ok { color: var(--success); }
+/* M7: link-state badges (Flagged, password, uses). Features add their own CSS files. */
+.badge.danger { color: var(--danger); }
+.badge.muted { color: var(--muted); }
+.link-badges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .dns { margin-top: 12px; overflow-x: auto; }
 .dns table { table-layout: fixed; font-size: 13px; min-width: 520px; }
 .dns th:first-child, .dns td:first-child { width: 64px; }

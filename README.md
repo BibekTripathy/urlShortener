@@ -5,35 +5,70 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 18:54 UTC_
+_Last run: 2026-12-08 03:43 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 261 | 261 | 0 | 16.78s | ✅ pass |
-| Frontend (vitest) | 92 | 92 | 0 | 6.94s | ✅ pass |
+| Backend (pytest) | 684 | 682 | 0 | 43.19s | ✅ pass |
+| Frontend (vitest) | 136 | 136 | 0 | 9.52s | ✅ pass |
+| Redirector (go test) | 43 | 43 | 0 | 0.11s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ## Performance
 
-Redirects run at ~4,100 req/s with 0 errors on a single machine (client and server sharing the CPU), about 85% of a no-op endpoint. Details: [results/BENCHMARK.md](results/BENCHMARK.md) · rerun with `backend/.venv/bin/python scripts/bench.py` against a running stack.
+In the Docker deploy, cached redirects are answered by a small **Go redirect service**
+(`redirector/`) instead of Python. Both stacks measured on the same machine, one after the
+other (4 CPUs shared by the whole stack *and* the load generator; 4 client processes × 16
+keep-alive connections, 10 s):
+
+| `GET /{code}` (cached redirect) | req/s | p50 ms | p95 ms | p99 ms | server CPU per redirect | errors |
+|---|---|---|---|---|---|---|
+| Before: nginx → FastAPI | 1,535 | 32.0 | 104.4 | 170.6 | 1,029 – 1,093 µs (FastAPI alone: 845 – 886 µs) | 0 |
+| After: nginx → Go redirector | 1,674 | 23.2 | 114.7 | 196.5 | 448 – 492 µs (redirector + FastAPI: 259 – 289 µs) | 0 |
+
+The req/s barely moves because the **client** is the ceiling on this box: `/healthz`, a
+Python endpoint that does nothing, reaches the same ~1,700–1,900 req/s in both runs, and the
+Go redirect now hits it too. Measured independently of the client, a redirect costs the app
+tier about **3× less CPU** (whole stack about 2× less), and median latency drops by about
+a third. Across repeated samples: 1,535–1,617 req/s before, 1,674–1,909 after. These numbers
+are lower than the ~4,100 req/s an earlier README reported, which was measured on another,
+less loaded machine with 8 client processes. Details, raw tables and per-container CPU:
+[results/BENCHMARK.md](results/BENCHMARK.md). Rerun against a running stack with
+`backend/.venv/bin/python scripts/bench.py http://localhost:8080 10 4 16 --label after`
+(without `--label` it only prints) and `backend/.venv/bin/python scripts/bench_cpu.py <compose-project>`.
 
 How the hot path stays fast:
+- **Go fast path for plain links** (`redirector/`, Docker only). nginx sends every short-code
+  path to it. For a `GET` whose Redis cache entry (`l2:{host}:{code}`, see
+  [Redirect cache](#redirect-cache)) is a live link with no password, click limit or threat
+  flag, it records the click and returns the `302` itself; everything else (cache misses,
+  deleted / expired / flagged / protected / limited links, `POST` unlock, `HEAD`, bad hosts,
+  Redis errors or a Redis slower than 100 ms) is reverse-proxied to FastAPI unchanged.
+  Python stays the single source of truth: only it reads the database and writes the cache,
+  and it refills an entry on the next miss. The Go code mirrors the Python rules exactly
+  (Host normalisation, `?src=` / `Referer` parsing, user-agent buckets, `Location` quoting);
+  shared vectors in `testdata/` run against both (`go test` and
+  `backend/tests/test_shared_vectors.py`). Fast-path responses carry `X-Served-By: redirector`.
 - **Redis cache** for code → URL lookups; Postgres is only hit on a cache miss.
-- **Buffered click recording:** a redirect only appends a small click event (one Redis `MULTI`: `RPUSH` the event + `HINCRBY` the pending counter) and returns. A background task drains the buffer every 2s and, in one DB transaction, bulk-inserts the `clicks` analytics rows and bumps each link's `links.clicks` counter once (the drain is a single `MULTI`, so no click is lost or double-counted across workers; flushed on shutdown too).
-- **nginx keeps a keepalive pool to the API.** Without it, load testing exhausted ephemeral ports and ~40% of requests returned 502.
+- **Buffered click recording:** a redirect only appends a small click event (one Redis `MULTI`: `RPUSH` the event + `HINCRBY` the pending counter) and returns. A background task drains the buffer every 2s and, in one DB transaction, bulk-inserts the `clicks` analytics rows and bumps each link's `links.clicks` counter once (the drain is a single `MULTI`, so no click is lost or double-counted across workers; flushed on shutdown too). The Go redirector appends to the same buffer in the same format, so the API must run `CLICK_MODE=buffered` (the Docker default; compose sets it).
+- **Keepalive pools everywhere:** nginx keeps 64 idle connections to each upstream, and the redirector up to 128 to the API. Without them, load testing exhausted ephemeral ports and ~40% of requests returned 502.
 
 ## Architecture
 
 ```
 browser ──► nginx (web)
-             ├─ /, /app, /app/*, /assets/* → static React build (SPA)
-             └─ /api/*, /{code}, /docs     → FastAPI (api) ──► Redis (hot redirects)
-                                                         └──► PostgreSQL (users, links)
+             ├─ /, /app, /app/*, /assets/*      → static React build (SPA)
+             ├─ /api/*, /healthz, /docs, /redoc → FastAPI (api) ──► PostgreSQL (users, links, clicks)
+             │                                     ▲    └─────────► Redis (link cache, click buffer)
+             │                  not a cache hit:   │                  ▲
+             │                  proxied unchanged  │                  │ read the l2: entry,
+             └─ /{code} ──────────────────► Go redirector ────────────┘ append the click
+                                             (cache hit: answers the 302 itself)
 ```
 
-- **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the API as a short code, so all frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
+- **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the Go redirector as a short code (Vercel: straight to the API); exact locations keep `/healthz`, `/docs`, `/redoc` and `/openapi.json` on the API. nginx sets `X-Forwarded-For` to the TCP peer (`$remote_addr`), never appending a client-supplied value, so clients can't choose the IP the per-IP rate limits see; the redirector appends its own peer and the API (uvicorn) takes the leftmost entry. All frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
 
 - **Backend** (`backend/`): Python 3.14, FastAPI, SQLAlchemy 2 async, Postgres / SQLite, Redis / in-memory LRU cache.
 - **Frontend** (`frontend/`): Vite, React 19, TypeScript, plain CSS with the Catppuccin Latte/Mocha palettes (follows system theme).
@@ -52,21 +87,23 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `POST` | `/api/v1/auth/login` | – | body `{email, password}` → `200` user + cookie · `401` "invalid email or password" (same for unknown email) |
 | `POST` | `/api/v1/auth/logout` | cookie | `204`, clears the cookie |
 | `GET` | `/api/v1/auth/me` | cookie | current user · `401` if not logged in |
-| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?, domain_id?}` → `201` link owned by you. `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host |
+| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}` → `201` link owned by you. `password` 4–128 chars (stored as an Argon2 hash; links report only `has_password`), `max_clicks` 1–1,000,000. `422` if the URL is on a threat feed (see [Malicious-URL scanning](#malicious-url-scanning)). `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host, plus `has_password`, `max_clicks`, `uses`, `flagged` and `flag_reason` |
 | `GET` | `/api/v1/links?limit=20&offset=0` | cookie | `{items, total}`: your links, newest first, `limit` ≤ 100 |
 | `POST` | `/api/v1/links/bulk` | cookie + CSRF | body `{items: [{url, alias?, expires_in_days?, domain_id?}, …]}` with 1–100 items (else `422`) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
 | `GET` | `/api/v1/links/export.csv` | cookie | CSV download (`Content-Disposition: attachment`) of all your non-deleted links: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
 | `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
-| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires. Same URL checks as create; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
+| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?, password?, max_clicks?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create, and a URL change counts against the same per-user budget as create (`429`), since it costs a threat lookup; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
 | `DELETE` | `/api/v1/links/{code}` | cookie + CSRF | soft delete → `204`; `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/stats?days=7` | cookie | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` |
 | `GET` | `/api/v1/domains` | cookie | `{primary: {id, hostname}, items: [...]}`: your custom domains with their DNS records (`txt_name`, `txt_value`, `cname_target`) and `verified` |
 | `POST` | `/api/v1/domains` | cookie + CSRF | body `{hostname}` → `201` unverified domain with its verification token · `422` invalid hostname · `409` already registered |
-| `POST` | `/api/v1/domains/{id}/verify` | cookie + CSRF | checks DNS → `200` verified domain · `422` with what is missing · `404` unless you own it |
+| `POST` | `/api/v1/domains/{id}/verify` | cookie + CSRF | checks DNS → `200` verified domain · `422` with what is missing (on Vercel also the TXT record Vercel itself asks for) · `409` the name is on another Vercel project · `502` Vercel API unreachable or refused · `404` unless you own it. See [Deploy on Vercel](#deploy-on-vercel) |
 | `DELETE` | `/api/v1/domains/{id}?delete_links=false` | cookie + CSRF | `204` · `409` while it still has links, unless `delete_links=true` (then its links and their clicks are deleted permanently) |
 | `GET` | `/api/v1/domains/allowed?domain=` | public | `200` if the host is the primary host or a verified custom domain, else `404` (for Caddy on-demand TLS) |
-| `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired or deleted. Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
+| `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired, deleted or out of uses · `403` "link disabled" page if the target is flagged · password-protected links answer `200` with an unlock form · link-preview bots get a neutral `200` page on max-clicks links (no use spent). Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
+| `POST` | `/{code}` | public | unlock a password-protected link: `application/x-www-form-urlencoded` `password=…` (≤ 4 KB) → `303` + `no-store` to the target (spends a use if the link also has `max_clicks`; keep `?src=` on the URL to tag the click) · `401` wrong password, `400` empty, `429` too many attempts per IP + link (`Retry-After: 60`), each with the form again · `404` / `410` as for `GET` (`410` also when used up) · `403` flagged · `405` the link has no password · `413` body over 4 KB · `415` other content type. See [Password-protected and limited links](#password-protected-and-limited-links) |
+| `GET` | `/api/v1/internal/threats/refresh` | `Authorization: Bearer $CRON_SECRET` | refresh the threat feed and rescan all links (Vercel Cron, daily) → `200` `{feed_rows, scanned, flagged, unflagged, errors, partial}` · `401` wrong or missing token · `404` while `CRON_SECRET` is unset. See [Malicious-URL scanning](#malicious-url-scanning) |
 | `GET` | `/healthz` | public | liveness |
 
 Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF header, `409` alias/email taken,
@@ -114,6 +151,27 @@ request, other workers catch up within `CACHE_TTL_SECONDS`). Deleting is a soft 
 redirect answers `410 Gone` (the redirect caches a tombstone, so cached hits are `410` too), and the code
 stays reserved, so creating a link with that alias returns `409`.
 
+### Redirect cache
+
+Each `l2:{host}:{code}` value is a JSON object `{"u": url, "e": expiry as epoch seconds or null,
+"id": link id, "f": flagged, "p": password protected, "m": max-clicks limited}` (`u: null` is a
+tombstone for a deleted link → `410`). The flags let a redirect, or the Go redirector, tell a
+plain link (answerable from the cache alone) from one that needs the database or a form.
+Releases before M7 stored a 3-element list under `l:`; the new format uses a new prefix so the
+two versions never read each other's values while they share Redis during a deploy (or with a
+preview). Changes made by new code also drop the `l:` key, so old code sees them too.
+
+Two kinds of writes, because of a race. A redirect that misses the cache reads the link from
+the database and then caches it, and an edit (a new password, a click limit, a delete, a
+threat flag) can commit in between. If the redirect then wrote its copy with a plain `SET`, it
+would put the pre-edit entry back and serve it until the TTL. So a cache miss only fills an
+**empty** key (`SET NX`), and every change **writes the link's new state** after its commit
+instead of deleting the key (a tombstone for a delete). Whichever finishes last, the edit's
+entry stays. The one visit already in flight may still get the old answer, as if it had
+arrived a moment earlier. Deleting a custom domain still drops its keys by prefix, so in that
+rare race one former link can live on until the TTL; it is the owner's own target, and on
+Vercel the domain is detached anyway.
+
 ### Bulk creation and CSV export
 
 `POST /api/v1/links/bulk` runs the single-create logic (validation, domain ownership/verification,
@@ -124,7 +182,9 @@ end. Each result carries the status the single endpoint would have returned (`42
 or held by a deleted link).
 
 **Rate limit:** every item that passes schema validation costs one unit of the same per-user budget as
-`POST /api/v1/links` (`RATE_LIMIT_PER_MINUTE`, default 30). The batch is never rejected as a whole: once
+`POST /api/v1/links` (`RATE_LIMIT_PER_MINUTE`, default 30). The batch's one threat lookup (see
+[Malicious-URL scanning](#malicious-url-scanning)) happens after that, for the accepted items only,
+so a rate-limited request never spends Safe Browsing quota. The batch is never rejected as a whole: once
 the budget runs out, that item and every later valid item get `{status: 429, detail: "rate limit
 exceeded"}` and the earlier items are still created, so a client can resubmit just the `429` rows a
 minute later. Items rejected by schema validation (`422`) are free, as they are for the single endpoint.
@@ -136,6 +196,205 @@ SQLAlchemy's documented fix (driver autocommit off, explicit `BEGIN` on the engi
 `csv` module, so commas, quotes and newlines are quoted properly. Cells starting with `=`, `+`, `-`, `@`,
 tab or CR are prefixed with `'` so spreadsheet apps don't run them as formulas (an alias like `-cmd`
 exports as `'-cmd`). Both routes are declared before `/links/{code}` so they aren't taken for codes.
+
+### Malicious-URL scanning
+
+<!-- M7 feature A owns this section -->
+Target URLs are checked against two threat sources (`backend/app/threats.py` for the app side,
+`backend/app/threat_feeds.py` for HTTP and parsing):
+
+- **Create / edit / bulk:** a flagged URL is refused with `422`, and the detail names the
+  source and the threat, e.g. `url is flagged as malicious by URLhaus (malware_download)`.
+  Bulk scans all its URLs in **one** batched lookup before the loop; only the flagged items
+  fail, and the others are created.
+- **Rescans** re-check every live link (not deleted, not expired) after each feed refresh,
+  so links whose target turns malicious *later* get flagged (`flagged_at`, `flag_reason`).
+- **Redirect to a flagged link:** `403` "Link disabled" page (CSP `default-src 'none'`,
+  `no-store`), naming the source (e.g. "reported as malicious by URLhaus") but never the
+  target URL, as a link or as text. The flag wins over a password. The dashboard and stats
+  page show a red **Flagged** badge with the reason (tooltip and screen-reader text).
+
+**URLhaus (abuse.ch).** Since mid-2025 abuse.ch requires a free Auth-Key for everything; the old
+keyless downloads (e.g. `https://urlhaus.abuse.ch/downloads/text_online/`) now answer `410 Gone`.
+File exports are served from `https://urlhaus-api.abuse.ch/v2/files/exports/<AUTH_KEY>/<file>`,
+with the key **in the path** (the `Auth-Key` header belongs to the v1 query API; we send it as
+well, which is harmless). The plain-text list is reported as `urls_recent.txt` (the last 30
+days), but the exact file list is only visible after logging in, so the URL is configurable
+(`URLHAUS_FEED_URL`, `{auth_key}` is substituted). Without `URLHAUS_AUTH_KEY` the refresh is
+skipped (one warning per process), never an error.
+- The list (one URL per line, `#` comments, blank lines, CRLF and junk lines tolerated) is
+  stored as the sha256 of each **normalized** URL in `threat_urls` (source `urlhaus`, threat
+  `malware_download`: the text list has no threat column, and URLhaus collects malware
+  distribution sites). A check is one indexed `IN (…)` lookup in our own database, with no
+  third-party call per link. Duplicates within the feed are merged (`url_hash` is unique).
+- The refresh replaces the URLhaus rows in **one transaction** (DELETE + chunked INSERT). With
+  Postgres MVCC a concurrent lookup sees the whole old list or the whole new one, never an
+  empty table. If the download fails (or returns no URLs at all), the previous rows stay.
+- The download is streamed and capped at 50 MB (after gzip decoding). Redirects are followed
+  by hand, at most 3, **https only** (the key is in the path), and the `Auth-Key` header is
+  dropped once a redirect leaves the original host (httpx strips only `Authorization` itself).
+
+**Normalization** (`normalize_url`, used on both the feed and our links): lowercase scheme and
+host, IDN host → punycode, drop the default port (`:80` http, `:443` https; others kept), drop
+one trailing dot on the host, drop userinfo (same resource, and keeping it would let
+`http://x@evil/…` dodge the list), drop the `#fragment`, empty path → `/`. Path and query are
+kept byte for byte: no percent-decoding, no `..` resolution, no parameter sorting, because
+those can change what a server returns. So matching is exact per URL: a re-encoded path
+misses the list (Safe Browsing canonicalizes more thoroughly on its side).
+
+**Google Safe Browsing**, only when `SAFE_BROWSING_API_KEY` is set: the v4 Lookup API
+(`POST https://safebrowsing.googleapis.com/v4/threatMatches:find`, threat types `MALWARE`,
+`SOCIAL_ENGINEERING`, `UNWANTED_SOFTWARE`, `POTENTIALLY_HARMFUL_APPLICATION`, any platform),
+at most 500 URLs per request. v4 is still in production with no announced sunset (Google
+promises at least a year's notice). v5 is built around hash prefixes for privacy-preserving
+clients, so v4 Lookup is the simple server-side choice. **Safe Browsing is for non-commercial
+use only**; commercial deployments should use Google's Web Risk API instead. The key goes in
+the `X-Goog-Api-Key` header, not `?key=`, so it never shows up in a URL or a log. We send the
+*normalized* URL: Google canonicalizes anyway, duplicates collapse, and users' credentials
+and fragments never leave the server. Google echoes each matched URL exactly as sent, so
+matches map back to the inputs by string equality. URLs already flagged by URLhaus aren't
+sent (saves quota).
+
+**Fail open.** Any source error (feed or API down, `5xx`, timeout, invalid JSON, a database
+error in the lookup) is logged and the URL is treated as clean. The trade-off: link creation
+never depends on abuse.ch or Google being up, but a malicious URL can get through while a
+source is down. It is caught by the next rescan, which flags it, and from then on its
+redirect serves the "link disabled" page.
+
+**Rescans** (`refresh_and_rescan`): refresh the feed, then walk all live links in keyset pages
+of 500 (one Safe Browsing request per page). Flags **mirror the sources as of this scan**:
+newly matching links are flagged, links that no longer match are unflagged (URLhaus only
+lists *recent* URLs, so old entries age out). A source that **failed during this run never
+unflags** links whose `flag_reason` names it: failing open means "unknown", not "clean". A
+failed feed download counts as a failed URLhaus run. Writes are compare-and-set
+(`UPDATE … WHERE id = :id AND url = :url_seen AND deleted_at IS NULL`), so an owner's
+concurrent edit always wins. The cache key of every changed link is deleted **after the
+commit** (with Redis for every worker and the Go redirector; the in-memory cache of other
+workers catches up within `CACHE_TTL_SECONDS`). After 240 s the rescan stops starting new
+pages and reports `partial: true` (a Vercel function is killed at its max duration, 300 s by
+default with Fluid compute); flags written so far are already committed. Summary:
+`{"feed_rows": 41234, "scanned": 812, "flagged": 1, "unflagged": 0, "errors": [], "partial": false}`.
+
+**Scheduling.**
+- **Docker:** each of the API workers runs a background loop (first run 20 s after startup).
+  Every 5 minutes each worker tries `SET threats:refresh:lock 1 NX EX <THREAT_REFRESH_HOURS
+  in seconds>`. The key is never released, so its TTL *is* the schedule: exactly one worker
+  runs per interval, and a restart doesn't trigger an extra run. Without Redis (dev, one
+  process) the loop simply runs once per interval. Errors are logged; the loop never dies.
+  `THREAT_REFRESH_HOURS=0` (or negative) turns it off.
+- **Vercel:** no process lives between requests, so a daily **Vercel Cron Job** (`crons` in
+  `vercel.json`, `0 4 * * *` UTC) calls `GET /api/v1/internal/threats/refresh` on the
+  production deployment (never on previews, which share the database). Vercel sends
+  `Authorization: Bearer $CRON_SECRET`; the endpoint answers `404` while `CRON_SECRET` is unset
+  (indistinguishable from an unknown route), `401` for a wrong token (constant-time
+  `hmac.compare_digest` on bytes), else runs the rescan and returns the summary. It is under
+  `/api`, so custom domains can't reach it. A cron is an ordinary request to the path, so the
+  top-level rewrite `/api/(.*)` routes it to the backend service (a test checks this). Hobby
+  allows only daily crons, which fire somewhere within the scheduled hour.
+- **`crons` vs `schedules`:** Vercel now documents Cron Jobs as part of its newer
+  **Schedules** product, with a migration guide (`"schedules": {"name": {"schedule": …,
+  "path": …, "requestMethod": "GET"}}`; path schedules default to `POST`). We stay on `crons`
+  because it is the established key of `vercel.json` and the Build Output API, while Schedules
+  is still marked beta (`vercel schedules` CLI, `schedule/v1beta` triggers). The project
+  already depends on one beta feature (Services), and a path cron needs nothing
+  service-specific. Migrating later is a small change: replace the `crons` entry with a
+  `schedules` entry in the same commit, so the job doesn't run twice.
+
+**Secrets never reach logs or responses.** Keys are `SecretStr` and only unwrapped at the point
+of use. httpx logs every request URL at INFO (which would include the URLhaus key), so its
+logger is raised to WARNING. Errors are logged as our own message, an HTTP status or an
+exception *type*, never `str(exc)` of an httpx error or its traceback (they contain the
+URL), and the rescan's `errors` list follows the same rule. Tests assert that the keys never
+appear in captured logs or in the summary.
+
+### Password-protected and limited links
+
+A link can have a **password** (visitors must unlock it) and/or a **click limit** (`max_clicks`:
+it redirects at most that many times, then answers `410`; `1` makes a one-time link). Both are set on
+create or with `PATCH` (`null` removes either), from **More options** in the create bar or the **Edit**
+dialog (keep / change / remove a password; empty max clicks = unlimited). The dashboard and stats page
+show a lock badge and "3/5 uses" (red once used up). All of it lives in `backend/app/protect.py`.
+
+**Order on `GET /{code}`** (`redirect.py`): unknown `404`, deleted/expired `410` → flagged `403` (even
+with the right password: the target itself is the danger) → password → limit → plain `302`. The
+cache entry only says *that* a link is protected (`p`) or limited (`m`); the hash and the remaining
+uses are only in the database, so these links are never answered from the cache alone (the Go
+redirector proxies them to Python).
+
+**Unlock form.** A password link answers `GET` with a small self-contained page (`200`, inline CSS,
+no JavaScript) whose form posts back to the same URL; a valid `?src=` is kept in the form's action,
+so the click recorded at unlock still has its source. Like every page served on short-link hosts
+(`pages.py`) it is sent with `Cache-Control: no-store`, `X-Robots-Tag: noindex`,
+`Referrer-Policy: no-referrer` and the CSP `default-src 'none'; style-src 'unsafe-inline';
+frame-ancestors 'none'; base-uri 'none'`, and every interpolated value is HTML-escaped. There is
+deliberately no `form-action 'self'`: Chrome applies it to the redirect after the submit, which
+would block the `303` to the (external) target. A `GET` spends nothing: no use, no click.
+
+**`POST /{code}`** (the unlock), in this order:
+1. Body: only `application/x-www-form-urlencoded` (`415`), parsed with `urllib.parse.parse_qs`
+   (no `python-multipart` dependency for one field). At most 4 KB (`413`): a larger
+   `Content-Length` is refused before reading, and the body stream is counted as it arrives and
+   abandoned at the cap, so a chunked or lying request can't make the server buffer more.
+2. The link is resolved exactly like `GET` (`404` / `410`); flagged → `403`; no password → `405`
+   with `Allow: GET` (`POST` only means "unlock"; `GET` stays the one way into other links).
+3. An empty password re-renders the form with `400`, without charging the rate limit or running
+   Argon2 (it can never be right: passwords have 4–128 characters).
+4. **Rate limit** per (client network, link) on the login limiter's budget (`LOGIN_RATE_LIMIT_PER_MINUTE`,
+   default 10): charged *before* verifying, so every guess counts and the next attempt in that
+   minute is `429` (form + `Retry-After: 60`) even with the right password. The client network is
+   the IPv4 address, or the IPv6 **/64**: one customer or cloud VM usually gets a whole /64 and
+   could otherwise use a fresh address per guess. Per link, so one attacker can't lock everyone
+   out of a link (a per-link global cap would allow exactly that); the price is that many
+   networks get many guesses. Every guess also costs an Argon2 hash on the server. A link
+   password is a light gate for sharing: use a long one for anything sensitive.
+5. The row is read from the database (the cache never holds the hash), in its own short session
+   that is closed before the slow Argon2 check. If it disagrees with the cached entry (deleted,
+   flagged, expired or no password any more), the entry is refreshed from the database and the visitor is sent back to
+   `GET /{code}` (`303`), which re-resolves from the database: nothing is ever unlocked from a
+   state the database no longer has.
+6. Argon2 verify: wrong → the form again with `401`. Right → for a limited link, spend one use now
+   (below; `410` if none is left), record the click, then `303` (the browser follows with a
+   `GET`, never re-sending the password) with `no-store`. Nothing is remembered: the next visit
+   asks again. The target URL comes from the database row, never from the cache.
+
+**Spending a use** is one atomic statement, the first of its own transaction, committed at once:
+
+```sql
+UPDATE links SET uses = uses + 1
+WHERE id = :id AND deleted_at IS NULL AND max_clicks IS NOT NULL AND uses < max_clicks
+RETURNING url
+```
+
+No row → `410` "this link has reached its click limit". Check and increment can't be separated, so
+concurrent visitors never overshoot: on PostgreSQL the row lock serialises the updates and a waiting
+one re-checks `uses < max_clicks` against the committed row; SQLite has one writer at a time. The
+`UPDATE` must come first: with SQLite's explicit (deferred) `BEGIN` (`db.py`), a `SELECT` first
+takes a shared lock, and two transactions upgrading to a write lock deadlock, which SQLite resolves
+by failing one with `database is locked`. Measured (one run each) with 20 concurrent visits of a
+one-time link, as the test suite does: this statement lets exactly 1 through on SQLite and PostgreSQL 16;
+a read-then-write version let 19 (SQLite) / 20 (PostgreSQL) through, and `SELECT`-then-`UPDATE` in
+one transaction let 13 through on PostgreSQL and failed 14 of 20 with `database is locked` on
+SQLite. The use is spent before the response is sent, so a client that disconnects loses it:
+never more than `max_clicks` redirects is the guarantee; one fewer is the safe direction.
+
+**Link-preview bots** (Slackbot, WhatsApp, facebookexternalhit, Twitterbot, …, the same
+`useragent.py` rule the stats use) get a neutral `200` page for a limited link: no target URL, no
+redirect, no use spent and no click recorded (a click means "a redirect was served"). Otherwise
+pasting a one-time link into a chat would burn it while unfurling. For a password link, bots get
+the form like everyone else (they can't unlock, so they can't spend anything).
+
+**Edits.** `uses` is never reset. Lowering `max_clicks` to `uses` or below simply exhausts the link
+(`410`); raising it gives exactly the difference; removing it (`null`) makes a plain link and keeps
+`uses`. Edits write the new state to the cache, so the next visit sees them (see
+[Redirect cache](#redirect-cache)). An exhausted link stays cached as limited (never as plain):
+every visit costs one `UPDATE` by primary key that matches no row. That `UPDATE` also requires the
+link to be unflagged, unexpired and (outside the unlock) without a password, so a stale cache
+entry fails closed with `410` instead of redirecting.
+
+**Limitations.** Clicks recorded at unlock have referrer `direct` (the form page sends no
+`Referer`, and the original one isn't carried through the form). With the in-process cache (no
+Redis), another worker may serve a stale entry for up to `CACHE_TTL_SECONDS`: a removed limit can
+still answer `410` there (the unlock re-reads the row, see step 5).
 
 ### Custom domains
 
@@ -155,7 +414,7 @@ Users can serve their short links from their own hostname (e.g. `go.example.com/
 
 **Host-based redirects.** `GET /{code}` looks the link up by the request's `Host` (port and trailing dot
 ignored) plus the code: the primary host (from `BASE_URL`) or a verified custom domain; any other host →
-`404`. Cache keys are `host:code` (Redis `l:host:code`), so hosts never share entries; edit/delete
+`404`. Cache keys are `host:code` (Redis `l2:host:code`, see [Redirect cache](#redirect-cache)), so hosts never share entries; edit/delete
 invalidate the link's own host key, deleting a domain drops all of its keys. Buffered clicks are keyed by
 link id. On a custom domain `/` redirects to `BASE_URL`, and `/api/*`, `/app*`, `/docs`, `/redoc` and
 `/openapi.json` return `404` (only short codes are served there); unknown hosts, e.g. an internal name
@@ -179,7 +438,7 @@ API (all their paths are redirects).
 | `/` | Logged in: redirects to the dashboard. Logged out: a landing page with **Log in** / **Create account** buttons |
 | `/app/register` | Email + password (8–128 chars, typed twice). Validated client-side; a taken email shows "An account with this email already exists." On success you are logged in and sent to the dashboard |
 | `/app/login` | Email + password. Wrong credentials show "Invalid email or password."; rate limiting shows the API message. On success you land on the dashboard (or the page that sent you to login) with a "Logged in as …" notice |
-| `/app/dashboard` | The home page when logged in (**Links** in the sidebar). A create bar at the top (long URL + **Create**; **More options** for alias and expiry; a **Domain** picker appears if you have verified custom domains: default is the primary host, unverified domains are not offered, and the chosen one is sent as `domain_id`), three stat cards (total links, clicks and top link, the last two computed from the loaded page only, no extra API calls), then a table of your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link, a **QR** toggle that opens a QR preview with **Download SVG** / **Download PNG** buttons, **Edit** (dialog: destination URL, expiry date or "never expires") and **Delete** (confirmation dialog). **Export CSV** downloads all your links from `/api/v1/links/export.csv`. The short URL shows the link's domain; Stats, Edit, Delete and QR pass the link's `domain_id`, so a code you own on several domains always hits the right link |
+| `/app/dashboard` | The home page when logged in (**Links** in the sidebar). A create bar at the top (long URL + **Create**; **More options** for alias, expiry, password and max clicks; a **Domain** picker appears if you have verified custom domains: default is the primary host, unverified domains are not offered, and the chosen one is sent as `domain_id`), three stat cards (total links, clicks and top link, the last two computed from the loaded page only, no extra API calls), then a table of your links from `GET /api/v1/links`, 20 per page with Previous/Next, plus search (code or URL) and sort (newest, oldest, most or fewest clicks) applied to the loaded page. Each row has a **Stats** link, a **QR** toggle that opens a QR preview with **Download SVG** / **Download PNG** buttons, **Edit** (dialog: destination URL, expiry date or "never expires", max clicks, set / change / remove password) and **Delete** (confirmation dialog). **Export CSV** downloads all your links from `/api/v1/links/export.csv`. The short URL shows the link's domain; Stats, Edit, Delete and QR pass the link's `domain_id`, so a code you own on several domains always hits the right link. Rows show a lock for password-protected links, a "3/5 uses" badge for max-clicks links and a red **Flagged** badge for links disabled by a threat feed |
 | `/app/links/:code` | Stats for one of your links: all-time clicks, a 7 / 30 / 90 day range toggle (kept in the URL as `?days=`), the period total, an inline SVG line chart of clicks per day (no chart library) and breakdowns by referrer, source, device, browser and OS, plus a QR preview with SVG / PNG downloads (1024 px), and the same **Edit** / **Delete** buttons (after a delete you're sent back to the dashboard). Someone else's or a deleted link shows "Link not found." Takes `?domain_id=` (set by the dashboard) and keeps it when the range changes |
 | `/app/bulk` | Bulk create (**Bulk** in the sidebar): paste URLs one per line, or upload a CSV `url[,alias,expires_in_days]` (header row optional, quoted fields and extra columns handled), plus the same **Domain** picker as the shorten form. A preview table flags bad URLs, aliases, days, aliases repeated in the batch and rows past 100; only valid rows are sent. After submitting, a per-row results table shows each short URL or the server's error, with **Download results CSV** (generated in the browser, same formula guard) |
 | `/app/domains` | Your custom domains (**Domains** in the sidebar): add a hostname, see each one's status (**Verified** / **Not verified**). Unverified domains show the two DNS records to create, with copy buttons: `TXT _shrt-verify.<host>` = the token and `CNAME <host>` → the service host. **Verify** runs the DNS check and shows the server's message (e.g. which record is missing) on failure. **Delete** asks for confirmation; if the domain still has links, a second warning says they will be **permanently** deleted (with their clicks) and only then calls `DELETE …?delete_links=true` |
@@ -228,6 +487,17 @@ docker compose up -d --build
 
 The API container runs `python -m app.init_db` (Alembic `upgrade head`) before starting the workers.
 The app is served on `PORT` (default 8080). Put it behind a TLS-terminating proxy (Caddy, Traefik, Cloudflare) on any VPS.
+Behind such a proxy, nginx's `$remote_addr` is the proxy: enable nginx's `real_ip` module
+(`set_real_ip_from <proxy address>; real_ip_header X-Forwarded-For;`) so rate limits see clients.
+
+Services: `web` (nginx + the React build), `api` (FastAPI), `redirector` (Go, see
+[Performance](#performance)), `db` (PostgreSQL) and `redis`. The redirector is a ~20 MB
+distroless image running as non-root; it is not published (only nginx reaches it), probes
+itself for the container health check (`/redirector -healthcheck`) and drains in-flight
+requests on `SIGTERM`. Its settings: `REDIS_URL`, `API_URL`, `LISTEN_ADDR` (`:8080`) and
+`REDIS_TIMEOUT` (`100ms`, the most a Redis call may add before the request is handed to the API).
+It needs the API's buffered click mode (`CLICK_MODE=buffered`, set in compose). Vercel does not
+use it: there every request goes to FastAPI.
 
 ## Deploy on Vercel
 
@@ -269,6 +539,11 @@ Top-level rewrites reproduce the nginx routing; the first match wins:
 | `CORS_ORIGINS` | only for a cross-origin frontend | the SPA and the API share one origin on Vercel |
 | `REDIS_URL` | optional | e.g. Upstash Redis from the Vercel Marketplace (`rediss://…`) |
 | `CUSTOM_DOMAIN_TARGET` | for custom domains | `cname.vercel-dns.com` |
+| `CRON_SECRET` | for the threat-feed cron | long random string (`openssl rand -hex 32`); Vercel Cron sends it as `Authorization: Bearer …`. Without it the daily cron gets `404` and nothing is rescanned |
+| `URLHAUS_AUTH_KEY` | for URLhaus scanning | free abuse.ch Auth-Key (keyless downloads answer `410 Gone`); without it the URLhaus list is never refreshed (logged once) |
+| `SAFE_BROWSING_API_KEY` | optional | Google Safe Browsing v4 Lookup API (non-commercial use only) |
+| `VERCEL_API_TOKEN` | for custom domains | access token for the account/team that owns the project (it can manage the project's domains); switches on auto-attach, see below. `VERCEL_PROJECT_ID` is set by Vercel automatically |
+| `VERCEL_TEAM_ID` | team-owned project | `team_…`, sent as `?teamId=`; without it verification fails with `502` |
 
 What changes automatically when `VERCEL` is set (each can be overridden with its env var):
 
@@ -300,17 +575,79 @@ What changes automatically when `VERCEL` is set (each can be overridden with its
 - **Client IP** for login rate limits comes from Vercel's `X-Real-IP` header.
 
 **Custom domains on Vercel.** Set `CUSTOM_DOMAIN_TARGET=cname.vercel-dns.com` so the domains page
-asks users for that CNAME (or an A record sharing its address). Verification in the app only
-proves ownership: Vercel serves a hostname only after it has been **added to the Vercel project**
-too (dashboard → Settings → Domains, or the Vercel REST API). Do that by hand for each verified
-domain for now; the app does not call the Vercel API. The `/api/v1/domains/allowed` endpoint stays
-for Caddy on-demand TLS in self-hosted deploys.
+asks users for that CNAME (or an A record sharing its address). The app's DNS check proves the
+user controls the name, but Vercel serves a hostname only once it has been **added to the Vercel
+project**. With `VERCEL_API_TOKEN` set, the app does that itself (`app/vercel_domains.py`). Once
+the DNS check passes, `POST /api/v1/domains/{id}/verify` adds the name to the project through the
+Vercel REST API and asks Vercel to verify it if needed. The domain is marked verified only after
+Vercel accepts it.
+`VERCEL_API_TOKEN` is an access token (Account Settings → Tokens) scoped to the account or team
+that owns the project. It can manage the project's domains, so store it as a sensitive variable.
+The app never logs it. A team-owned project also needs `VERCEL_TEAM_ID` (`team_…`, sent as
+`?teamId=`); without it the API can't find the project and verification fails with `502`.
+`VERCEL_PROJECT_ID` is a system variable that Vercel sets on every deployment, so the token alone
+switches the feature on. Docker deploys leave it off. When Vercel says no, the domain stays
+unverified and the response says why:
+- `422`: Vercel wants one more TXT record proving ownership. This usually means the name or its
+  apex is already used by another Vercel account. The message names the record (e.g.
+  `TXT _vercel.example.com = vc-domain-verify=…`); add it and click Verify again.
+- `409`: the name is attached to another Vercel project. Remove it there first.
+- `502`: Vercel couldn't be reached or refused the call (bad token, team id, rate limit, outage).
+  The function log has the status and Vercel's error code.
+
+Deleting a **verified** domain removes it from the project after the `204` has been sent, as a
+background task. A failure there is logged and not shown to the user, and Vercel keeps routing
+the name to the app until someone removes it in the dashboard. **Unverified domains are never
+detached.** Registering a hostname proves nothing, so if deleting an unverified row called the
+API, anyone could register a name the operator attached by hand (say `www.` of the main site)
+and delete it to knock it off the project. Only a passed DNS check makes a name ours to remove.
+The primary host and its `*.vercel.app` aliases are never detached either. A name that passed
+the DNS check but is still waiting for Vercel's TXT record stays on the project as a pending
+entry, which Vercel doesn't serve, even if the user then deletes it. Remove it in the dashboard
+if needed.
+
+**Previews** get the same `VERCEL_PROJECT_ID` and share the production database, so they attach
+domains to the production project too. That's intended: it is one project with one domain list.
+Set the token for every environment that uses this database. A deployment without it would mark
+domains verified without attaching them.
+
+**Backfill.** Domains verified before this feature were attached by hand. To check them or attach
+them all, run this from your machine (Project Settings → General shows the project id):
+
+```bash
+cd backend   # team-owned project: also set VERCEL_TEAM_ID="team_…"
+DATABASE_URL="…" VERCEL_API_TOKEN="…" VERCEL_PROJECT_ID="prj_…" \
+  uv run python -m app.vercel_domains --backfill --dry-run   # read-only report
+# then run the same command without --dry-run to attach
+```
+
+It prints one line per verified custom domain and exits with `1` if any failed. It never changes
+`verified_at`, because a domain attached by hand may be serving links right now. The
+`/api/v1/domains/allowed` endpoint stays for Caddy on-demand TLS in self-hosted deploys.
+
+**Rolling out M7 (passwords, click limits, threat flags) on a shared database.** Previews
+and production use the same Postgres and Redis, and a preview build runs the migrations. So
+between pushing the M7 branch and merging it, the old production code serves traffic from the
+migrated database:
+- Migration 0006 is additive, so the old code keeps working: it never reads the new columns,
+  and its INSERTs get `uses = 0` from the server default.
+- The old code does **not** know about passwords, click limits or flags. A link given a
+  password or a limit **through a preview** is a plain link on production until the merge
+  deploys. Test with throwaway links. For the same reason, an Instant Rollback to a pre-M7
+  deployment switches every password, limit and flag off until you roll forward again.
+- Old production edits and deletes only drop the old `l:` cache keys. A preview that served
+  a production link has cached it under `l2:`, and that entry can be out of date after an
+  old-production edit until its TTL (`CACHE_TTL_SECONDS`, 1 h) runs out. Wait an hour after
+  the last preview visit before merging, or delete the `l2:*` keys once after the merge
+  deploys (Upstash console: `SCAN 0 MATCH l2:* COUNT 1000`, then `DEL` the keys it lists).
+  The cache refills itself from the database.
 
 **Limitations without Redis.** The link cache and the rate limits fall back to in-memory, so they
 are per function instance: limits are approximate and an edited/deleted link can be served from
 another instance's cache for up to `CACHE_TTL_SECONDS` (default 1 h; lower it if that matters).
 Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them. Services are in
-beta; the local `vercel build` of this config succeeded, but it has not been deployed yet.
+beta. This configuration is deployed: production runs on Vercel and auto-deploys from the `dev`
+branch.
 
 ## Configuration (backend env vars)
 
@@ -335,3 +672,12 @@ beta; the local `vercel build` of this config succeeded, but it has not been dep
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |
 | `CUSTOM_DOMAIN_TARGET` | `BASE_URL` host | the host custom domains must CNAME to (`cname.vercel-dns.com` on Vercel) |
 | `DNS_TIMEOUT_SECONDS` | `5` | per-lookup timeout for domain verification |
+| `HTTP_TIMEOUT_SECONDS` | `10` | outbound HTTP (threat feeds, Safe Browsing, Vercel API) |
+| `URLHAUS_AUTH_KEY` | – | abuse.ch Auth-Key; without it the URLhaus feed is skipped |
+| `URLHAUS_FEED_URL` | `https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/urls_recent.txt` | plain-text URL list; `{auth_key}` is replaced by the key; must be `https` (redirects too) |
+| `SAFE_BROWSING_API_KEY` | – | Google Safe Browsing v4 Lookup API; unset = not used |
+| `THREAT_REFRESH_HOURS` | `6` | Docker: feed refresh + rescan interval (one worker per interval via a Redis lock); `0` or negative = off; ignored on Vercel (daily cron instead) |
+| `CRON_SECRET` | – | bearer secret for `GET /api/v1/internal/threats/refresh`; unset = `404`, wrong token = `401` |
+| `VERCEL_API_TOKEN` | – | attach verified custom domains to the Vercel project (with `VERCEL_PROJECT_ID`); never logged |
+| `VERCEL_PROJECT_ID` | set by Vercel | the project to attach domains to (`prj_…`); set it by hand only for the backfill CLI |
+| `VERCEL_TEAM_ID` | – | for team-owned projects (`?teamId=`) |

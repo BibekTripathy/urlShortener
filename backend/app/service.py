@@ -8,7 +8,10 @@ from urllib.parse import urlsplit
 from sqlalchemy import delete, func, literal_column, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm.attributes import flag_modified
 
+from . import auth
+from .cache import TOMBSTONE, CachedLink
 from .models import Click, Domain, Link, User
 
 log = logging.getLogger(__name__)
@@ -53,10 +56,14 @@ async def create_link(
     owner_id: int | None,
     domain_id: int,
     commit: bool = True,
+    password: str | None = None,
+    max_clicks: int | None = None,
 ) -> Link:
     """Insert a link inside a SAVEPOINT, so a taken code only undoes this insert.
-    `commit=False` (bulk) leaves the outer transaction open for the caller to commit."""
+    `commit=False` (bulk) leaves the outer transaction open for the caller to commit.
+    A password is stored only as its Argon2 hash."""
     expires_at = datetime.now(UTC) + timedelta(days=expires_in_days) if expires_in_days else None
+    password_hash = await auth.hash_password(password) if password else None
     attempts = 1 if alias else 5
     for _ in range(attempts):
         link = Link(
@@ -66,6 +73,9 @@ async def create_link(
             clicks=0,
             owner_id=owner_id,
             domain_id=domain_id,
+            password_hash=password_hash,
+            max_clicks=max_clicks,
+            uses=0,
         )
         try:
             async with s.begin_nested():
@@ -126,11 +136,42 @@ async def iter_links(s: AsyncSession, owner_id: int, batch: int = 500):
 
 
 async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
-    for field in ("url", "expires_at"):
+    """Apply a validated PATCH. `changes` holds only the fields the client sent, so None
+    means "remove" (password, max_clicks) or "never" (expires_at), never "unchanged"."""
+    if "url" in changes and changes["url"] != link.url:
+        # A NEW target was checked before we got here (threats hook), so the old flag no
+        # longer describes this link; the next rescan re-flags it if the URL turns up.
+        # Re-sending the same URL keeps the flag: the check may just have failed open.
+        link.flagged_at = None
+        link.flag_reason = None
+        # Write both columns even if they look unchanged. We loaded the row before the
+        # threat check (up to HTTP_TIMEOUT_SECONDS), and a rescan may have flagged the OLD
+        # URL meanwhile. Without this the ORM sees None -> None, leaves the columns out of
+        # the UPDATE, and the new, checked URL would stay flagged.
+        flag_modified(link, "flagged_at")
+        flag_modified(link, "flag_reason")
+    for field in ("url", "expires_at", "max_clicks"):
         if field in changes:
             setattr(link, field, changes[field])
+    if "password" in changes:
+        password = changes["password"]
+        link.password_hash = await auth.hash_password(password) if password else None
     await s.commit()
     return link
+
+
+def cache_entry(link: Link) -> CachedLink:
+    """What the redirect cache stores for a link (one place, so every writer agrees)."""
+    if link.deleted_at is not None:
+        return TOMBSTONE
+    return CachedLink(
+        link.url,
+        link.expires_at,
+        link.id,
+        flagged=link.flagged_at is not None,
+        protected=link.password_hash is not None,
+        limited=link.max_clicks is not None,
+    )
 
 
 async def soft_delete_link(s: AsyncSession, link: Link) -> None:

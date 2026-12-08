@@ -33,6 +33,8 @@ backend/.dockerignore
 frontend/Dockerfile
 frontend/nginx.conf
 frontend/.dockerignore
+redirector
+testdata
 
 # Docs
 *.md

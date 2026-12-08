@@ -55,5 +55,8 @@
     { "source": "/assets/(.*)", "destination": { "service": "frontend" } },
     { "source": "/([A-Za-z0-9_-]{3,32})", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ],
+  "crons": [
+    { "path": "/api/v1/internal/threats/refresh", "schedule": "0 4 * * *" }
   ]
 }

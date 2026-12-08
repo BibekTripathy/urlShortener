@@ -186,3 +186,289 @@ counted). 261 backend and 80 frontend tests passing; ruff, oxlint and build clea
 - Error: `Unable to find an element with the text: You have been logged out.`
 - Root cause: real bug exposed by the redesign. Logging out from the dashboard cleared the session, and the dashboard's own "not logged in" redirect (with the "Please log in to continue" notice) raced the header's navigate to `/app/login`, so the "logged out" message was lost.
 - Fix: the shell now navigates to the login page (with the logged-out state) from an effect that runs after the page's redirect, once the session is cleared. Suite green (261 backend, 88 frontend).
+
+## M7 foundation — link columns, threat_urls, migration 0006, cache v2
+
+### tests/test_redis.py::test_redis_cache_roundtrip, ::test_redis_cache_delete, ::test_redis_cache_delete_prefix; tests/test_units.py::test_cache_serialization_roundtrip
+- Error: `AttributeError: 'tuple' object has no attribute 'url'`
+- Root cause: expected test drift. The cache value is now the `CachedLink` NamedTuple and `_dump`
+  reads its named fields (`entry.url`, `entry.flagged`, …); these tests still pass bare 3-tuples
+  `("https://x", exp, 3)` to `set` / `_dump`.
+
+### tests/test_redis.py::test_app_with_redis; tests/test_domains.py::test_redis_cache_keys_per_host
+- Error: `assert None is not None` at `redis.get(f"l:sho.rt:{code}")` / `redis.get(f"l:{HOST}:promo")`
+- Root cause: expected test drift. Cache v2 lives under the new `l2:` prefix on purpose (the
+  previous release, still running against the same Redis during a deploy, can't parse the new
+  JSON object), so nothing is written under `l:` any more.
+
+### tests/test_migrations.py::test_init_db_stamps_head_for_current_dev_db
+- Error: `AssertionError: assert 'stamped 0005, upgraded' == 'stamped head'`
+- Root cause: expected. A create_all dev DB with `domains` but no `threat_urls` is now a pre-M7
+  DB, so `init_db` stamps it 0005 and upgrades (0006 adds the columns). The test's hand-built
+  "current" DB predates 0006.
+
+### tests/test_m7_foundation.py::test_flag_beats_password, ::test_protected_and_limited_links_never_plain_redirect
+- Error: `assert (404 == 403 …)` and `assert 422 == 201` on link creation.
+- Root cause: test bug. The aliases `fp` and `pw` are two characters; aliases need 3–32
+  (`ALIAS_RE`), so creation failed with 422 and the redirect then 404'd.
+- Fix: aliases `flp` / `pwd`. The second test now asserts only the foundation guarantee (a
+  protected link never redirects to its target without an unlock); limited-link behaviour is
+  feature B's to test.
+
+Notes: all failures above were expected drift from the deliberate format change, plus one test
+typo; no app bug. Verified on a temporary local PostgreSQL 16: `upgrade 0005` → a link row →
+`upgrade head` (with `SET LOCAL lock_timeout`) → an INSERT shaped exactly like the previous
+release's (no M7 columns) succeeds with `uses = 0` → `compare_metadata` reports no drift →
+`downgrade 0005` keeps both links and drops `threat_urls` → `upgrade head` again. Redirect logic
+moved from `main.py` into `resolve.py` + `redirect.py` (GET `/{code}`, included last) with hook
+calls into `threats.py` / `protect.py` stubs that never redirect a flagged / protected / limited
+link; `main.py` only gained explicit hook calls (threat check in create/edit/bulk, background
+task, Vercel attach/detach). 285 backend and 98 frontend tests passing; ruff, oxlint, tsc and
+build clean.
+
+## M7 A — Malicious-URL scanning
+
+### tests/test_threats.py::test_cron_endpoint_requires_the_bearer_secret[headers6]
+- Error: `UnicodeEncodeError: 'ascii' codec can't encode character '\xfc'` inside httpx's
+  `_normalize_header_value`, before any request was sent.
+- Root cause: test bug. httpx encodes `str` header values as ASCII, so the case
+  `Authorization: Bearer ünïcödé` never reached the app. The case matters: with `str`
+  arguments `hmac.compare_digest` raises `TypeError` for non-ASCII text (a 500), which is
+  why the endpoint compares UTF-8 bytes.
+
+### tests/test_threats.py::test_failed_source_never_unflags_its_own_flags
+- Error: `assert summary["unflagged"] == 1` → `0 == 1` in the last step.
+- Root cause: test sequencing, not the app. Step 3 (re-flag the URLhaus link) cleared the
+  Safe Browsing failure but left `sb_matches` empty, so Safe Browsing answered "clean" and
+  the phish link was (correctly) unflagged already in step 3; step 4 had nothing left to
+  unflag.
+- Fix (bearer): the case sends `b"Bearer ünïcödé"` (raw bytes reach the app; still 401).
+- Fix (sequencing): step 3 keeps the Safe Browsing match so the phish link stays flagged,
+  and asserts it; step 4 then clears it while the URLhaus download fails.
+
+### tests/test_threats.py::test_background_loop_runs_after_startup
+- Error: `sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked`
+  on `INSERT INTO users` (the test's `login_as`).
+- Root cause: test setup. With the startup delay patched to 0 the loop's refresh
+  transaction (DELETE + INSERT into `threat_urls`) runs at the same moment as the test
+  registering its user. Two SQLite deferred transactions that both want to write deadlock,
+  and SQLite answers one with BUSY immediately (no busy-timeout wait). This is specific
+  to SQLite. On Postgres both writes simply go through (different tables, row locks).
+- Fix: that test uses an anonymous client (no registration), so the loop is the only writer.
+
+Notes: the three failures were test bugs; no app bug. Built `threat_feeds.py` (pure:
+`normalize_url`, `url_hash`, `parse_feed`, `fetch_urlhaus_feed` with key-in-path + `Auth-Key`
+header, 50 MB streamed cap and https-only manual redirects, `safe_browsing_batch`) and
+`threats.py` (fail-open `scan_urls` / `check_target`, atomic URLhaus refresh, the rescan with
+compare-and-set and post-commit cache invalidation, the cron endpoint, the Redis-locked Docker
+loop, the "link disabled" page), the daily `crons` entry in `vercel.json` and `FlagBadge`. No
+migration and no schema change (uses 0006's `threat_urls` / `flagged_at` / `flag_reason`); the
+cache is only written through the existing Cache API (deletes). All outbound HTTP in tests is
+an `httpx.MockTransport`; caplog tests assert the keys never reach a log line or the summary.
+New tests: 57 in `test_threats_feeds.py` and 47 in `test_threats.py` (backend 389 passing in
+total), 6 in `FlagBadge.test.tsx` (frontend 104). `ruff`, `oxlint`, `tsc -b` and `npm run build`
+are clean. Not verifiable from the sandbox: the exact URLhaus export filename (configurable via
+`URLHAUS_FEED_URL`) and that the cron reaches the backend service once deployed (check with
+`vercel crons ls` / "Run" in the dashboard).
+
+## M7 B — Password-protected and max-click links
+
+### tests/test_protect.py::test_other_content_types_are_415, ::test_cache_entry_stays_limited_after_exhaustion
+- Error: `AssertionError: {"detail":[{… "msg":"Value error, alias must be 3-32 chars …","input":"ct"}]}`
+  / `"input":"lc"`, `assert 422 == 201` in the `create()` helper.
+- Root cause: test bug (the same one the foundation hit): the aliases `ct` and `lc` are two
+  characters, `ALIAS_RE` needs 3–32, so the link was never created.
+- Fix: aliases `ctype` / `lcache`. `test_protect.py` green (26 passed).
+
+No frontend test failures.
+
+Notes: `protect.py` implements the unlock form (GET), the `POST /{code}` unlock (hand-parsed
+urlencoded body with a streamed 4 KB cap, per IP + link rate limit charged before Argon2, hash and
+URL read from the DB row, stale cache entries sent back through GET) and the max-clicks
+reservation: one conditional `UPDATE … RETURNING url`, the first statement of its own
+transaction. Link-preview bots get a neutral page on limited links. Frontend: password / max
+clicks in the create form and the edit dialog, lock and "3/5 uses" badges. 311 backend tests
+(26 new) and 130 frontend tests (32 new); ruff, oxlint, tsc and build clean. The concurrency
+tests (20 parallel visits of a `max_clicks` 1 or 5 link, 20 parallel unlocks of a password +
+one-time link) were run 5× in a row without a failure. To check they would catch a race, the
+reservation was temporarily swapped (scratch script, not committed) for a read-then-write
+version: 19 of 20 visits got through on SQLite, 20 of 20 on PostgreSQL; `SELECT` then `UPDATE`
+in one transaction gave 13 of 20 on PostgreSQL and `database is locked` on 14 of 20 requests on
+SQLite, which is why the `UPDATE` comes first. Verified on a temporary local PostgreSQL 16 by
+running all of `test_protect.py` against it (a scratch pytest plugin pointing `make_settings` at
+Postgres, fresh schema per test): 26 passed, exactly one use spent per one-time link. No schema
+change or migration was needed (0006 already has `password_hash`, `max_clicks`, `uses`).
+
+## M7 C — Go redirect service
+
+### CI docker smoke test (new step) — "first redirect is a cache miss" could never fail
+- Error: none reported, which was the problem. Found while reviewing the new smoke steps: the
+  check `! grep -qi '^x-served-by:' <<<"$h1"` runs under `bash -e`, and bash ignores errexit
+  for a command negated with `!`, so the step passed whatever the response said (my first local
+  smoke run used the same line).
+- Root cause: test bug (shell semantics), not an app bug.
+- Fix: `test "$(grep -ci '^x-served-by:' <<<"$h1")" = 0`, which does fail the step. Re-ran the
+  smoke steps against the stack: the first redirect has no `X-Served-By` (Python answered the
+  miss), the second has it.
+
+Notes: built `redirector/`, a Go 1.24 service (net/http, httputil.ReverseProxy,
+go-redis v9.22, tests on miniredis) that serves `GET /{code}` for live plain links from the
+`l2:` cache and proxies everything else to FastAPI; Docker only (Vercel unchanged). Parity
+with Python is enforced by shared vectors in `testdata/` (59 user agents, 44 hosts, 63
+src/referrer cases, 20 Location quotings, 17 cache entries, the click event JSON and Python's
+whitespace set), run by both `go test` and `tests/test_shared_vectors.py` (the UA table moved
+there from `test_analytics.py`). Expected values come from Python 3.14 (the Docker runtime);
+3.14 tightened `urlsplit` (IPvFuture must start with a lower-case `v`), so 2 rows are
+`py314` and skip on 3.13. `useragent.py` now compiles its patterns with `re.ASCII` (Python's
+Unicode `\b` differs from RE2's ASCII `\b`, e.g. `Operaé`); no change for ASCII user agents.
+Extra checks run once, not committed: a differential fuzz of the Go ports against Python 3.14
+(120k random host / query+referrer / UA / URL cases plus 60k bracket-heavy IPv6 hosts):
+0 differences; mutation checks (first-instead-of-last `src`, Go's `unicode.IsSpace`, no `%`
+check in IPv6 zones) each turn the vector tests red. Also fixed in nginx: `X-Forwarded-For`
+is now `$remote_addr` (was `$proxy_add_x_forwarded_for`, letting clients pick the IP the
+per-IP rate limits see); verified with 12 logins carrying 12 different spoofed headers: the
+11th is `429`. go test: 43 tests pass (vet, gofmt clean, `-race` clean); pytest 466 passed +
+2 skipped on 3.13, 468 passed on 3.14; ruff clean. Compose (`shrtc`): all five services
+healthy (redirector via `/redirector -healthcheck`, 18 MB image, nonroot), smoke steps pass
+(miss → proxied 302, hit → `X-Served-By: redirector` 302, `POST /<code>` → 405 from the
+API, `/healthz` from the API, `/apple` 404 JSON, clicks = 2 in the DB), `docker stop` exits
+0 in 0.14 s. Sanity bench only (5 s, CPU shared with other jobs, not a result): 0 errors,
+100% of redirects on the fast path, clicks recorded = requests + warm-up exactly.
+
+## M7 D — Auto-attach custom domains to Vercel
+
+No test failures. All 58 new tests passed on their first run, and the full suite stayed green.
+The only finding was from ruff: `ISC004` (implicit string concatenation inside a list) in
+`test_backfill_attaches_verified_custom_domains`. It was a style issue, not a bug, and
+parenthesising the expected line fixed it.
+
+Notes: `app/vercel_domains.py` implements the foundation's `attach` / `detach` hooks against
+the Vercel REST API (`GET`/`DELETE /v9/projects/{id}/domains/{name}`,
+`POST /v10/projects/{id}/domains`, `POST /v9/…/{name}/verify`), with `?teamId=` when set and
+`Authorization: Bearer` built from the SecretStr in a single place. Error mapping: the
+ownership TXT challenge isn't met → 422, naming the record(s) from Vercel's `verification`
+array; 409 from the add → 409; network errors, timeouts, 5xx, 401/402/403/429, other 4xx and
+non-JSON bodies → 502. Neither the detail nor the log carries the token: the detail has only
+the status and Vercel's error code, and the log adds Vercel's message. A 400 from the add (a
+racing double-click) re-reads the domain instead of matching Vercel's message text. A failed
+verify keeps the pending domain on the project, because Vercel's challenge is tied to that
+entry. `detach` runs as a background task and never raises. It treats 200/204/404 as done,
+refuses the primary host and its aliases, and catches any unexpected exception. Backfill CLI:
+`python -m app.vercel_domains --backfill [--dry-run]` attaches every verified custom domain
+(`--dry-run` is a read-only GET report), prints one line per domain, never touches
+`verified_at` and exits 1 on any failure. Tests mock every call with `httpx.MockTransport`:
+switched off, all attach branches, the request shape (header, teamId on/off, quoting), token
+secrecy at DEBUG level, detach statuses and exceptions, end to end through `/verify` and
+`DELETE /domains` (FakeResolver + scripted Vercel), and the backfill and its dry run. 343
+backend tests passing (285 + 58); ruff clean. No frontend change: the domains page already
+shows the server's `detail` string on a failed verify.
+
+## M7 integration — merge, smoke test, benchmark (lead)
+
+- No test failures while merging. The only conflicts were in README.md, where A, B and D
+  edited adjacent rows of the API and configuration tables. They were resolved by keeping
+  each feature's own row. After merging, `./scripts/run_tests.sh` was green for all three
+  suites (backend 654 passed / 2 skipped on Python 3.13 (`py314` vectors), frontend 136,
+  redirector 43).
+- Compose smoke test on the merged stack (manual, with the same steps as CI plus more):
+  - the first redirect is a cache miss and is answered by Python; the second is answered by
+    the Go fast path (`X-Served-By: redirector`);
+  - a password link shows the unlock form, proxied (it is never served by Go): 401 for a
+    wrong password, 303 for the right one, and the click is recorded;
+  - a one-time link gives a bot preview 200 and spends no use, then 302, then 410, and
+    `uses` is 1;
+  - the cron endpoint answers 404 without `CRON_SECRET`;
+  - 12 logins with spoofed `X-Forwarded-For` values get 429 from the 11th on;
+  - the threat loop ran once across 4 workers (Redis lock TTL = the interval) and logged
+    that `URLHAUS_AUTH_KEY` isn't set once.
+  CI's docker job now also checks the password and one-time steps.
+- Benchmark. The sandbox was restarted between the agents' work and the merge and landed on
+  a different host, so the 2026-12-07 "before" numbers are no longer comparable: `/healthz`
+  alone moved from 1,443 to ~1,800 req/s. Both stacks were therefore measured again, back to
+  back, on the same machine (the `dev` worktree at 2c5b453 and this branch).
+  - req/s is bounded by the load generator, which shares the 4 CPUs: `/healthz` and the Go
+    redirect both reach ~1,700–1,900 req/s.
+  - Server CPU per redirect, read from cgroup counters with the new `scripts/bench_cpu.py`,
+    shows the real difference: FastAPI took 845–897 µs per redirect, while the redirector
+    plus FastAPI take 259–316 µs. The whole stack went from 1,029–1,097 µs to 448–528 µs.
+    p50 latency fell from 30–32 ms to 21–23 ms.
+
+
+## M7 review — independent review findings and fixes (lead)
+
+A fresh reviewer agent read the full diff against `dev`. It reported 10 findings; two
+races were reproduced on PostgreSQL 16. Each finding and what was done about it:
+1. **Cache refill race (medium).** A redirect that missed the cache could write its
+   pre-edit copy back right after a PATCH (new password / limit), a delete or a rescan flag
+   had dropped the key, and serve it for the TTL (1 h). Fix: `Cache.add` (set-if-absent,
+   Redis `SET NX`) on the miss path. Every change writes the committed state with `set`
+   after its commit instead of deleting the key: edit, delete (a tombstone), rescan
+   (`_recache`, re-reads the changed rows) and the unlock's stale-entry path. Domain
+   deletion keeps the prefix delete; the remaining narrow race there is documented in the
+   code.
+2. **A rescan flag on the old URL could survive a URL edit (medium).** PATCH loads the row,
+   spends up to 10 s in the threat check, then sets `flagged_at = None`. If the column was
+   already None when loaded, the ORM leaves it out of the UPDATE. Fix: `flag_modified` on
+   both flag columns when the URL changes.
+3. **Safe Browsing quota (low-medium).** Bulk scanned before rate limiting, and PATCH
+   wasn't rate limited. Fix: bulk validates and charges the limiter first (pass 1), then
+   makes one scan for the accepted items only (pass 2). PATCH charges the per-user budget
+   when it changes the URL.
+4. **Unlock buckets per IPv6 address (low).** Fix: `protect.ip_bucket` (an IPv6 /64, an
+   IPv4-mapped address as IPv4). A per-link global cap was not added: it would let one
+   attacker lock everyone out of a link. The README says so.
+5. **Cubot phones counted as bots (low).** Fix: "cubot" is replaced by a space before the
+   bot test, in Python and Go (RE2 has no lookbehind). New shared vectors.
+6. **Rollout notes (docs).** Old production ignores passwords, limits and flags, and old
+   production edits only drop `l:` keys. Both are now in the README's rollout notes.
+7. **`init_db` could stamp a half-migrated dev DB as head (low).** It now decides on the
+   `links.uses` column. Migration 0006 skips `threat_urls` if `create_all` already made it.
+8. **`reserve_use` trusted a stale cache entry (nit).** Its UPDATE now also requires: not
+   flagged, not expired, and no password (GET path).
+9. Wrong comment ("4th attempt") fixed.
+10. Migration `lock_timeout` lowered from 10 s to 3 s.
+
+Test failures while adding the regression tests (`tests/test_m7_review_fixes.py`):
+- `test_{password_added,limit_added,delete}_during_a_cache_miss_*` (6 cases) and
+  `test_rescan_flag_during_a_cache_miss_is_not_undone`: `sqlite3.OperationalError:
+  database is locked`.
+  - Root cause: the test paused the visitor inside `service.resolve_link`, that is, inside
+    the miss path's open session. On SQLite the deferred transaction's SELECT holds a
+    SHARED lock, so the concurrent PATCH / DELETE / rescan can't get the write lock and
+    gives up after the 5 s busy timeout. Postgres readers don't block writers, so this is
+    the test, not the app.
+  - Fix: pause where the race actually is, after the session has closed and right before
+    the miss path's cache fill (wrap `cache.add`).
+- `test_url_edit_clears_a_flag_committed_after_the_row_was_loaded`: same `database is
+  locked`, for the same reason. The edit session's SELECT kept a SHARED lock while the
+  simulated rescan wrote.
+  - Fix: end the edit session's read transaction after loading. `expire_on_commit=False`
+    keeps the loaded (stale) state, which is exactly what a PATCH works from on Postgres.
+- `test_ip_bucket[203.0.113.7-203.0.113.7]`: `AttributeError: 'IPv4Address' object has no
+  attribute 'ipv4_mapped'`.
+  - Root cause: a real bug in the new `ip_bucket`. Only `IPv6Address` has `ipv4_mapped`.
+  - Fix: branch on the version first.
+- `test_bulk_keeps_item_order_and_scans_only_accepted_items`: item 2 got 429 instead of
+  being created.
+  - Root cause: a wrong assumption in the test. `"nope"` passes the schema (it's a
+    string), so it is charged to the rate limit and only then rejected by `validate_url`
+    with a 422, as before this change.
+  - Fix: use a schema-invalid item (`{"url": ""}`).
+- `test_unlock_attempts_from_one_ipv6_64_share_a_bucket`: `no such table: domains`.
+  - Root cause: `VERCEL=true` (needed so `client_ip` reads `X-Real-IP`) switches
+    `AUTO_CREATE_TABLES` off by default.
+  - Fix: pass `auto_create_tables=True`.
+- `test_unlock_attempts_from_one_ipv6_64_share_a_bucket` (second run): 422 `alias must be
+  3-32 chars`.
+  - Root cause: the test's alias `v6` is two characters (the same slip as in the foundation
+    tests).
+  - Fix: alias `ipv6`.
+- Full suite after the cache fix, 5 failures: `test_domains.py::test_cache_isolation_and_targeted_invalidation`,
+  `test_edit_delete.py::{test_edit_url_applies_to_next_redirect, test_edit_with_redis_cache,
+  test_delete_returns_410_even_when_cached}` and
+  `test_threats.py::test_rescan_flags_and_unflags_and_invalidates_cache`. Each asserted
+  that the cache key is gone (`is None`) after an edit / delete / rescan.
+  - Root cause: expected drift. These writers now store the committed state (the new URL, a
+    tombstone, the flagged entry) instead of deleting the key; that is the fix for finding 1.
+  - Fix: assert the cached entry IS the new state, which is a stronger check than "gone".
+    The other host's key staying untouched is still asserted.

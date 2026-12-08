@@ -27,15 +27,36 @@ services:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (e.g. openssl rand -base64 48)}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       SESSION_DAYS: ${SESSION_DAYS:-7}
+      # M7: malicious-URL scanning (optional; empty = off). See README "Malicious-URL scanning".
+      URLHAUS_AUTH_KEY: ${URLHAUS_AUTH_KEY:-}
+      SAFE_BROWSING_API_KEY: ${SAFE_BROWSING_API_KEY:-}
+      THREAT_REFRESH_HOURS: ${THREAT_REFRESH_HOURS:-6}
+      # The Go redirector appends clicks to the Redis buffer and the API's flusher writes them
+      # to the database, so the buffered mode (the default outside Vercel) is required here.
+      CLICK_MODE: buffered
     depends_on:
       db: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  # Fast path for short-link redirects (redirector/, Go): GET of a cached plain link is
+  # answered from Redis; everything else is proxied to the API. Not published: only nginx
+  # reaches it, which is why it can trust the X-Forwarded-For header nginx sets.
+  redirector:
+    build: ./redirector
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      API_URL: http://api:8000
+      LISTEN_ADDR: ":8080"
+    depends_on:
+      api: { condition: service_started }
       redis: { condition: service_started }
     restart: unless-stopped
 
   web:
     build: ./frontend
     ports: ["${PORT:-8080}:80"]
-    depends_on: [api]
+    depends_on: [api, redirector]  # nginx resolves both upstream names at startup
     restart: unless-stopped
 
 volumes:

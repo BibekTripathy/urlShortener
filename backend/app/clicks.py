@@ -13,16 +13,20 @@ response has been sent. Same transaction shape, a batch of one.
 import asyncio
 import json
 import logging
+import re
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from starlette.requests import Request
 
 from .models import Click, Link
+from .useragent import parse_ua
 
 log = logging.getLogger(__name__)
 # Keyed by link id since M5 (codes are only unique per domain). New key names, so events
@@ -50,7 +54,39 @@ class ClickEvent:
 
     @classmethod
     def loads(cls, raw: str | bytes) -> "ClickEvent":
-        return cls(**json.loads(raw))
+        """Parse one buffered event. Since M7 a second writer (the Go redirector) appends
+        to the same list, so tolerate extra keys (ignored) instead of `cls(**data)` raising
+        TypeError. A missing or non-integer link_id still raises: that event is unusable."""
+        data = json.loads(raw)
+        known = {f.name for f in fields(cls)}
+        event = cls(**{k: v for k, v in data.items() if k in known})
+        if not isinstance(event.link_id, int) or isinstance(event.link_id, bool):
+            raise TypeError(f"bad link_id {event.link_id!r}")
+        return event
+
+
+# `?src=` tags (e.g. ?src=newsletter): kept only if they look like a tag, lower-cased.
+# redirector/ (Go) mirrors this rule exactly; keep the two in sync.
+SOURCE_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def click_event(link_id: int, request: Request) -> ClickEvent:
+    """Reduce a redirect request to analytics buckets: no IP, no raw user agent."""
+    ua = parse_ua(request.headers.get("user-agent"))
+    referer = request.headers.get("referer")
+    try:
+        ref_host = urlsplit(referer).hostname if referer else None
+    except ValueError:
+        ref_host = None
+    src = request.query_params.get("src", "").strip()
+    return ClickEvent(
+        link_id=link_id,
+        device=ua.device,
+        browser=ua.browser,
+        os=ua.os,
+        referrer_host=ref_host[:255] if ref_host else None,
+        source=src.lower() if SOURCE_RE.fullmatch(src) else None,
+    )
 
 
 @dataclass
@@ -112,7 +148,15 @@ class RedisClickBuffer:
             p.delete(EVENTS, PENDING)
             raw_events, raw_counts, _ = await p.execute()
         counts = {int(k): int(v) for k, v in raw_counts.items()}
-        return Batch([ClickEvent.loads(e) for e in raw_events], counts)
+        # The keys are already deleted (that's what makes the drain atomic), so one bad
+        # event must not raise and take the whole batch, counters included, down with it.
+        events = []
+        for raw in raw_events:
+            try:
+                events.append(ClickEvent.loads(raw))
+            except (ValueError, TypeError, AttributeError):
+                log.warning("dropping malformed click event: %.200r", raw)
+        return Batch(events, counts)
 
 
 async def flush(buf: ClickBuffer, sessionmaker: async_sessionmaker) -> int:

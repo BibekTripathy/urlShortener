@@ -74,7 +74,8 @@ async def test_edit_url_applies_to_next_redirect(auth_client):
     data = r.json()
     assert data["code"] == code and data["url"] == "https://after.example/x"
     assert data["expires_at"] is None
-    assert await auth_client.app.state.cache.get(key(code)) is None  # invalidated
+    # the edit wrote the new state itself (a cache miss can't put the old one back)
+    assert (await auth_client.app.state.cache.get(key(code))).url == "https://after.example/x"
 
     rr = await auth_client.get(f"/{code}")
     assert rr.status_code == 302 and rr.headers["location"] == "https://after.example/x"
@@ -147,7 +148,7 @@ async def test_edit_with_redis_cache(tmp_path):
         code = await shorten(c, url="https://one.example")
         assert (await c.get(f"/{code}")).headers["location"] == "https://one.example"
         await c.patch(f"{LINKS}/{code}", json={"url": "https://two.example"})
-        assert await redis.get(f"l:sho.rt:{code}") is None
+        assert b'"u":"https://two.example"' in await redis.get(f"l2:sho.rt:{code}")
         assert (await c.get(f"/{code}")).headers["location"] == "https://two.example"
         assert (await c.delete(f"{LINKS}/{code}")).status_code == 204
         assert (await c.get(f"/{code}")).status_code == 410
@@ -168,7 +169,7 @@ async def test_delete_returns_410_even_when_cached(auth_client):
 
     r = await auth_client.delete(f"{LINKS}/{code}")
     assert r.status_code == 204 and r.content == b""
-    assert await auth_client.app.state.cache.get(key(code)) is None  # invalidated
+    assert await auth_client.app.state.cache.get(key(code)) == TOMBSTONE  # written by delete
 
     first = await auth_client.get(f"/{code}")
     assert first.status_code == 410

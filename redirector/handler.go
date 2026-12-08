@@ -1,0 +1,157 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+// redirector answers GET /{code} for live plain links straight from the Redis cache and
+// hands every other request to the Python API, unchanged.
+//
+// The safety argument is that the fast path is a strict subset of what Python does: it
+// only answers when the cached entry says "plain, live link", and then does exactly what
+// redirect.py does for that case (record the click, 302 with no-store). Any doubt (no
+// entry, an entry it does not fully understand, Redis slow or down) means "proxy", and
+// Python gives its normal answer and refills the cache. Being wrong in the direction of
+// proxying costs latency, never correctness.
+type redirector struct {
+	rdb          redis.Cmdable
+	api          http.Handler // reverse proxy to the Python API
+	redisTimeout time.Duration
+	now          func() time.Time
+	log          *slog.Logger
+
+	readErrors  *throttle // Redis read failures (each one is also a proxied request)
+	writeErrors *throttle // click write failures (the redirect is still served)
+}
+
+func newRedirector(rdb redis.Cmdable, api http.Handler, redisTimeout time.Duration, log *slog.Logger) *redirector {
+	return &redirector{
+		rdb: rdb, api: api, redisTimeout: redisTimeout, now: time.Now, log: log,
+		readErrors:  &throttle{every: 10 * time.Second},
+		writeErrors: &throttle{every: 10 * time.Second},
+	}
+}
+
+// ServeHTTP is deliberately not an http.ServeMux: the mux cleans paths and answers some
+// requests itself (301 for "//x", "/a/../b"), and every request that is not ours must
+// reach Python exactly as nginx sent it.
+func (s *redirector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/healthz" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		// Liveness of this process only. Not Redis or the API: without them we still work
+		// (we proxy, or nginx/the API report their own errors), and failing the health
+		// check would only get a working proxy restarted. nginx sends /healthz to the API,
+		// so this is reached by the container health check alone.
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","service":"redirector"}`))
+		return
+	}
+	if r.Method != http.MethodGet { // POST unlock, HEAD, ...: Python handles them all
+		s.api.ServeHTTP(w, r)
+		return
+	}
+	link, ok := s.lookup(r)
+	if !ok {
+		s.api.ServeHTTP(w, r)
+		return
+	}
+
+	now := s.now()
+	// Synchronous, like Python's buffered mode: the extra Redis round trip is ~0.1 ms, it
+	// gives natural back-pressure, and graceful shutdown (which waits for in-flight
+	// requests) cannot lose a click. WithoutCancel: a client that hangs up mid-request still
+	// clicked, so the write is not tied to its connection, only to our own timeout.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), s.redisTimeout)
+	defer cancel()
+	if err := recordClick(ctx, s.rdb, newClickEvent(*link.ID, r, now)); err != nil {
+		// Losing one analytics event is better than failing (or delaying) a redirect.
+		if n, ok := s.writeErrors.allow(now); ok {
+			s.log.Warn("click write failed; redirect served anyway", "err", err, "link_id", *link.ID, "suppressed", n)
+		}
+	}
+
+	// Same response as Python's resolve.redirect_to: 302, Location quoted like Starlette,
+	// no-store so browsers come back every time (every click counted, edits take effect).
+	h := w.Header()
+	h.Set("Location", quoteLocation(*link.URL))
+	h.Set("Cache-Control", "no-store")
+	// Lets the smoke test and the benchmark see which process answered. It reveals nothing
+	// about the link, only that a cache hit was served by Go.
+	h.Set("X-Served-By", "redirector")
+	w.WriteHeader(http.StatusFound) // empty body, Content-Length: 0, like Starlette
+}
+
+// lookup returns the cached entry when this request may take the fast path.
+func (s *redirector) lookup(r *http.Request) (cachedLink, bool) {
+	// The path can lack the leading "/" (e.g. an absolute-form "GET http://host" request),
+	// so check it instead of slicing blindly.
+	code, rooted := strings.CutPrefix(r.URL.Path, "/")
+	if !rooted || !isShortCode(code) {
+		return cachedLink{}, false
+	}
+	// resolve.live_entry also maps Vercel's *.vercel.app alias hosts to the primary host
+	// before building the key. Those aliases exist only on Vercel, which does not run this
+	// service, so here the normalised Host is the key as is.
+	host := requestHost(r.Host)
+	if host == "" {
+		return cachedLink{}, false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), s.redisTimeout)
+	defer cancel()
+	raw, err := s.rdb.Get(ctx, cacheKey(host, code)).Bytes()
+	if err != nil {
+		if !errors.Is(err, redis.Nil) { // redis.Nil is a plain cache miss
+			if n, ok := s.readErrors.allow(s.now()); ok {
+				s.log.Warn("redis read failed; proxying to the API", "err", err, "suppressed", n)
+			}
+		}
+		return cachedLink{}, false
+	}
+	link, err := decodeCachedLink(raw)
+	if err != nil || !link.servable(s.now()) {
+		return cachedLink{}, false
+	}
+	return link, true
+}
+
+// isShortCode mirrors schemas.ALIAS_RE, ^[A-Za-z0-9_-]{3,32}$, without a regex.
+func isShortCode(code string) bool {
+	if len(code) < 3 || len(code) > 32 {
+		return false
+	}
+	for i := 0; i < len(code); i++ {
+		c := code[i]
+		if !(('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// throttle rate-limits a log line: when Redis is down, every request fails the same way,
+// and one line per request would flood the logs (and cost CPU) exactly when it hurts most.
+// allow says whether to log now and how many occurrences were suppressed since last time.
+type throttle struct {
+	every      time.Duration
+	mu         sync.Mutex
+	last       time.Time
+	suppressed int
+}
+
+func (t *throttle) allow(now time.Time) (suppressed int, ok bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.last.IsZero() && now.Sub(t.last) < t.every {
+		t.suppressed++
+		return 0, false
+	}
+	suppressed, t.suppressed, t.last = t.suppressed, 0, now
+	return suppressed, true
+}
