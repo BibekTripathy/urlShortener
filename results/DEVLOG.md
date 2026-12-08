@@ -228,7 +228,48 @@ build clean.
 
 ## M7 A — Malicious-URL scanning
 
-_(feature A: test failures and notes go here)_
+### tests/test_threats.py::test_cron_endpoint_requires_the_bearer_secret[headers6]
+- Error: `UnicodeEncodeError: 'ascii' codec can't encode character '\xfc'` inside httpx's
+  `_normalize_header_value`, before any request was sent.
+- Root cause: test bug. httpx encodes `str` header values as ASCII, so the case
+  `Authorization: Bearer ünïcödé` never reached the app. The case matters: with `str`
+  arguments `hmac.compare_digest` raises `TypeError` for non-ASCII text (a 500), which is
+  why the endpoint compares UTF-8 bytes.
+
+### tests/test_threats.py::test_failed_source_never_unflags_its_own_flags
+- Error: `assert summary["unflagged"] == 1` → `0 == 1` in the last step.
+- Root cause: test sequencing, not the app. Step 3 (re-flag the URLhaus link) cleared the
+  Safe Browsing failure but left `sb_matches` empty, so Safe Browsing answered "clean" and
+  the phish link was (correctly) unflagged already in step 3; step 4 had nothing left to
+  unflag.
+- Fix (bearer): the case sends `b"Bearer ünïcödé"` (raw bytes reach the app; still 401).
+- Fix (sequencing): step 3 keeps the Safe Browsing match so the phish link stays flagged,
+  and asserts it; step 4 then clears it while the URLhaus download fails.
+
+### tests/test_threats.py::test_background_loop_runs_after_startup
+- Error: `sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked`
+  on `INSERT INTO users` (the test's `login_as`).
+- Root cause: test setup. With the startup delay patched to 0 the loop's refresh
+  transaction (DELETE + INSERT into `threat_urls`) runs at the same moment as the test
+  registering its user. Two SQLite deferred transactions that both want to write deadlock,
+  and SQLite answers one with BUSY immediately (no busy-timeout wait). This is specific
+  to SQLite. On Postgres both writes simply go through (different tables, row locks).
+- Fix: that test uses an anonymous client (no registration), so the loop is the only writer.
+
+Notes: the three failures were test bugs; no app bug. Built `threat_feeds.py` (pure:
+`normalize_url`, `url_hash`, `parse_feed`, `fetch_urlhaus_feed` with key-in-path + `Auth-Key`
+header, 50 MB streamed cap and https-only manual redirects, `safe_browsing_batch`) and
+`threats.py` (fail-open `scan_urls` / `check_target`, atomic URLhaus refresh, the rescan with
+compare-and-set and post-commit cache invalidation, the cron endpoint, the Redis-locked Docker
+loop, the "link disabled" page), the daily `crons` entry in `vercel.json` and `FlagBadge`. No
+migration and no schema change (uses 0006's `threat_urls` / `flagged_at` / `flag_reason`); the
+cache is only written through the existing Cache API (deletes). All outbound HTTP in tests is
+an `httpx.MockTransport`; caplog tests assert the keys never reach a log line or the summary.
+New tests: 57 in `test_threats_feeds.py` and 47 in `test_threats.py` (backend 389 passing in
+total), 6 in `FlagBadge.test.tsx` (frontend 104). `ruff`, `oxlint`, `tsc -b` and `npm run build`
+are clean. Not verifiable from the sandbox: the exact URLhaus export filename (configurable via
+`URLHAUS_FEED_URL`) and that the cron reaches the backend service once deployed (check with
+`vercel crons ls` / "Run" in the dashboard).
 
 ## M7 B — Password-protected and max-click links
 
