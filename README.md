@@ -17,23 +17,52 @@ Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scri
 
 ## Performance
 
-Redirects run at ~4,100 req/s with 0 errors on a single machine (client and server sharing the CPU), about 85% of a no-op endpoint. Details: [results/BENCHMARK.md](results/BENCHMARK.md) · rerun with `backend/.venv/bin/python scripts/bench.py` against a running stack.
+In the Docker deploy, cached redirects are answered by a small **Go redirect service**
+(`redirector/`) instead of Python. Same machine, same benchmark (4 CPUs shared by the whole
+stack *and* the load generator, 4 client processes × 16 connections, 10 s):
+
+| `GET /{code}` (cached redirect) | req/s | p50 ms | p95 ms | p99 ms | errors |
+|---|---|---|---|---|---|
+| Before: nginx → FastAPI | 1,213 | 38.7 | 141.7 | 224.6 | 0 |
+| After: nginx → Go redirector | TBD | TBD | TBD | TBD | TBD |
+
+For scale, a no-I/O Python endpoint (`/healthz`) did 1,443 req/s in the same "before" run.
+These numbers are lower than the ~4,100 req/s an earlier README reported: that run used another,
+less loaded machine and 8 client processes. Details and the raw tables:
+[results/BENCHMARK.md](results/BENCHMARK.md) · rerun with
+`backend/.venv/bin/python scripts/bench.py http://localhost:8080 10 4 16 --label after`
+against a running stack (without `--label` it only prints).
 
 How the hot path stays fast:
+- **Go fast path for plain links** (`redirector/`, Docker only). nginx sends every short-code
+  path to it. For a `GET` whose Redis cache entry (`l2:{host}:{code}`, see
+  [Redirect cache](#redirect-cache)) is a live link with no password, click limit or threat
+  flag, it records the click and returns the `302` itself; everything else (cache misses,
+  deleted / expired / flagged / protected / limited links, `POST` unlock, `HEAD`, bad hosts,
+  Redis errors or a Redis slower than 100 ms) is reverse-proxied to FastAPI unchanged.
+  Python stays the single source of truth: only it reads the database and writes the cache,
+  and it refills an entry on the next miss. The Go code mirrors the Python rules exactly
+  (Host normalisation, `?src=` / `Referer` parsing, user-agent buckets, `Location` quoting);
+  shared vectors in `testdata/` run against both (`go test` and
+  `backend/tests/test_shared_vectors.py`). Fast-path responses carry `X-Served-By: redirector`.
 - **Redis cache** for code → URL lookups; Postgres is only hit on a cache miss.
-- **Buffered click recording:** a redirect only appends a small click event (one Redis `MULTI`: `RPUSH` the event + `HINCRBY` the pending counter) and returns. A background task drains the buffer every 2s and, in one DB transaction, bulk-inserts the `clicks` analytics rows and bumps each link's `links.clicks` counter once (the drain is a single `MULTI`, so no click is lost or double-counted across workers; flushed on shutdown too).
-- **nginx keeps a keepalive pool to the API.** Without it, load testing exhausted ephemeral ports and ~40% of requests returned 502.
+- **Buffered click recording:** a redirect only appends a small click event (one Redis `MULTI`: `RPUSH` the event + `HINCRBY` the pending counter) and returns. A background task drains the buffer every 2s and, in one DB transaction, bulk-inserts the `clicks` analytics rows and bumps each link's `links.clicks` counter once (the drain is a single `MULTI`, so no click is lost or double-counted across workers; flushed on shutdown too). The Go redirector appends to the same buffer in the same format, so the API must run `CLICK_MODE=buffered` (the Docker default; compose sets it).
+- **Keepalive pools everywhere:** nginx keeps 64 idle connections to each upstream, and the redirector up to 128 to the API. Without them, load testing exhausted ephemeral ports and ~40% of requests returned 502.
 
 ## Architecture
 
 ```
 browser ──► nginx (web)
-             ├─ /, /app, /app/*, /assets/* → static React build (SPA)
-             └─ /api/*, /{code}, /docs     → FastAPI (api) ──► Redis (hot redirects)
-                                                         └──► PostgreSQL (users, links)
+             ├─ /, /app, /app/*, /assets/*      → static React build (SPA)
+             ├─ /api/*, /healthz, /docs, /redoc → FastAPI (api) ──► PostgreSQL (users, links, clicks)
+             │                                     ▲    └─────────► Redis (link cache, click buffer)
+             │                  not a cache hit:   │                  ▲
+             │                  proxied unchanged  │                  │ read the l2: entry,
+             └─ /{code} ──────────────────► Go redirector ────────────┘ append the click
+                                             (cache hit: answers the 302 itself)
 ```
 
-- **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the API as a short code, so all frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
+- **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the Go redirector as a short code (Vercel: straight to the API); exact locations keep `/healthz`, `/docs`, `/redoc` and `/openapi.json` on the API. nginx sets `X-Forwarded-For` to the TCP peer (`$remote_addr`), never appending a client-supplied value, so clients can't choose the IP the per-IP rate limits see; the redirector appends its own peer and the API (uvicorn) takes the leftmost entry. All frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
 
 - **Backend** (`backend/`): Python 3.14, FastAPI, SQLAlchemy 2 async, Postgres / SQLite, Redis / in-memory LRU cache.
 - **Frontend** (`frontend/`): Vite, React 19, TypeScript, plain CSS with the Catppuccin Latte/Mocha palettes (follows system theme).
@@ -433,6 +462,17 @@ docker compose up -d --build
 
 The API container runs `python -m app.init_db` (Alembic `upgrade head`) before starting the workers.
 The app is served on `PORT` (default 8080). Put it behind a TLS-terminating proxy (Caddy, Traefik, Cloudflare) on any VPS.
+Behind such a proxy, nginx's `$remote_addr` is the proxy: enable nginx's `real_ip` module
+(`set_real_ip_from <proxy address>; real_ip_header X-Forwarded-For;`) so rate limits see clients.
+
+Services: `web` (nginx + the React build), `api` (FastAPI), `redirector` (Go, see
+[Performance](#performance)), `db` (PostgreSQL) and `redis`. The redirector is a ~20 MB
+distroless image running as non-root; it is not published (only nginx reaches it), probes
+itself for the container health check (`/redirector -healthcheck`) and drains in-flight
+requests on `SIGTERM`. Its settings: `REDIS_URL`, `API_URL`, `LISTEN_ADDR` (`:8080`) and
+`REDIS_TIMEOUT` (`100ms`, the most a Redis call may add before the request is handed to the API).
+It needs the API's buffered click mode (`CLICK_MODE=buffered`, set in compose). Vercel does not
+use it: there every request goes to FastAPI.
 
 ## Deploy on Vercel
 
