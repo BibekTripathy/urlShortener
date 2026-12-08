@@ -342,6 +342,10 @@ def create_app(
         )
 
     async def cache_link(link: Link) -> None:
+        """Write the link's committed state to the cache (a tombstone once deleted). Every
+        change does this after its commit instead of deleting the key: a redirect that
+        missed the cache just before the change only fills an EMPTY key (cache.add), so it
+        can't put the pre-change entry back (e.g. a link served without its new password)."""
         await cache.set(link_key(link.domain.hostname, link.code), service.cache_entry(link))
 
     async def own_hosts(s: AsyncSession) -> set[str]:
@@ -369,39 +373,47 @@ def create_app(
         per-user budget as single creates. When the budget runs out mid-batch, that item and
         every later valid item fail with status 429; earlier items are still created."""
         hosts = await own_hosts(s)
-        # Hook (feature A): ONE batched threat lookup for every URL in the request, before
-        # the loop (keys match LinkCreate's stripped `url`). Items without a usable URL are
-        # left out here; they fail validation in the loop anyway.
-        urls = [u.strip() for raw in body.items if isinstance(u := raw.get("url"), str)]
-        verdicts = await threats.scan_urls(ctx, [u for u in urls if u])
-        results: list[BulkResult] = []
+        results: list[BulkResult | None] = [None] * len(body.items)
         created: list[tuple[int, Link]] = []
+        # Pass 1: validate and charge the rate limit, item by item, in order.
+        accepted: list[tuple[int, LinkCreate]] = []
         limited = False
         for index, raw in enumerate(body.items):
             try:
                 item = LinkCreate.model_validate(raw)
             except ValidationError as e:
                 err = BulkError(status=422, detail=validation_detail(e))
-                results.append(BulkResult(index=index, ok=False, error=err))
+                results[index] = BulkResult(index=index, ok=False, error=err)
                 continue
             if limited or not await limiter.allow(f"user:{user.id}"):
                 limited = True
                 err = BulkError(status=429, detail="rate limit exceeded")
-                results.append(BulkResult(index=index, ok=False, error=err))
+                results[index] = BulkResult(index=index, ok=False, error=err)
                 continue
+            accepted.append((index, item))
+        # Hook (feature A): ONE batched threat lookup, and only for the items that passed
+        # validation and the rate limit. A rate-limited request must not cost a Safe
+        # Browsing call: the daily API quota is shared by everyone, and once it is spent
+        # every check fails open.
+        verdicts = (
+            await threats.scan_urls(ctx, [item.url for _, item in accepted]) if accepted else {}
+        )
+        # Pass 2: create them, each in its own SAVEPOINT.
+        for index, item in accepted:
             try:
                 link = await new_link(s, user, item, hosts, commit=False, verdicts=verdicts)
             except service.LinkError as e:
                 err = BulkError(status=e.status, detail=e.detail)
-                results.append(BulkResult(index=index, ok=False, error=err))
+                results[index] = BulkResult(index=index, ok=False, error=err)
                 continue
             created.append((index, link))
-            results.append(BulkResult(index=index, ok=True))
+            results[index] = BulkResult(index=index, ok=True)
         await s.commit()
         for index, link in created:
             await cache_link(link)
             results[index].link = to_out(link)
-        return BulkOut(results=results, created=len(created), failed=len(results) - len(created))
+        done = [r for r in results if r is not None]  # every index was filled above
+        return BulkOut(results=done, created=len(created), failed=len(done) - len(created))
 
     @app.get(
         "/api/v1/links/export.csv",
@@ -493,11 +505,14 @@ def create_app(
         link = await owned_link(code, user, s, domain_id)
         changes = body.model_dump(include=body.model_fields_set)
         if "url" in changes:
+            # A new target costs a threat lookup (Safe Browsing quota is per day), so URL
+            # changes share the per-user budget with link creation.
+            if not await limiter.allow(f"user:{user.id}"):
+                raise HTTPException(429, "rate limit exceeded")
             await guard(check_url)(s, changes["url"])
             await guard(threats.check_target)(ctx, changes["url"])  # hook (feature A)
         link = await service.update_link(s, link, changes)
-        # next redirect on that host reloads from the DB
-        await cache.delete(link_key(link.domain.hostname, code))
+        await cache_link(link)  # after the commit, on that host's key
         return to_out(link, await clicks.pending(link.id))
 
     @app.delete("/api/v1/links/{code}", status_code=204)
@@ -505,9 +520,8 @@ def create_app(
         code: str, user: CurrentUser, s: Session, domain_id: DomainParam = None
     ) -> Response:
         link = await owned_link(code, user, s, domain_id)
-        host = link.domain.hostname
         await service.soft_delete_link(s, link)
-        await cache.delete(link_key(host, code))  # the next redirect caches a tombstone -> 410
+        await cache_link(link)  # a tombstone: redirects answer 410 from the cache
         return Response(status_code=204)
 
     @app.get("/api/v1/links/{code}/stats", response_model=LinkStats)
@@ -629,6 +643,10 @@ def create_app(
         # one: that would let anyone register (not prove) a hostname and detach it.
         was_verified = domain.verified_at is not None
         await service.delete_domain(s, domain)
+        # A redirect that missed the cache in the same instant could still re-add one entry
+        # (cache.add on the now-empty key) and keep serving that former link of the owner's
+        # until the TTL. Accepted: rare, harmless (the owner's own target), and writing a
+        # tombstone per link would turn 404 (unknown host) into 410.
         await cache.delete_prefix(link_key(host, ""))
         if was_verified:
             # Hook (feature D): after the response, so a slow Vercel API never delays the

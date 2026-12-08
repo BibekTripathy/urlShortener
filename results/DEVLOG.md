@@ -393,3 +393,82 @@ shows the server's `detail` string on a failed verify.
     plus FastAPI take 259–316 µs. The whole stack went from 1,029–1,097 µs to 448–528 µs.
     p50 latency fell from 30–32 ms to 21–23 ms.
 
+
+## M7 review — independent review findings and fixes (lead)
+
+A fresh reviewer agent read the full diff against `dev`. It reported 10 findings; two
+races were reproduced on PostgreSQL 16. Each finding and what was done about it:
+1. **Cache refill race (medium).** A redirect that missed the cache could write its
+   pre-edit copy back right after a PATCH (new password / limit), a delete or a rescan flag
+   had dropped the key, and serve it for the TTL (1 h). Fix: `Cache.add` (set-if-absent,
+   Redis `SET NX`) on the miss path. Every change writes the committed state with `set`
+   after its commit instead of deleting the key: edit, delete (a tombstone), rescan
+   (`_recache`, re-reads the changed rows) and the unlock's stale-entry path. Domain
+   deletion keeps the prefix delete; the remaining narrow race there is documented in the
+   code.
+2. **A rescan flag on the old URL could survive a URL edit (medium).** PATCH loads the row,
+   spends up to 10 s in the threat check, then sets `flagged_at = None`. If the column was
+   already None when loaded, the ORM leaves it out of the UPDATE. Fix: `flag_modified` on
+   both flag columns when the URL changes.
+3. **Safe Browsing quota (low-medium).** Bulk scanned before rate limiting, and PATCH
+   wasn't rate limited. Fix: bulk validates and charges the limiter first (pass 1), then
+   makes one scan for the accepted items only (pass 2). PATCH charges the per-user budget
+   when it changes the URL.
+4. **Unlock buckets per IPv6 address (low).** Fix: `protect.ip_bucket` (an IPv6 /64, an
+   IPv4-mapped address as IPv4). A per-link global cap was not added: it would let one
+   attacker lock everyone out of a link. The README says so.
+5. **Cubot phones counted as bots (low).** Fix: "cubot" is replaced by a space before the
+   bot test, in Python and Go (RE2 has no lookbehind). New shared vectors.
+6. **Rollout notes (docs).** Old production ignores passwords, limits and flags, and old
+   production edits only drop `l:` keys. Both are now in the README's rollout notes.
+7. **`init_db` could stamp a half-migrated dev DB as head (low).** It now decides on the
+   `links.uses` column. Migration 0006 skips `threat_urls` if `create_all` already made it.
+8. **`reserve_use` trusted a stale cache entry (nit).** Its UPDATE now also requires: not
+   flagged, not expired, and no password (GET path).
+9. Wrong comment ("4th attempt") fixed.
+10. Migration `lock_timeout` lowered from 10 s to 3 s.
+
+Test failures while adding the regression tests (`tests/test_m7_review_fixes.py`):
+- `test_{password_added,limit_added,delete}_during_a_cache_miss_*` (6 cases) and
+  `test_rescan_flag_during_a_cache_miss_is_not_undone`: `sqlite3.OperationalError:
+  database is locked`.
+  - Root cause: the test paused the visitor inside `service.resolve_link`, that is, inside
+    the miss path's open session. On SQLite the deferred transaction's SELECT holds a
+    SHARED lock, so the concurrent PATCH / DELETE / rescan can't get the write lock and
+    gives up after the 5 s busy timeout. Postgres readers don't block writers, so this is
+    the test, not the app.
+  - Fix: pause where the race actually is, after the session has closed and right before
+    the miss path's cache fill (wrap `cache.add`).
+- `test_url_edit_clears_a_flag_committed_after_the_row_was_loaded`: same `database is
+  locked`, for the same reason. The edit session's SELECT kept a SHARED lock while the
+  simulated rescan wrote.
+  - Fix: end the edit session's read transaction after loading. `expire_on_commit=False`
+    keeps the loaded (stale) state, which is exactly what a PATCH works from on Postgres.
+- `test_ip_bucket[203.0.113.7-203.0.113.7]`: `AttributeError: 'IPv4Address' object has no
+  attribute 'ipv4_mapped'`.
+  - Root cause: a real bug in the new `ip_bucket`. Only `IPv6Address` has `ipv4_mapped`.
+  - Fix: branch on the version first.
+- `test_bulk_keeps_item_order_and_scans_only_accepted_items`: item 2 got 429 instead of
+  being created.
+  - Root cause: a wrong assumption in the test. `"nope"` passes the schema (it's a
+    string), so it is charged to the rate limit and only then rejected by `validate_url`
+    with a 422, as before this change.
+  - Fix: use a schema-invalid item (`{"url": ""}`).
+- `test_unlock_attempts_from_one_ipv6_64_share_a_bucket`: `no such table: domains`.
+  - Root cause: `VERCEL=true` (needed so `client_ip` reads `X-Real-IP`) switches
+    `AUTO_CREATE_TABLES` off by default.
+  - Fix: pass `auto_create_tables=True`.
+- `test_unlock_attempts_from_one_ipv6_64_share_a_bucket` (second run): 422 `alias must be
+  3-32 chars`.
+  - Root cause: the test's alias `v6` is two characters (the same slip as in the foundation
+    tests).
+  - Fix: alias `ipv6`.
+- Full suite after the cache fix, 5 failures: `test_domains.py::test_cache_isolation_and_targeted_invalidation`,
+  `test_edit_delete.py::{test_edit_url_applies_to_next_redirect, test_edit_with_redis_cache,
+  test_delete_returns_410_even_when_cached}` and
+  `test_threats.py::test_rescan_flags_and_unflags_and_invalidates_cache`. Each asserted
+  that the cache key is gone (`is None`) after an edit / delete / rescan.
+  - Root cause: expected drift. These writers now store the committed state (the new URL, a
+    tombstone, the flagged entry) instead of deleting the key; that is the fix for finding 1.
+  - Fix: assert the cached entry IS the new state, which is a stronger check than "gone".
+    The other host's key staying untouched is still asserted.

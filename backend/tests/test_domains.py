@@ -328,19 +328,20 @@ async def test_cache_isolation_and_targeted_invalidation(auth_client, dns):
     assert (await auth_client.get("/promo", headers=on("evil.example"))).status_code == 404
     assert await cache.get("evil.example:promo") is None
 
-    # editing the custom link invalidates only its host's key
+    # editing the custom link rewrites only its host's key (with the new state)
     r = await auth_client.patch(f"{LINKS}/promo?domain_id={d['id']}",
                                 json={"url": "https://custom2.example/"})
     assert r.status_code == 200 and r.json()["domain"] == HOST
-    assert await cache.get(f"{HOST}:promo") is None
+    assert (await cache.get(f"{HOST}:promo"))[0] == "https://custom2.example/"
     assert (await cache.get("sho.rt:promo"))[0] == "https://main.example/"
     assert (await auth_client.get("/promo", headers=on(HOST))).headers["location"] \
         == "https://custom2.example/"
 
-    # deleting it: tombstone on that host only
+    # deleting it: tombstone on that host only (written by the delete itself)
     r = await auth_client.delete(f"{LINKS}/promo?domain_id={d['id']}")
     assert r.status_code == 204
-    assert await cache.get(f"{HOST}:promo") is None
+    assert await cache.get(f"{HOST}:promo") == TOMBSTONE
+    assert (await cache.get("sho.rt:promo"))[0] == "https://main.example/"
     assert (await auth_client.get("/promo", headers=on(HOST))).status_code == 410
     assert await cache.get(f"{HOST}:promo") == TOMBSTONE
     assert (await auth_client.get("/promo")).headers["location"] == "https://main.example/"

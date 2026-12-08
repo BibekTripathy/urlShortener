@@ -355,7 +355,8 @@ async def test_rescan_flags_and_unflags_and_invalidates_cache(tc, sources):
     summary = await cron(tc)
     assert summary == {"feed_rows": 1, "scanned": 2, "flagged": 1, "unflagged": 0,
                        "errors": [], "partial": False}
-    assert await tc.app.state.cache.get(key) is None  # dropped after the commit
+    # rewritten after the commit with the flagged state (not just dropped: see cache.py)
+    assert (await tc.app.state.cache.get(key)).flagged is True
     row = await link_row(tc.app, "victim")
     assert row.flagged_at is not None and row.flag_reason == "URLhaus: malware_download"
     assert (await tc.get("/victim")).status_code == 403
@@ -370,7 +371,7 @@ async def test_rescan_flags_and_unflags_and_invalidates_cache(tc, sources):
     assert (await tc.get("/victim")).status_code == 403  # re-cache the flagged entry
     summary = await cron(tc)
     assert (summary["flagged"], summary["unflagged"]) == (0, 1)
-    assert await tc.app.state.cache.get(key) is None
+    assert (await tc.app.state.cache.get(key)).flagged is False
     row = await link_row(tc.app, "victim")
     assert (row.flagged_at, row.flag_reason) == (None, None)
     assert (await tc.get("/victim")).status_code == 302
