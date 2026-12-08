@@ -472,3 +472,12 @@ Test failures while adding the regression tests (`tests/test_m7_review_fixes.py`
     tombstone, the flagged entry) instead of deleting the key; that is the fix for finding 1.
   - Fix: assert the cached entry IS the new state, which is a stronger check than "gone".
     The other host's key staying untouched is still asserted.
+
+## M8: CHECKLIST clean-up
+
+Bug fix 4: stale items in CHECKLIST.md after PR #1 merged into `dev` (`51a7bef`). Checked each
+against the code and DEVLOG; no code changed.
+- `/apple` check (M7 C): ticked, verified in the compose smoke (`/apple` → 404 JSON from the API).
+- `optional_user` (M1a): does not exist; only `current_user` is in `main.py`. Wording corrected.
+- "PR into `dev`": ticked, merged as PR #1.
+- Email: Google SMTP → Resend, marked (M8). VPS and Caddy stay open.

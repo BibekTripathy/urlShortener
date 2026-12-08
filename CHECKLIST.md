@@ -54,7 +54,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 **nginx**
 - [x] Add `location = /app` with `try_files … /index.html` + `Cache-Control: no-cache`
 - [x] Add `location ^~ /app/` the same way (NOT bare `^~ /app` — would swallow `/apple`)
-- [ ] Manually check `/apple`-style short code still hits the API _(not run: no Docker daemon/nginx available locally; by nginx precedence `/apple` matches neither `= /app` nor `^~ /app/`, so it still falls to the short-code regex — verify on next `docker compose up`)_
+- [x] Manually check `/apple`-style short code still hits the API _(done in M7 C compose smoke: `/apple` → 404 JSON from the API; see DEVLOG "M7 C")_
 - [x] Finish: green checks, README, commit
 
 ---
@@ -77,7 +77,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Password hash/verify with Argon2 in a thread; length 8–128
 - [x] JWT encode/decode (HS256, `sub`, `exp`)
 - [x] Cookie helper: `shrt_session`, httpOnly, SameSite=Lax, Path=/, Secure per config
-- [x] `current_user` / `optional_user` dependencies
+- [x] `current_user` dependency (`backend/app/main.py`; no separate `optional_user` exists)
 - [x] CSRF check: cookie-auth mutating requests need `X-Requested-With: XMLHttpRequest` else 403
 
 **Endpoints**
@@ -288,11 +288,11 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] `./scripts/run_tests.sh` green: backend, frontend, redirector (go test)
 - [x] Docker compose smoke on the merged stack: Go fast path, password unlock and one-time links through the redirector, bot previews, cron endpoint off, clicks flushed, X-Forwarded-For spoofing closed; CI smoke extended with the password / one-time steps
 - [x] Independent review of the full diff vs `dev`: 10 findings. Each is fixed or documented, with regression tests in `backend/tests/test_m7_review_fixes.py` (see DEVLOG "M7 review")
-- [ ] PR into `dev` (not merged)
+- [x] PR into `dev` (merged as PR #1, merge commit `51a7bef`)
 
 ---
 
 ## After M6 — Deploy
 - [ ] VPS + docker compose
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)
-- [ ] Google SMTP: email verification (`email_verified_at`) and password reset
+- [ ] Email via Resend (M8): email verification (`email_verified_at`) and password reset
