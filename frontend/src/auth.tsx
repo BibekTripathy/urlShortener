@@ -27,17 +27,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => api.setUnauthorizedHandler(null)
   }, [navigate, location.pathname])
 
-  const login = useCallback(async (c: Credentials) => {
-    const u = await api.login(c)
+  // Login, register and the MFA step return only the identity; the account flags (verified,
+  // 2FA, admin) live on /me, so every successful sign-in ends with a refresh from there.
+  const refresh = useCallback(async () => {
+    setUser(await api.me())
+  }, [])
+
+  const signedIn = useCallback(async () => {
+    const u = await api.me()
     setUser(u)
     return u
   }, [])
 
+  const login = useCallback(async (c: Credentials) => {
+    const res = await api.login(c)
+    return 'mfa_required' in res ? null : signedIn()
+  }, [signedIn])
+
+  const loginMfa = useCallback(async (code: string) => {
+    await api.loginMfa(code)
+    return signedIn()
+  }, [signedIn])
+
   const register = useCallback(async (c: Credentials) => {
-    const u = await api.register(c)
-    setUser(u)
-    return u
-  }, [])
+    await api.register(c)
+    return signedIn()
+  }, [signedIn])
 
   const logout = useCallback(async () => {
     try {
@@ -47,6 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const value = useMemo(() => ({ user, login, register, logout }), [user, login, register, logout])
+  const value = useMemo(
+    () => ({ user, login, loginMfa, register, logout, refresh }),
+    [user, login, loginMfa, register, logout, refresh],
+  )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

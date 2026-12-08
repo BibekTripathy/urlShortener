@@ -19,10 +19,13 @@ type Reply = [number, unknown] | ((url: string, init: RequestInit) => [number, u
 
 /**
  * Stub fetch with a route table keyed by "METHOD /path" (query string ignored).
- * `GET /api/v1/auth/me` defaults to 401 (logged out) unless overridden.
+ * `GET /api/v1/auth/me` defaults to 401 (logged out) and `GET /api/v1/keys` to an empty list
+ * (the Settings page always loads it) unless overridden.
  */
 export function mockApi(routes: Record<string, Reply> = {}) {
-  const table: Record<string, Reply> = { 'GET /api/v1/auth/me': [401, { detail: 'not authenticated' }], ...routes }
+  const table: Record<string, Reply> = {
+    'GET /api/v1/auth/me': [401, { detail: 'not authenticated' }], 'GET /api/v1/keys': [200, []], ...routes,
+  }
   const fn = vi.fn(async (url: string, init: RequestInit = {}) => {
     const key = `${(init.method ?? 'GET').toUpperCase()} ${url.split('?')[0]}`
     const entry = table[key]
@@ -59,3 +62,28 @@ export const mkKey = (id: number, extra: Record<string, unknown> = {}) => ({
   created_at: '2026-01-01T00:00:00Z', last_used_at: null, expires_at: null, revoked_at: null,
   ...extra,
 })
+
+// ---- M8 A: account security mocks ----
+
+type AccountReply = [number, unknown] | ((url: string, init: RequestInit) => [number, unknown])
+
+/**
+ * Routes for a sign-in flow: `GET /auth/me` answers 401 until `signInKey` (e.g.
+ * "POST /api/v1/auth/login") has been called, then 200 with `me`. This mirrors the real
+ * app, where login returns only the identity and the account flags come from /me.
+ */
+export function signInFlow(
+  signInKey: string, reply: [number, unknown], me: Record<string, unknown> = user,
+): Record<string, AccountReply> {
+  let signedIn = false
+  return {
+    [signInKey]: () => { signedIn = true; return reply },
+    'GET /api/v1/auth/me': () => (signedIn ? [200, me] : [401, { detail: 'not authenticated' }]),
+  }
+}
+
+/** The identity login / register / the MFA step return. */
+export const basicUser = { id: user.id, email: user.email, created_at: user.created_at }
+
+/** A /me body for an account whose email is not verified yet (verification is required). */
+export const unverifiedUser = { ...user, email_verified: false, verification_required: true }

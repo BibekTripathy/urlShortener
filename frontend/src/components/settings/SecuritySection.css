@@ -1,0 +1,8 @@
+.security { margin-bottom: 32px; }
+.security .card { margin-bottom: 16px; max-width: 520px; }
+.security h3 { margin: 0; font-size: 16px; }
+.security .qr { background: #fff; padding: 8px; border-radius: 8px; align-self: flex-start; }
+.security code { font-size: 13px; background: var(--bg); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+.security .recovery { list-style: none; margin: 0; padding: 0; display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.security .recovery code { display: block; padding: 6px 10px; }

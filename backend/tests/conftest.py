@@ -166,3 +166,14 @@ async def link_id(app, code: str, domain_id: int | None = None) -> int:
         return await s.scalar(select(Link.id).where(
             Link.code == code, Link.domain_id == (domain_id or app.state.primary_domain_id)
         ))
+
+
+# ---- M8 A ----
+
+async def register_verified(client, mail, email: str = "user@example.com") -> str:
+    """Register `email`, confirm it through the emailed link, return the session token.
+    Needs a client built with a RecordingSender (`strict_client` + `mail`)."""
+    token = await register(client, email)
+    r = await client.post("/api/v1/auth/verify-email", json={"token": mail.token("verify")})
+    assert r.status_code == 200, r.text
+    return token

@@ -523,9 +523,44 @@ Failures (recorded before fixing):
   - Fix: the expected lists now include Settings. The Admin link is covered separately in
     `src/M8Routes.test.tsx`: it shows only for admins.
 
-## M8 A
+## M8 A — account security
 
-TODO(agent A)
+### Failure 1: `test_concurrent_submissions_of_one_code_succeed_once`
+
+- Error: `sqlite3.OperationalError: database is locked` on the replay-guard
+  `UPDATE users SET totp_last_step=? ... WHERE totp_last_step IS NULL OR totp_last_step < ?`.
+- Root cause: a test bug, not a production bug. Each concurrent attempt first did
+  `s.get(User, 1)` and then the UPDATE in the SAME SQLite transaction. SQLite refuses to
+  upgrade a read transaction to a write one while another writer is active (it answers
+  SQLITE_BUSY immediately to avoid a deadlock). Production code runs the UPDATE as the first
+  statement of its transaction, and Postgres row locks would simply serialise the writers.
+- Fix: load the user once, outside the race, and give every attempt a fresh session whose first
+  statement is the guarded UPDATE.
+
+### Failure 2 (merge, lead): 4 tests in `SecuritySection.test.tsx` after merging A onto B
+
+- Tests: change password → "checks the new password locally", "shows a wrong current password
+  without logging out"; two-factor → "keeps 2FA off and shows the error on a wrong code", "shows
+  a wrong password or code on disable". Each passed on A's branch alone.
+- Error: `Found multiple elements with the role "alert"`, plus `unmocked request: GET /api/v1/keys`.
+- Root cause: an interaction between the two branches, not a bug in either. A's tests render the
+  whole `/app/settings` page; after the merge that page also mounts B's `ApiKeysSection`, which
+  loads `GET /api/v1/keys`. The tests did not mock that call, so the keys section showed its own
+  error alert next to the one the test was checking.
+- Fix: `mockApi` answers `GET /api/v1/keys` with an empty list by default (like the existing
+  `/auth/me` default), so any test that renders the Settings page gets a quiet keys section.
+  Tests that care about keys still override it.
+
+### Notes (no failures)
+
+- `ensure_verified` has one fixed message ("verify your email address to create links, domains
+  or API keys") instead of one per call site: its signature carries no action and `access.py`
+  (not owned by A) calls it.
+- `UserOut` keeps its M7 shape; the SPA reads the account flags from `/me` after login, register
+  and the MFA step (`auth.tsx`). `useAuth.ts` (the context type) changed with it: `login` now
+  resolves to `null` when a second step is needed, and `refresh` / `loginMfa` were added.
+- The forgot-password background task catches and logs its own failures instead of reusing
+  `email.send_in_background`: it needs a database session and the send in one task.
 
 ## M8 B
 
@@ -550,6 +585,19 @@ TODO(agent A)
 - **Fix:** the helper takes the alias per user; the second user's link gets another code.
   (Follow-on: `test_key_only_sees_its_owners_links` then expected 0 links for a user who now
   has one; it asserts the list is exactly that user's own link instead.)
+
+### Failure 3 (merge, lead): `test_unverified_owner_cannot_create_links_with_a_key` after merging A
+
+- **Symptom:** `assert 403 == 201` on `POST /api/v1/keys`, the step that creates the key the
+  test then uses. Passed on B's branch alone.
+- **Root cause:** a stale assumption in the test, not a product bug. B wrote it while
+  `verification.ensure_verified` was still the foundation's no-op, and monkeypatched in a fake
+  policy for the link step only. A made the policy real, and key creation is itself a
+  `verified=True` route, so under `strict_client` an unverified user is now refused one step
+  earlier (correctly: "verify your email address to create links, domains or API keys").
+- **Fix:** the test uses A's real policy instead of the fake: verify the owner, create the key,
+  then clear `email_verified_at` and check the key is refused on `POST /links` with 403. That
+  still proves the point of the test: `verified=True` routes check the key's OWNER.
 
 ## M8 C
 

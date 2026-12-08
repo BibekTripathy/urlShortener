@@ -270,6 +270,53 @@ class DomainList(BaseModel):
 
 # ---- M8 A ----
 
+class MfaRequiredOut(BaseModel):
+    """Login step one for an account with 2FA: no session yet, finish at /auth/login/mfa."""
+
+    mfa_required: bool = True
+
+
+class MfaLoginIn(BaseModel):
+    code: str = Field(min_length=6, max_length=32)  # 6 digits, or a recovery code
+
+
+class VerifyEmailIn(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+
+
+class ForgotPasswordIn(_Credentials):
+    """Only the (normalised, validated) email."""
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class TotpSetupOut(BaseModel):
+    secret: str  # for manual entry when the QR cannot be scanned
+    otpauth_uri: str
+    qr_data_uri: str
+
+
+class TotpEnableIn(BaseModel):
+    code: str = Field(min_length=6, max_length=6)
+
+
+class TotpEnableOut(BaseModel):
+    recovery_codes: list[str]  # shown once
+
+
+class TotpDisableIn(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=32)  # TOTP or recovery code
+
+
 # ---- M8 B ----
 
 class ApiKeyCreate(BaseModel):
