@@ -236,7 +236,39 @@ _(feature B: test failures and notes go here)_
 
 ## M7 C — Go redirect service
 
-_(feature C: test failures and notes go here)_
+### CI docker smoke test (new step) — "first redirect is a cache miss" could never fail
+- Error: none reported, which was the problem. Found while reviewing the new smoke steps: the
+  check `! grep -qi '^x-served-by:' <<<"$h1"` runs under `bash -e`, and bash ignores errexit
+  for a command negated with `!`, so the step passed whatever the response said (my first local
+  smoke run used the same line).
+- Root cause: test bug (shell semantics), not an app bug.
+- Fix: `test "$(grep -ci '^x-served-by:' <<<"$h1")" = 0`, which does fail the step. Re-ran the
+  smoke steps against the stack: the first redirect has no `X-Served-By` (Python answered the
+  miss), the second has it.
+
+Notes: built `redirector/`, a Go 1.24 service (net/http, httputil.ReverseProxy,
+go-redis v9.22, tests on miniredis) that serves `GET /{code}` for live plain links from the
+`l2:` cache and proxies everything else to FastAPI; Docker only (Vercel unchanged). Parity
+with Python is enforced by shared vectors in `testdata/` (59 user agents, 44 hosts, 63
+src/referrer cases, 20 Location quotings, 17 cache entries, the click event JSON and Python's
+whitespace set), run by both `go test` and `tests/test_shared_vectors.py` (the UA table moved
+there from `test_analytics.py`). Expected values come from Python 3.14 (the Docker runtime);
+3.14 tightened `urlsplit` (IPvFuture must start with a lower-case `v`), so 2 rows are
+`py314` and skip on 3.13. `useragent.py` now compiles its patterns with `re.ASCII` (Python's
+Unicode `\b` differs from RE2's ASCII `\b`, e.g. `Operaé`); no change for ASCII user agents.
+Extra checks run once, not committed: a differential fuzz of the Go ports against Python 3.14
+(120k random host / query+referrer / UA / URL cases plus 60k bracket-heavy IPv6 hosts):
+0 differences; mutation checks (first-instead-of-last `src`, Go's `unicode.IsSpace`, no `%`
+check in IPv6 zones) each turn the vector tests red. Also fixed in nginx: `X-Forwarded-For`
+is now `$remote_addr` (was `$proxy_add_x_forwarded_for`, letting clients pick the IP the
+per-IP rate limits see); verified with 12 logins carrying 12 different spoofed headers: the
+11th is `429`. go test: 43 tests pass (vet, gofmt clean, `-race` clean); pytest 466 passed +
+2 skipped on 3.13, 468 passed on 3.14; ruff clean. Compose (`shrtc`): all five services
+healthy (redirector via `/redirector -healthcheck`, 18 MB image, nonroot), smoke steps pass
+(miss → proxied 302, hit → `X-Served-By: redirector` 302, `POST /<code>` → 405 from the
+API, `/healthz` from the API, `/apple` 404 JSON, clicks = 2 in the DB), `docker stop` exits
+0 in 0.14 s. Sanity bench only (5 s, CPU shared with other jobs, not a result): 0 errors,
+100% of redirects on the fast path, clicks recorded = requests + warm-up exactly.
 
 ## M7 D — Auto-attach custom domains to Vercel
 
