@@ -87,3 +87,13 @@ export const basicUser = { id: user.id, email: user.email, created_at: user.crea
 
 /** A /me body for an account whose email is not verified yet (verification is required). */
 export const unverifiedUser = { ...user, email_verified: false, verification_required: true }
+
+// ---- M8 D: abuse reports and the admin queue ----
+export const adminUser = { ...user, is_admin: true, totp_enabled: true }
+
+export const mkReportGroup = (code: string, extra: Record<string, unknown> = {}) => ({
+  host: 'sho.rt', code, link_id: 7, short_url: `http://sho.rt/${code}`, url_host: 'evil.example',
+  owner_email: 'owner@example.com', count: 2, categories: { phishing: 2 },
+  first_at: '2026-01-01T00:00:00Z', last_at: '2026-01-02T00:00:00Z', disabled: false,
+  sample_details: ['fake login page'], ...extra,
+})

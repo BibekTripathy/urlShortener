@@ -605,7 +605,44 @@ TODO(agent C)
 
 ## M8 D
 
-TODO(agent D)
+Public abuse reports and admin moderation. Logic lives in `moderation.py`; `routes_reports.py`
+and `routes_admin.py` are thin. Choices worth remembering:
+- `unlock_page` gained an optional `report_url` argument and its four call sites pass
+  `moderation.report_page_url(...)`, because the page has no settings or request of its own.
+- The 403 page and the unlock page use `BASE_URL` for the report link (the SPA is hidden on custom hosts).
+- `submit_report` closes its read transaction before the INSERT (see the SQLite failure below).
+- `test_threats.test_flagged_redirect_serves_inert_disabled_page` was adjusted for the new anchor.
+
+### Failure: `test_flagged_redirect_serves_inert_disabled_page` (test_threats.py)
+- **Root cause:** the test asserted `"href" not in body` to prove the 403 page offers no way
+  to the target. M8 D adds a "Report this link" anchor to that page (and to the unlock page),
+  so the page legitimately contains one `href`. The invariant the assertion protects ("no link
+  to the destination") is unchanged.
+- **Fix:** the test now asserts the only `href` is the report page on BASE_URL and that the
+  destination text still never appears.
+
+### Failure: `test_concurrent_duplicate_reports_store_one_row_and_both_get_202`
+- **Symptom:** `sqlite3.OperationalError: database is locked` from the report INSERT when
+  five identical reports arrive at once (SQLite only; PostgreSQL gives the unique violation
+  the code expects).
+- **Root cause:** `fix_sqlite_transactions` makes every session transaction an explicit
+  deferred `BEGIN`. `submit_report` first ran two SELECTs (host check, link lookup), which
+  took a SHARED lock, and then INSERTed. Two connections each holding SHARED and both trying
+  to upgrade to RESERVED is a deadlock, so SQLite returns SQLITE_BUSY immediately and the
+  busy timeout never applies. The dedupe constraint was never reached.
+- **Fix:** end the read-only transaction (`await s.rollback()`) after the lookups and before
+  the INSERT, so the write starts a fresh transaction that simply queues behind the other
+  writer; the loser then hits `uq_reports_dedupe`, is caught as `IntegrityError` and still
+  gets 202. Holding no read lock across a write is good practice on PostgreSQL too.
+
+### Failures while writing the D tests (test-side, no app bug)
+- `disable ... idempotent`: the first disable response serialised `disabled_at` as aware
+  (`...Z`), the second as the naive value SQLite returns. Root cause: the route returned the
+  raw attribute. Fix: both responses go through `models.as_utc`.
+- `disable ... redis cache`: the test grepped the raw JSON for `"f":0`; the cache writes
+  `false`/`true`. Root cause: wrong assumption in the test. Fix: parse the JSON.
+- Password-link tests got 404: alias `pw` is below the 3-character minimum, so the link was
+  never created. Fix: alias `pwl`.
 
 ## M8 E
 

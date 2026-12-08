@@ -616,8 +616,54 @@ XSS. The first-party UI uses the cookie.
 
 ## Abuse reports and moderation (D)
 
-TODO(agent D): privacy stance for `ip_hash`, honeypot, per-day dedupe, the admin 2FA gate, the disabled-link cache fold (see [M8 rollout notes](#m8-rollout-notes)), endpoint table.
+Anyone can report a short link; only an admin can act on a report.
 
+| Method | Path | Auth | Result |
+|---|---|---|---|
+| `POST` | `/api/v1/reports` | public (no cookie, no CSRF header) | `{short_url, category: phishing\|malware\|spam\|illegal\|other, details?: ≤1000, reporter_email?, website?}` → `202 {}` for every well-formed request · `422` schema errors only · `429` rate limited |
+| `GET` | `/api/v1/admin/reports?status=open\|dismissed\|actioned&limit&cursor` | admin + 2FA | `200 {groups: [{host, code, link_id, short_url, url_host, owner_email, count, categories, first_at, last_at, disabled, sample_details}], next_cursor}`, grouped by link, newest activity first |
+| `GET` | `/api/v1/admin/reports/{host}/{code}` | admin + 2FA | `200 {reports: [...], link: {...} \| null}` |
+| `POST` | `/api/v1/admin/reports/dismiss` | admin + 2FA | `{host, code}` → `200 {updated}` |
+| `POST` | `/api/v1/admin/links/{id}/disable` | admin + 2FA | `{reason: 1..255}` → `200 {link_id, disabled_at}` · `404` · idempotent (keeps the first timestamp and reason, no second email) |
+| `POST` | `/api/v1/admin/links/{id}/enable` | admin + 2FA | `200 {link_id}` · `404` |
+
+Admin endpoints are cookie-only (an API key gets `401`), need the CSRF header on `POST`, and answer
+`403 "admin only"` or `403 "admin access requires two-factor authentication"`.
+
+- **Always 202.** The endpoint never says whether the code exists, was already reported, or was dropped, so
+  it cannot be used to probe for links. Dropped silently: a filled honeypot, a URL that is not `http(s)`
+  with a single path segment, and any host that is not ours (the primary host, its aliases or a verified
+  custom domain). Reports about unknown codes are kept with `link_id` NULL so moderators still see abuse
+  aimed at typos and deleted links. Only a malformed body (bad category, details over 1000) gets `422`.
+- **Honeypot.** The form has a hidden `website` input (`aria-hidden`, off-screen, `tabIndex -1`). People
+  never fill it; form-filling bots do, and their report is discarded with the usual 202.
+- **Privacy: no raw IPs.** The limiter and the dedupe use `protect.ip_bucket` (IPv4 address, IPv6 `/64`).
+  Only `HMAC-SHA256(key derived from SECRET_KEY for "report-ip-v1", bucket)` is stored in `reports.ip_hash`:
+  enough to say "this network already reported this link today", useless for identifying anyone without the
+  server secret. The optional reporter email is stored as given and shown only to admins.
+- **Dedupe.** `UNIQUE (host, code, ip_hash, report_day)` decides, not a check-then-insert, so concurrent
+  duplicates are safe: the loser's `IntegrityError` is caught and it still gets 202. Different links, or the
+  same link on another day, are separate reports.
+- **Rate limit.** `REPORT_RATE_LIMIT_PER_HOUR` (default 10) per network bucket, charged on every call
+  including dropped ones.
+- **Admins and the 2FA gate.** `users.is_admin` is derived from `ADMIN_EMAILS` at startup and at every
+  login, in both directions: removing an address demotes that user (see the config table). Admin endpoints
+  also require `totp_enabled_at`, because an admin session can take down anyone's links and a stolen
+  password alone must not be enough. A first admin enables 2FA in Settings (no email needed), then uses the
+  queue; the page links to Settings when it gets the 2FA `403`.
+- **Disabling.** Sets `links.disabled_at` / `disabled_reason`, not `flagged_at`: the daily threat rescan
+  mirrors the feeds and would clear a flag it did not set (a test pins that it neither sets nor clears
+  `disabled_at`). Open reports of the link become `actioned`. Visitors get the 403 "disabled by a moderator"
+  page (no reason shown); the owner gets an email with the reason and "contact the operator to appeal"
+  (HTML-escaped, sent in the background, a failed send never changes the response). Editing the URL never
+  clears a disable and owners have no endpoint to re-enable. Owners see a "Disabled by moderator" badge.
+- **Cache.** The disabled state is folded into the cache entry's existing flagged bit (`f`), so the Go
+  redirector needs no change. Disable and enable rewrite the entry immediately with `set`
+  (`resolve.cache_link`), so a live redirect flips to the 403 page at once with both the Redis and the
+  in-process cache. See the [M8 rollout notes](#m8-rollout-notes) for the caveat while production still runs
+  M7 code, and `reserve_use` / unlock, which re-check `disabled_at` in SQL instead of trusting the cache.
+- **Report links.** The 403 page and the password page link to `{BASE_URL}/app/report?url=<short url>`,
+  built from `BASE_URL` and not the request host, because the SPA is not served on custom domains.
 ## Logs and metrics (E)
 
 TODO(agent E): log fields, request IDs, redaction policy, `/metrics` and why Vercel relies on logs, a compose scrape example, the multiprocess caveat, the Go request ID.

@@ -333,7 +333,16 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] TODO(agent C)
 
 ### M8 D reports and moderation
-- [ ] TODO(agent D)
+- [x] `POST /api/v1/reports`: always 202, honeypot, foreign hosts dropped, unknown codes kept with `link_id` NULL
+- [x] No raw IPs: `ip_hash` is an HMAC of the network bucket; per-day dedupe through the unique constraint (concurrent duplicates tested)
+- [x] Rate limit per network bucket (429)
+- [x] Admin API (`/api/v1/admin`): cookie-only, `is_admin` and 2FA required, grouped queue, detail, dismiss, disable (reason), enable
+- [x] Disable uses `disabled_at` / `disabled_reason`; the threat rescan neither sets nor clears it; URL edits keep it; owners cannot re-enable
+- [x] Redirect flips to the 403 page immediately (Redis and memory cache); disabled password and limited links stay refused
+- [x] 403 and unlock pages link to the report page on `BASE_URL` (also from custom hosts)
+- [x] Owner email (escaped, background, failures swallowed)
+- [x] Frontend: Report page, admin queue, "Disabled by moderator" badge
+- [ ] Manual: disable a link from a preview deployment and re-run Disable after promotion (cache caveat, README rollout notes)
 
 ### M8 E logs and metrics
 - [ ] TODO(agent E)

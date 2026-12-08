@@ -10,21 +10,29 @@ const LOCK = (
 )
 
 /**
- * Access indicators for one of my links (M7 feature B), shown in the dashboard row and on
- * the stats page:
+ * Access indicators for one of my links (M7 feature B, plus M8 D), shown in the dashboard row
+ * and on the stats page:
  * - a lock when visitors must enter a password (the password itself is never returned);
  * - "3/5 uses" when the link has a click limit, in the danger colour once it is used up
- *   (from then on visitors get 410 Gone).
+ *   (from then on visitors get 410 Gone);
+ * - "Disabled by moderator" when an admin took the link down after an abuse report. Owners
+ *   cannot undo it, so the tooltip carries the moderator's reason and where to appeal.
  * Renders nothing for an ordinary link.
  */
 export function AccessBadges({ link }: { link: Link }) {
   const max = link.max_clicks
-  if (!link.has_password && max === null) return null
+  if (!link.has_password && max === null && !link.disabled) return null
   // `uses` can exceed max_clicks when the limit was lowered after visits (never reset):
   // show the real numbers, the link is simply used up.
   const usedUp = max !== null && link.uses >= max
   return (
     <>
+      {link.disabled && (
+        <span className="badge danger"
+          title={`${link.disabled_reason ?? 'No reason given'}. Contact the operator to appeal.`}>
+          Disabled by moderator
+        </span>
+      )}
       {link.has_password && (
         // role="img" + aria-label: an icon-only badge still has a name for screen readers;
         // title gives sighted users the same words on hover.

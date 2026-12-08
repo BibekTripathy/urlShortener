@@ -185,7 +185,7 @@ API keys UI. See README `### API keys (B)`.
 TODO(agent C): Go command-line tool using an API key.
 
 ### M8 D reports and moderation
-TODO(agent D): public abuse reports, admin triage, disable / enable links.
+Public `POST /api/v1/reports` (always 202, honeypot, HMAC'd network bucket, per-day dedupe by unique constraint, per-bucket limiter), admin queue under `/api/v1/admin` gated on `is_admin` and 2FA, disable / enable through `links.disabled_*` with an immediate cache rewrite and an owner email, the "disabled by a moderator" 403 page and the report links, and the SPA Report page, admin queue and badge. Logic in `moderation.py`; routes stay thin.
 
 ### M8 E logs and metrics
 TODO(agent E): structured logs, request IDs, Prometheus `/metrics`.
