@@ -162,3 +162,30 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 ## After M6
 
 Deploy: VPS + docker compose, Caddy in front for TLS (including on-demand TLS for custom domains), Google SMTP for email verification and password reset.
+
+## M8 — Accounts, API keys, abuse reports, logs and metrics, CLI
+
+Branch `feat/m8-accounts-api-abuse`. A shared foundation lands first (data model, settings,
+`access.py`, `email.py`, `crypto.py`, stub routers, no-op observability hooks), so the feature
+agents then work in separate files against fixed seams.
+
+### M8 foundation
+Migration `0007` (additive, PostgreSQL-checked), settings, `access.py` / `email.py` / `crypto.py`, auth routes moved to `routes_auth.py`, stub routers, disabled links folded into the cache flag, observability hooks placed, nginx `/metrics` and request ID, docs skeleton. Behaviour of every existing flow is unchanged.
+
+### M8 A account security
+TODO(agent A): email verification, password reset and change, TOTP 2FA with recovery codes, session invalidation.
+
+### M8 B API keys
+TODO(agent B): `shrt_<prefix>_<secret>` keys with scopes, Bearer auth on the link endpoints only, key management UI.
+
+### M8 C CLI
+TODO(agent C): Go command-line tool using an API key.
+
+### M8 D reports and moderation
+TODO(agent D): public abuse reports, admin triage, disable / enable links.
+
+### M8 E logs and metrics
+TODO(agent E): structured logs, request IDs, Prometheus `/metrics`.
+
+### M8 bug fixes
+TODO: flaky test (BF1), rate limiter memory bound and sliding window (BF2, BF3).

@@ -292,6 +292,42 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 
 ---
 
+## M8 — Accounts, API keys, abuse reports, logs and metrics, CLI
+
+### M8 foundation
+- [x] Migration `0007`: users (verification, password change, admin, TOTP), links (`disabled_at` / `disabled_reason`), tables `api_keys`, `user_tokens`, `recovery_codes`, `reports`; additive only, `lock_timeout` on PostgreSQL, `has_table` guards, backfill `email_verified_at = created_at`
+- [x] `init_db`: `users.email_verified_at` is the sentinel (M7 create_all DB → stamp `0006`, then upgrade)
+- [x] Proven on real PostgreSQL 16: 0005 → 0006 → 0007 with data, backfill, M7-style INSERTs, model/migration diff `[]`, downgrade to 0006 and back
+- [x] Settings and constants for email, admins, metrics, TOTP issuer; compose passthroughs; blank (`${X:-}`) values mean unset
+- [x] `crypto.py` (HKDF subkeys, Fernet, HMAC), `email.py` (Resend / console senders, `build`, `send_in_background`; console never logs bodies)
+- [x] `access.py`: `Principal`, cookie session with CSRF, `iat` vs `password_changed_at` (second-resolution floor), `require_link_scope` (signature frozen for B), `RequireUser` / `RequireVerifiedUser`; `verification.ensure_verified` no-op contract
+- [x] `main.py`: auth routes moved to `routes_auth.py` unchanged; stub routers (`routes_account`, `routes_keys`, `routes_reports`, `routes_admin`); `cache_link` moved to `resolve.py`; `ADMIN_EMAILS` sync at startup, register and login
+- [x] Disabled links: folded into the cache `f` bit (JSON shape unchanged, Go untouched), checked in `reserve_use` and `unlock` SQL, `LinkOut.disabled`, URL edits keep it
+- [x] `observability.py` no-op hooks with every call site placed; `metrics` reserved alias; nginx `/metrics` location and `X-Request-ID` map (checked with `nginx -t` and a live request)
+- [x] Deps: `pyotp`, `cryptography`, `prometheus-client`, dev `lupa`
+- [x] Tests: `tests/test_m8_foundation.py`, migration tests, shared fixtures (`RecordingSender`, `mail`, `strict_client`)
+- [x] Docs skeleton: README sections, config table, "M8 rollout notes"
+
+### M8 A account security
+- [ ] TODO(agent A)
+
+### M8 B API keys
+- [ ] TODO(agent B)
+
+### M8 C CLI
+- [ ] TODO(agent C)
+
+### M8 D reports and moderation
+- [ ] TODO(agent D)
+
+### M8 E logs and metrics
+- [ ] TODO(agent E)
+
+### M8 bug fixes
+- [ ] TODO(BF1-BF3)
+
+---
+
 ## After M6 — Deploy
 - [ ] VPS + docker compose
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)

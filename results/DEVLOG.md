@@ -481,3 +481,64 @@ against the code and DEVLOG; no code changed.
 - `optional_user` (M1a): does not exist; only `current_user` is in `main.py`. Wording corrected.
 - "PR into `dev`": ticked, merged as PR #1.
 - Email: Google SMTP → Resend, marked (M8). VPS and Caddy stay open.
+
+## M8 foundation — migration 0007, access.py, email, hooks
+
+Spec: `plan.md` section (a). Everything the feature agents need exists, with behaviour of the
+existing flows unchanged.
+
+Decisions:
+- `UserOut` gained four fields (plan A.6), which `test_auth.py::test_register_ok_sets_cookie_and_normalizes_email`
+  pins exactly (`set(body) == {"id", "email", "created_at"}`). See "Failures" below.
+- `click_flush` is called once, from `clicks.write_batch` (after the commit), not also from
+  `write_click`: `write_click` is a batch of one and calls `write_batch`, so a second call
+  would count every direct-mode click twice.
+- `verification.py` imports `Principal` only under `TYPE_CHECKING` (access.py imports it).
+- A blank `LOG_EMAIL_BODIES` (compose `${X:-}`) means off; the compose default is `false`.
+- Migration proven on PostgreSQL 16 in a throwaway cluster (0005 → 0006 → 0007 with users
+  present: backfill equal to `created_at`, M7-style INSERTs succeed with NULL
+  `email_verified_at`, model/migration diff `[]`, downgrade to 0006 and upgrade back).
+- nginx: `map` is legal because the file is installed as `conf.d/default.conf`, which nginx
+  includes inside `http {}`. `nginx -t` passes on `nginx:1.29-alpine` (the image the web
+  Dockerfile uses) and a live run shows a valid client `X-Request-ID` forwarded unchanged
+  and an invalid or missing one replaced.
+
+Failures (recorded before fixing):
+- `tests/test_migrations.py::test_init_db_stamps_head_for_current_dev_db` failed after the
+  `init_db` change with `no such column: email_verified_at` from 0007's backfill.
+  - Root cause: expected drift. The test's fake `users` table had only `id`, which is now an
+    M7 shape (no sentinel), so `migrate` correctly stamped `0006` and ran 0007 against a
+    table that was not real.
+  - Fix: give the fake `users` the `email_verified_at` column (what a current M8 create_all
+    DB has), and add the M7 case as its own test.
+- `tests/test_auth.py::test_register_ok_sets_cookie_and_normalizes_email` fails with the new
+  `UserOut` fields (`email_verified`, `totp_enabled`, `is_admin`, `verification_required`).
+  - Root cause: the test asserts the exact key set of the response, and the plan requires
+    these fields (the SPA needs them).
+  - Fix: pending the orchestrator's decision. The task said test_auth must pass untouched,
+    which cannot hold with the required fields; the one-line change is to compare against
+    the new key set (the intent, "never the hash", is kept).
+
+## M8 A
+
+TODO(agent A)
+
+## M8 B
+
+TODO(agent B)
+
+## M8 C
+
+TODO(agent C)
+
+## M8 D
+
+TODO(agent D)
+
+## M8 E
+
+TODO(agent E)
+
+## M8 bug fixes (BF1-BF3)
+
+TODO(BF1, BF2, BF3)
