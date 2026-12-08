@@ -273,3 +273,84 @@ class DomainList(BaseModel):
 # ---- M8 B ----
 
 # ---- M8 D ----
+
+REPORT_CATEGORIES = ("phishing", "malware", "spam", "illegal", "other")
+REPORT_DETAILS_MAX = 1000
+DISABLE_REASON_MAX = 255
+
+
+class ReportIn(BaseModel):
+    """POST /reports. `website` is the honeypot: a hidden form field no human fills."""
+
+    short_url: str = Field(max_length=2048)
+    category: str = Field(pattern=r"^(phishing|malware|spam|illegal|other)$")
+    details: str = Field("", max_length=REPORT_DETAILS_MAX)
+    reporter_email: EmailStr | None = None
+    website: str = ""
+
+    @field_validator("reporter_email", mode="before")
+    @classmethod
+    def _blank_email_is_none(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
+
+class ReportGroupOut(BaseModel):
+    host: str
+    code: str
+    link_id: int | None
+    short_url: str
+    url_host: str | None  # destination host only: the full URL may itself be malicious
+    owner_email: str | None
+    count: int
+    categories: dict[str, int]
+    first_at: datetime
+    last_at: datetime
+    disabled: bool
+    sample_details: list[str]
+
+
+class ReportGroupsOut(BaseModel):
+    groups: list[ReportGroupOut]
+    next_cursor: str | None = None
+
+
+class ReportItemOut(BaseModel):
+    id: int
+    category: str
+    details: str
+    reporter_email: str | None
+    created_at: datetime
+    status: str
+
+
+class ReportLinkOut(BaseModel):
+    id: int
+    short_url: str
+    url: str
+    owner_email: str | None
+    disabled: bool
+    disabled_reason: str | None
+    disabled_at: datetime | None
+    flagged: bool
+
+
+class ReportDetailOut(BaseModel):
+    reports: list[ReportItemOut]
+    link: ReportLinkOut | None
+
+
+class DismissIn(BaseModel):
+    host: str = Field(max_length=253)
+    code: str = Field(max_length=32)
+
+
+class DisableIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=DISABLE_REASON_MAX)
+
+    @field_validator("reason")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("a reason is required")
+        return v

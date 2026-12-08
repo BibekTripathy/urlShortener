@@ -36,7 +36,7 @@ from fastapi.responses import Response
 from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import observability
+from . import moderation, observability
 from .cache import CachedLink, link_key
 from .context import AppContext, Ctx
 from .models import Domain, Link, ThreatUrl
@@ -451,30 +451,55 @@ async def cron_refresh(request: Request, ctx: Ctx) -> dict:
 
 # --- "link disabled" page ------------------------------------------------------------------
 
-DISABLED_CSS = "h1 { color: var(--danger); }"
+DISABLED_CSS = """
+h1 { color: var(--danger); }
+a { color: var(--accent); }
+.report { font-size: 14px; margin-top: 16px; }
+"""
 
 
 async def flagged_response(ctx: AppContext, request: Request, entry: CachedLink) -> Response:
-    """What GET /{code} serves for a flagged link: a 403 page with no way through. No link
-    to the target and not even its text: showing a malware URL is an invitation to copy it.
+    """What GET /{code} serves for a flagged or moderator-disabled link: a 403 page with no
+    way through. No link to the target and not even its text: showing a malware URL is an
+    invitation to copy it.
 
-    The cache entry only knows *that* the link is flagged; the source is read from the
-    database (one query, on a rare path). Only a known source name is shown, escaped."""
+    The cache entry only knows *that* the link is not servable (the two causes share one
+    bit, so the Go redirector needs no change); which cause, and the threat source, are read
+    from the database (one query, on a rare path). A moderator's reason is never shown to
+    visitors: it is for the owner and the admins. Only a known source name is shown, escaped.
+
+    Both pages carry a "report this link" anchor built from BASE_URL (not the request host,
+    because the SPA is not served on custom hosts)."""
     observability.redirect_outcome(request, "403")
     source = None
+    disabled = False
     try:
         async with ctx.db.sessionmaker() as s:
-            reason = await s.scalar(select(Link.flag_reason).where(Link.id == entry.link_id))
-        source = _flag_source(reason)
+            row = (await s.execute(
+                select(Link.flag_reason, Link.disabled_at).where(Link.id == entry.link_id)
+            )).first()
+        if row is not None:
+            source = _flag_source(row[0])
+            disabled = row[1] is not None
     except SQLAlchemyError:
         pass  # the generic wording below is fine
-    by = f" by {esc(source)}" if source else ""
-    body = (
-        "<h1>Link disabled</h1>"
-        f"<p>This short link was disabled because its destination was reported as "
-        f"malicious{by}.</p>"
-        "<p>For your safety it no longer redirects.</p>"
-    )
+    if disabled:
+        body = (
+            "<h1>Link disabled</h1>"
+            "<p>This link was disabled by a moderator after a report.</p>"
+            "<p>It no longer redirects.</p>"
+        )
+    else:
+        by = f" by {esc(source)}" if source else ""
+        body = (
+            "<h1>Link disabled</h1>"
+            f"<p>This short link was disabled because its destination was reported as "
+            f"malicious{by}.</p>"
+            "<p>For your safety it no longer redirects.</p>"
+        )
+    code = request.url.path.strip("/")
+    report = moderation.report_page_url(ctx, request, code)
+    body += f'<p class="report"><a href="{esc(report)}" rel="noopener">Report this link</a></p>'
     return html_page(403, "Link disabled", body, css=DISABLED_CSS)
 
 
