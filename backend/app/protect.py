@@ -24,7 +24,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import or_, update
 
-from . import auth, service, threats
+from . import auth, observability, service, threats
 from .cache import CachedLink, link_key
 from .clicks import SOURCE_RE, click_event
 from .context import AppContext, Ctx
@@ -144,8 +144,8 @@ def ip_bucket(ip: str) -> str:
 
 async def reserve_use(ctx: AppContext, link_id: int, *, unlocked: bool = False) -> str | None:
     """Spend one use of a max-clicks link. Returns its URL, or None when nothing is left
-    (or, since the visitor's cache entry was read, the link was deleted, flagged, expired,
-    lost its limit, or got a password while `unlocked` is False).
+    (or, since the visitor's cache entry was read, the link was deleted, flagged, disabled,
+    expired, lost its limit, or got a password while `unlocked` is False).
 
     Those extra conditions are a safety net: the caller decided from a cache entry, and the
     database is the truth. They cost nothing (same row, same statement), and a stale entry
@@ -173,6 +173,7 @@ async def reserve_use(ctx: AppContext, link_id: int, *, unlocked: bool = False) 
         Link.id == link_id,
         Link.deleted_at.is_(None),
         Link.flagged_at.is_(None),
+        Link.disabled_at.is_(None),  # a moderator's disable beats a stale cache entry too
         or_(Link.expires_at.is_(None), Link.expires_at > datetime.now(UTC)),
         Link.max_clicks.is_not(None),
         Link.uses < Link.max_clicks,
@@ -237,8 +238,10 @@ async def limited_response(
         # Not cached as anything new: the entry stays `limited`, so every later visit
         # re-checks the database (one cheap UPDATE by primary key matching no row). Raising
         # max_clicks via PATCH revives the link; `uses` is never reset.
+        observability.redirect_outcome(request, "410")
         raise HTTPException(410, LIMIT_REACHED)
     await ctx.record_click(click_event(entry.link_id, request), background)
+    observability.redirect_outcome(request, "redirect")
     return redirect_to(url)
 
 
@@ -290,10 +293,11 @@ async def unlock(
     if (
         link.deleted_at is not None
         or link.flagged_at is not None
+        or link.disabled_at is not None
         or link.password_hash is None
         or service.is_expired(link.expires_at)
     ):
-        # The cache entry was out of date: the link was deleted, flagged, expired or lost
+        # The cache entry was out of date: the link was deleted, flagged, disabled, expired or lost
         # its password after being cached (possible with the in-process cache of another
         # worker). Don't verify against, or redirect from, a state the database no longer
         # has: refresh the entry and send the visitor back to GET /{code}, which applies
@@ -305,6 +309,7 @@ async def unlock(
     if not await auth.verify_password(link.password_hash, password):
         return unlock_page(401, code, src, "Wrong password. Try again.")
 
+    observability.redirect_outcome(request, "unlock")
     url = link.url
     if link.max_clicks is not None:
         # Password + limit: the use is spent here, on a successful unlock (a GET of the

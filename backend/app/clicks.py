@@ -25,6 +25,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.requests import Request
 
+from . import observability
 from .models import Click, Link
 from .useragent import parse_ua
 
@@ -204,6 +205,12 @@ async def write_batch(batch: Batch, sessionmaker: async_sessionmaker) -> int:
                 await s.execute(
                     update(Link).where(Link.id == link_id).values(clicks=Link.clicks + n)
                 )
+    # After the commit, so only batches that really landed are counted. The single hook
+    # also covers direct mode (write_click is a batch of one, lag ~0).
+    oldest = min((e.ts for e in batch.events), default=None)
+    observability.click_flush(
+        len(batch.events), None if oldest is None else max(0.0, time.time() - oldest)
+    )
     return sum(batch.counts.values())
 
 

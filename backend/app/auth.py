@@ -53,12 +53,19 @@ def create_token(user_id: int, secret: str, days: int) -> str:
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
 
 
-def decode_token(token: str, secret: str) -> int | None:
-    """User id from a valid token; None if expired, tampered or malformed."""
+def decode_claims(token: str, secret: str) -> tuple[int, int] | None:
+    """(user id, issued-at epoch seconds) from a valid token; None if expired, tampered or
+    malformed. The `iat` lets access.py reject sessions issued before a password change."""
     try:
         payload = jwt.decode(
             token, secret, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]}
         )
-        return int(payload["sub"])
+        return int(payload["sub"]), int(payload.get("iat", 0))
     except (jwt.InvalidTokenError, ValueError, TypeError):
         return None
+
+
+def decode_token(token: str, secret: str) -> int | None:
+    """User id from a valid token; None if expired, tampered or malformed."""
+    claims = decode_claims(token, secret)
+    return claims[0] if claims else None

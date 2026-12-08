@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import csv
 import io
+import logging
 import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -15,8 +16,25 @@ from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-# Feature modules (M7). main.py only calls their hooks; the logic lives in each module.
-from . import auth, protect, qr, redirect, service, threats, vercel_domains
+# Feature modules (M7, M8). main.py only calls their hooks; the logic lives in each module.
+from . import (
+    auth,
+    observability,
+    protect,
+    qr,
+    redirect,
+    resolve,
+    routes_account,
+    routes_admin,
+    routes_auth,
+    routes_keys,
+    routes_reports,
+    service,
+    threats,
+    vercel_domains,
+)
+from . import email as mail
+from .access import Principal, RequireUser, RequireVerifiedUser, require_link_scope
 from .cache import Cache, MemoryCache, RedisCache, link_key
 from .clicks import (
     SOURCE_RE,  # noqa: F401 - re-exported (moved to clicks.py in M7)
@@ -28,7 +46,7 @@ from .clicks import (
     flush_forever,
 )
 from .config import Settings, get_settings
-from .context import AppContext
+from .context import AppContext, Session
 from .db import Database
 from .domains import (
     DnsResolver,
@@ -41,7 +59,7 @@ from .domains import (
     request_host,
     txt_name,
 )
-from .models import Domain, Link, User
+from .models import Domain, Link, as_utc
 from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter
 from .schemas import (
     BulkCreate,
@@ -56,19 +74,13 @@ from .schemas import (
     LinkOut,
     LinkStats,
     LinkUpdate,
-    LoginIn,
     PrimaryDomain,
-    RegisterIn,
-    UserOut,
 )
+
+log = logging.getLogger(__name__)
 
 # Never served on a custom domain: those hosts only redirect.
 SERVICE_PATH_RE = re.compile(r"^/(?:api|app|docs|redoc|openapi\.json)(?:/|$)")
-
-
-def as_utc(dt: datetime | None) -> datetime | None:
-    """SQLite returns naive datetimes; they are UTC."""
-    return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
 # Spreadsheet apps run cells starting with these as formulas (CSV injection).
@@ -97,8 +109,10 @@ def create_app(
     redis=None,
     resolver: Resolver | None = None,
     http: httpx.AsyncClient | None = None,
+    email_sender: mail.EmailSender | None = None,
 ) -> FastAPI:
-    """`http`: the client for outbound calls (tests pass one with an httpx.MockTransport)."""
+    """`http`: the client for outbound calls (tests pass one with an httpx.MockTransport).
+    `email_sender`: replaces the Resend / console sender (tests pass a recording one)."""
     settings = settings or get_settings()
     db = Database(
         settings.database_url,
@@ -113,17 +127,30 @@ def create_app(
     cache: Cache
     limiter: Limiter
     auth_limiter: Limiter
+    email_limiter: Limiter
+    report_limiter: Limiter
     clicks: ClickBuffer
+    hour = 3600  # the email and report budgets are per hour, the others per minute
     if redis is not None:
         cache = RedisCache(redis, settings.cache_ttl_seconds)
         limiter = RedisRateLimiter(redis, settings.rate_limit_per_minute)
         auth_limiter = RedisRateLimiter(redis, settings.login_rate_limit_per_minute)
+        email_limiter = RedisRateLimiter(redis, settings.email_rate_limit_per_hour, hour)
+        report_limiter = RedisRateLimiter(redis, settings.report_rate_limit_per_hour, hour)
         clicks = RedisClickBuffer(redis)
     else:
         cache = MemoryCache(settings.cache_max_items, settings.cache_ttl_seconds)
         limiter = MemoryRateLimiter(settings.rate_limit_per_minute)
         auth_limiter = MemoryRateLimiter(settings.login_rate_limit_per_minute)
+        email_limiter = MemoryRateLimiter(settings.email_rate_limit_per_hour, hour)
+        report_limiter = MemoryRateLimiter(settings.report_rate_limit_per_hour, hour)
         clicks = MemoryClickBuffer()
+    # Wrapped at construction so "rate-limit rejections" are counted without touching any
+    # call site (a no-op until the metrics land).
+    limiter = observability.observe_limiter(limiter, "links")
+    auth_limiter = observability.observe_limiter(auth_limiter, "auth")
+    email_limiter = observability.observe_limiter(email_limiter, "email")
+    report_limiter = observability.observe_limiter(report_limiter, "report")
     own_host = host_of(settings.base_url)
     # Vercel's deployment / branch / production *.vercel.app hosts serve the primary
     # domain's links too. They are aliases, not custom domains.
@@ -136,10 +163,19 @@ def create_app(
     http = http or httpx.AsyncClient(
         timeout=settings.http_timeout_seconds, follow_redirects=False
     )
+    sender = email_sender or mail.make_sender(settings, http)
     ctx = AppContext(
         settings=settings, db=db, cache=cache, clicks=clicks, limiter=limiter,
         auth_limiter=auth_limiter, http=http, redis=redis, own_host=own_host,
-        aliases=aliases, direct_clicks=direct_clicks,
+        aliases=aliases, direct_clicks=direct_clicks, email=sender,
+        # Auto: require verification only if mail can actually be delivered, otherwise a
+        # deployment without a mail key would lock every new user out of creating links.
+        verification_required=(
+            settings.require_verified_email
+            if settings.require_verified_email is not None
+            else sender.delivers
+        ),
+        email_limiter=email_limiter, report_limiter=report_limiter,
     )
 
     @asynccontextmanager
@@ -150,6 +186,12 @@ def create_app(
             db.sessionmaker, own_host
         )
         ctx.primary_domain_id = app.state.primary_domain_id
+        await service.sync_admins_at_startup(ctx)  # ADMIN_EMAILS is authoritative
+        if not ctx.verification_required:
+            log.warning(
+                "email verification is not enforced: no email sender is configured "
+                "(set RESEND_API_KEY and EMAIL_FROM)"
+            )
         flusher = None
         if not direct_clicks:  # direct mode writes each click itself: nothing to flush
             flusher = asyncio.create_task(
@@ -181,7 +223,6 @@ def create_app(
     app.state.ctx, app.state.http = ctx, http  # for routers outside main.py (context.py)
     app.state.resolver = resolver or DnsResolver(settings.dns_timeout_seconds)
     app.state.primary_domain_id = None  # set at startup
-    Session = Annotated[AsyncSession, Depends(db.session)]
 
     @app.middleware("http")
     async def custom_host_guard(request: Request, call_next):
@@ -195,6 +236,10 @@ def create_app(
                 if custom:
                     return JSONResponse({"detail": "Not Found"}, status_code=404)
         return await call_next(request)
+
+    # Added last, so it wraps everything above and below: the request ID exists before any
+    # other middleware or route runs. A no-op until agent E fills it in.
+    observability.install(app, ctx)
 
     def short_url(link: Link) -> str:
         if link.domain.hostname == own_host:
@@ -216,6 +261,8 @@ def create_app(
             uses=link.uses or 0,
             flagged=link.flagged_at is not None,
             flag_reason=link.flag_reason,
+            disabled=link.disabled_at is not None,
+            disabled_reason=link.disabled_reason,
         )
 
     def guard(fn):
@@ -230,94 +277,13 @@ def create_app(
     async def healthz() -> dict:
         return {"status": "ok"}
 
-    client_ip = ctx.client_ip  # X-Real-IP on Vercel, the proxy-resolved peer elsewhere
-
-    async def current_user(request: Request, s: Session) -> User:
-        token = request.cookies.get(auth.COOKIE_NAME)
-        if not token:
-            raise HTTPException(401, "not authenticated")
-        # CSRF: a cross-site form can't set custom headers, so require one on mutations.
-        if request.method in auth.MUTATING and (
-            request.headers.get(auth.CSRF_HEADER) != auth.CSRF_VALUE
-        ):
-            raise HTTPException(403, f"missing {auth.CSRF_HEADER} header")
-        user_id = auth.decode_token(token, settings.secret_key)
-        user = await s.get(User, user_id) if user_id is not None else None
-        if user is None:
-            raise HTTPException(401, "not authenticated")
-        return user
-
-    CurrentUser = Annotated[User, Depends(current_user)]
-
-    def set_session(response: Response, user: User) -> None:
-        response.set_cookie(
-            auth.COOKIE_NAME,
-            auth.create_token(user.id, settings.secret_key, settings.session_days),
-            max_age=settings.session_days * 86400,
-            path="/",
-            httponly=True,
-            samesite="lax",
-            secure=settings.cookie_secure,
-        )
-
-    async def check_auth_rate(endpoint: str, request: Request, email: str) -> None:
-        # Both buckets are always charged, so neither can be probed independently.
-        by_ip = await auth_limiter.allow(f"{endpoint}:ip:{client_ip(request)}")
-        by_email = await auth_limiter.allow(f"{endpoint}:email:{email}")
-        if not (by_ip and by_email):
-            raise HTTPException(429, "too many attempts, try again later")
-
-    def user_out(user: User) -> UserOut:
-        return UserOut(id=user.id, email=user.email, created_at=user.created_at)
-
-    @app.post("/api/v1/auth/register", status_code=201, response_model=UserOut)
-    async def register(body: RegisterIn, request: Request, response: Response, s: Session):
-        await check_auth_rate("register", request, body.email)
-        if await service.get_user_by_email(s, body.email) is not None:
-            raise HTTPException(409, "email already registered")
-        hashed = await auth.hash_password(body.password)
-        user = await guard(service.create_user)(s, body.email, hashed)
-        set_session(response, user)
-        return user_out(user)
-
-    @app.post("/api/v1/auth/login", response_model=UserOut)
-    async def login(body: LoginIn, request: Request, response: Response, s: Session):
-        await check_auth_rate("login", request, body.email)
-        user = await service.get_user_by_email(s, body.email)
-        if user is None:
-            await auth.verify_dummy(body.password)  # same cost as a real check
-            ok = False
-        else:
-            ok = await auth.verify_password(user.password_hash, body.password)
-        if not ok:
-            raise HTTPException(401, "invalid email or password")
-        set_session(response, user)
-        return user_out(user)
-
-    @app.post("/api/v1/auth/logout", status_code=204)
-    async def logout(request: Request) -> Response:
-        if request.cookies.get(auth.COOKIE_NAME) and (
-            request.headers.get(auth.CSRF_HEADER) != auth.CSRF_VALUE
-        ):
-            raise HTTPException(403, f"missing {auth.CSRF_HEADER} header")
-        response = Response(status_code=204)
-        response.delete_cookie(
-            auth.COOKIE_NAME, path="/", httponly=True, samesite="lax",
-            secure=settings.cookie_secure,
-        )
-        return response
-
-    @app.get("/api/v1/auth/me", response_model=UserOut)
-    async def me(user: CurrentUser) -> UserOut:
-        return user_out(user)
-
-    async def link_domain(s: AsyncSession, user: User, domain_id: int | None) -> int:
+    async def link_domain(s: AsyncSession, principal: Principal, domain_id: int | None) -> int:
         """The domain a new link goes on: the primary host, or a verified domain of mine."""
         primary = app.state.primary_domain_id
         if domain_id is None or domain_id == primary:
             return primary
         domain = await s.get(Domain, domain_id)
-        if domain is None or domain.owner_id != user.id:
+        if domain is None or domain.owner_id != principal.user.id:
             raise service.LinkError(404, "domain not found")
         if domain.verified_at is None:
             raise service.LinkError(422, "domain is not verified yet")
@@ -325,7 +291,7 @@ def create_app(
 
     async def new_link(
         s: AsyncSession,
-        user: User,
+        principal: Principal,
         body: LinkCreate,
         hosts: set[str],
         commit: bool = True,
@@ -333,32 +299,39 @@ def create_app(
     ) -> Link:
         """Single-create logic shared with bulk: domain check, loop check, threat check,
         insert. Bulk passes `verdicts` from its one batched scan."""
-        domain_id = await link_domain(s, user, body.domain_id)
+        domain_id = await link_domain(s, principal, body.domain_id)
         service.validate_url(body.url, settings.max_url_length, hosts)
         await threats.check_target(ctx, body.url, verdicts)  # hook (feature A): 422 if flagged
         return await service.create_link(
-            s, body.url, body.alias, body.expires_in_days, settings.code_length, user.id,
+            s, body.url, body.alias, body.expires_in_days, settings.code_length,
+            principal.user.id,
             domain_id, commit=commit, password=body.password, max_clicks=body.max_clicks,
         )
 
     async def cache_link(link: Link) -> None:
-        """Write the link's committed state to the cache (a tombstone once deleted). Every
-        change does this after its commit instead of deleting the key: a redirect that
-        missed the cache just before the change only fills an EMPTY key (cache.add), so it
-        can't put the pre-change entry back (e.g. a link served without its new password)."""
-        await cache.set(link_key(link.domain.hostname, link.code), service.cache_entry(link))
+        await resolve.cache_link(ctx, link)  # see there for why it is a `set`, not a delete
 
     async def own_hosts(s: AsyncSession) -> set[str]:
         # Loop check: neither the primary host (or its aliases) nor any verified custom domain.
         return await service.verified_hosts(s) | primary_hosts
 
+    # Link endpoints accept a session cookie (and, once agent B lands, an API key with the
+    # matching scope). Creating links also needs a verified email where verification is on.
+    # Everything else (domains, keys, account, admin) is cookie-only: RequireUser.
+    LinksRead = Annotated[Principal, Depends(require_link_scope("links:read"))]
+    LinksWrite = Annotated[Principal, Depends(require_link_scope("links:write"))]
+    LinksCreate = Annotated[
+        Principal, Depends(require_link_scope("links:write", verified=True))
+    ]
+    StatsRead = Annotated[Principal, Depends(require_link_scope("stats:read"))]
+
     @app.post("/api/v1/links", status_code=201, response_model=LinkOut)
-    async def create(body: LinkCreate, user: CurrentUser, s: Session) -> LinkOut:
-        if not await limiter.allow(f"user:{user.id}"):
+    async def create(body: LinkCreate, principal: LinksCreate, s: Session) -> LinkOut:
+        if not await limiter.allow(principal.rate_key):
             raise HTTPException(429, "rate limit exceeded")
 
         async def work() -> LinkOut:
-            link = await new_link(s, user, body, await own_hosts(s))
+            link = await new_link(s, principal, body, await own_hosts(s))
             await cache_link(link)
             return to_out(link)
 
@@ -366,7 +339,7 @@ def create_app(
 
     # Literal paths before `/links/{code}` so they aren't taken for codes.
     @app.post("/api/v1/links/bulk", response_model=BulkOut)
-    async def create_bulk(body: BulkCreate, user: CurrentUser, s: Session) -> BulkOut:
+    async def create_bulk(body: BulkCreate, principal: LinksCreate, s: Session) -> BulkOut:
         """Up to 100 links. Always 200: each item reports its own status. Each insert runs in
         its own SAVEPOINT, so a failing item never undoes the others; one commit at the end.
         Rate limit: every item that passes validation costs one request from the same
@@ -385,7 +358,7 @@ def create_app(
                 err = BulkError(status=422, detail=validation_detail(e))
                 results[index] = BulkResult(index=index, ok=False, error=err)
                 continue
-            if limited or not await limiter.allow(f"user:{user.id}"):
+            if limited or not await limiter.allow(principal.rate_key):
                 limited = True
                 err = BulkError(status=429, detail="rate limit exceeded")
                 results[index] = BulkResult(index=index, ok=False, error=err)
@@ -401,7 +374,9 @@ def create_app(
         # Pass 2: create them, each in its own SAVEPOINT.
         for index, item in accepted:
             try:
-                link = await new_link(s, user, item, hosts, commit=False, verdicts=verdicts)
+                link = await new_link(
+                    s, principal, item, hosts, commit=False, verdicts=verdicts
+                )
             except service.LinkError as e:
                 err = BulkError(status=e.status, detail=e.detail)
                 results[index] = BulkResult(index=index, ok=False, error=err)
@@ -420,9 +395,9 @@ def create_app(
         response_class=StreamingResponse,
         responses={200: {"content": {"text/csv": {}}}},
     )
-    async def export_csv(user: CurrentUser) -> StreamingResponse:
+    async def export_csv(principal: LinksRead) -> StreamingResponse:
         """All my live links as CSV, streamed in pages. Formula-like cells are escaped."""
-        user_id = user.id
+        user_id = principal.user.id
 
         async def rows():
             buf = io.StringIO()
@@ -462,12 +437,12 @@ def create_app(
 
     @app.get("/api/v1/links", response_model=LinkList)
     async def my_links(
-        user: CurrentUser,
+        principal: LinksRead,
         s: Session,
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> LinkList:
-        links, total = await service.list_links(s, user.id, limit, offset)
+        links, total = await service.list_links(s, principal.user.id, limit, offset)
         items = [to_out(link, await clicks.pending(link.id)) for link in links]
         return LinkList(items=items, total=total)
 
@@ -479,9 +454,9 @@ def create_app(
     DomainParam = Annotated[int | None, Query(ge=1, description="disambiguates the code")]
 
     async def owned_link(
-        code: str, user: User, s: AsyncSession, domain_id: int | None = None
+        code: str, principal: Principal, s: AsyncSession, domain_id: int | None = None
     ) -> Link:
-        links = await service.owned_links(s, user.id, code, domain_id)
+        links = await service.owned_links(s, principal.user.id, code, domain_id)
         # Not yours (or owner-less v0.1 link, or deleted) looks exactly like "doesn't exist".
         if not links:
             raise HTTPException(404, "link not found")
@@ -493,21 +468,25 @@ def create_app(
 
     @app.get("/api/v1/links/{code}", response_model=LinkOut)
     async def info(
-        code: str, user: CurrentUser, s: Session, domain_id: DomainParam = None
+        code: str, principal: LinksRead, s: Session, domain_id: DomainParam = None
     ) -> LinkOut:
-        link = await owned_link(code, user, s, domain_id)
+        link = await owned_link(code, principal, s, domain_id)
         return to_out(link, await clicks.pending(link.id))
 
     @app.patch("/api/v1/links/{code}", response_model=LinkOut)
     async def edit(
-        code: str, body: LinkUpdate, user: CurrentUser, s: Session, domain_id: DomainParam = None
+        code: str,
+        body: LinkUpdate,
+        principal: LinksWrite,
+        s: Session,
+        domain_id: DomainParam = None,
     ) -> LinkOut:
-        link = await owned_link(code, user, s, domain_id)
+        link = await owned_link(code, principal, s, domain_id)
         changes = body.model_dump(include=body.model_fields_set)
         if "url" in changes:
             # A new target costs a threat lookup (Safe Browsing quota is per day), so URL
             # changes share the per-user budget with link creation.
-            if not await limiter.allow(f"user:{user.id}"):
+            if not await limiter.allow(principal.rate_key):
                 raise HTTPException(429, "rate limit exceeded")
             await guard(check_url)(s, changes["url"])
             await guard(threats.check_target)(ctx, changes["url"])  # hook (feature A)
@@ -517,9 +496,9 @@ def create_app(
 
     @app.delete("/api/v1/links/{code}", status_code=204)
     async def remove(
-        code: str, user: CurrentUser, s: Session, domain_id: DomainParam = None
+        code: str, principal: LinksWrite, s: Session, domain_id: DomainParam = None
     ) -> Response:
-        link = await owned_link(code, user, s, domain_id)
+        link = await owned_link(code, principal, s, domain_id)
         await service.soft_delete_link(s, link)
         await cache_link(link)  # a tombstone: redirects answer 410 from the cache
         return Response(status_code=204)
@@ -527,13 +506,13 @@ def create_app(
     @app.get("/api/v1/links/{code}/stats", response_model=LinkStats)
     async def stats(
         code: str,
-        user: CurrentUser,
+        principal: StatsRead,
         s: Session,
         # str literals: pydantic won't coerce the query string "7" to an int Literal.
         days: Annotated[Literal["7", "30", "90"], Query()] = "7",
         domain_id: DomainParam = None,
     ) -> LinkStats:
-        link = await owned_link(code, user, s, domain_id)
+        link = await owned_link(code, principal, s, domain_id)
         return LinkStats(code=code, **await service.link_stats(s, link.id, int(days)))
 
     @app.get(
@@ -543,19 +522,22 @@ def create_app(
     )
     async def qr_code(
         code: str,
-        user: CurrentUser,
+        principal: LinksRead,
         s: Session,
         format: Annotated[Literal["svg", "png"], Query()] = "svg",
         size: Annotated[int, Query(ge=qr.MIN_SIZE, le=qr.MAX_SIZE)] = qr.DEFAULT_SIZE,
         domain_id: DomainParam = None,
     ) -> Response:
-        link = await owned_link(code, user, s, domain_id)
+        link = await owned_link(code, principal, s, domain_id)
         body = qr.render_qr(qr.qr_target(to_out(link).short_url), format, size)
         return Response(
             body,
             media_type=qr.MEDIA_TYPES[format],
             # Auth-gated: browsers may reuse it, shared caches must not.
-            headers={"Cache-Control": "private, max-age=3600", "Vary": "Cookie"},
+            headers={
+                "Cache-Control": "private, max-age=3600",
+                "Vary": "Cookie, Authorization",
+            },
         )
 
     # --- custom domains ------------------------------------------------------------------
@@ -572,9 +554,9 @@ def create_app(
             cname_target=cname_target,
         )
 
-    async def owned_domain(domain_id: int, user: User, s: AsyncSession) -> Domain:
+    async def owned_domain(domain_id: int, principal: Principal, s: AsyncSession) -> Domain:
         domain = await s.get(Domain, domain_id)
-        if domain is None or domain.owner_id != user.id:  # incl. the primary (owner NULL)
+        if domain is None or domain.owner_id != principal.user.id:  # incl. the primary (owner NULL)
             raise HTTPException(404, "domain not found")
         return domain
 
@@ -589,14 +571,17 @@ def create_app(
         raise HTTPException(404, "domain not allowed")
 
     @app.get("/api/v1/domains", response_model=DomainList)
-    async def my_domains(user: CurrentUser, s: Session) -> DomainList:
-        items = [domain_out(d) for d in await service.list_domains(s, user.id)]
+    async def my_domains(principal: RequireUser, s: Session) -> DomainList:
+        items = [domain_out(d) for d in await service.list_domains(s, principal.user.id)]
         primary = PrimaryDomain(id=app.state.primary_domain_id, hostname=own_host)
         return DomainList(primary=primary, items=items)
 
     @app.post("/api/v1/domains", status_code=201, response_model=DomainOut)
-    async def add_domain(body: DomainCreate, user: CurrentUser, s: Session) -> DomainOut:
-        if not await limiter.allow(f"user:{user.id}"):
+    async def add_domain(
+        body: DomainCreate, principal: RequireVerifiedUser, s: Session
+    ) -> DomainOut:
+        # Same bucket as link creation on purpose (cookie sessions only, so always `user:`).
+        if not await limiter.allow(f"user:{principal.user.id}"):
             raise HTTPException(429, "rate limit exceeded")
         try:
             hostname = normalize_hostname(body.hostname, own_host)
@@ -604,12 +589,14 @@ def create_app(
             raise HTTPException(422, str(e)) from None
         if hostname in aliases:
             raise HTTPException(422, "that is this service's own host")
-        domain = await guard(service.create_domain)(s, user.id, hostname, new_token())
+        domain = await guard(service.create_domain)(
+            s, principal.user.id, hostname, new_token()
+        )
         return domain_out(domain)
 
     @app.post("/api/v1/domains/{domain_id}/verify", response_model=DomainOut)
-    async def verify_domain(domain_id: int, user: CurrentUser, s: Session) -> DomainOut:
-        domain = await owned_domain(domain_id, user, s)
+    async def verify_domain(domain_id: int, principal: RequireUser, s: Session) -> DomainOut:
+        domain = await owned_domain(domain_id, principal, s)
         if domain.verified_at is None:
             problem = await check_dns(
                 app.state.resolver, domain.hostname, domain.verification_token or "",
@@ -627,12 +614,12 @@ def create_app(
     @app.delete("/api/v1/domains/{domain_id}", status_code=204)
     async def remove_domain(
         domain_id: int,
-        user: CurrentUser,
+        principal: RequireUser,
         s: Session,
         background: BackgroundTasks,
         delete_links: Annotated[bool, Query()] = False,
     ) -> Response:
-        domain = await owned_domain(domain_id, user, s)
+        domain = await owned_domain(domain_id, principal, s)
         live = await service.live_link_count(s, domain.id)
         if live and not delete_links:
             raise HTTPException(
@@ -666,6 +653,14 @@ def create_app(
                     return RedirectResponse(settings.base_url, status_code=302)
         raise HTTPException(404, "not found")
 
+    # M8 feature routers: each owns its own module (no routes are added in this file).
+    # They go before the catch-all `/{code}` routers below, and `/api/...` paths cannot
+    # collide with a single-segment code anyway.
+    app.include_router(routes_auth.router)  # A: register, login, logout, me
+    app.include_router(routes_account.router)  # A: verification, reset, 2FA
+    app.include_router(routes_keys.router)  # B: API keys
+    app.include_router(routes_reports.router)  # D: public abuse reports
+    app.include_router(routes_admin.router)  # D: moderation
     # Feature routers. The GET /{code} redirect goes LAST: it matches any single segment.
     app.include_router(threats.router)  # feature A: GET /api/v1/internal/threats/refresh
     app.include_router(protect.router)  # feature B: POST /{code} (password unlock)

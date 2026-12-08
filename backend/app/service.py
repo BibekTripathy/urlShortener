@@ -3,16 +3,21 @@ import secrets
 import string
 from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, func, literal_column, select
+from sqlalchemy import delete, func, literal_column, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm.attributes import flag_modified
 
 from . import auth
 from .cache import TOMBSTONE, CachedLink
+from .config import Settings
 from .models import Click, Domain, Link, User
+
+if TYPE_CHECKING:  # context.py does not import this module, but keep the dependency one-way
+    from .context import AppContext
 
 log = logging.getLogger(__name__)
 ALPHABET = string.ascii_letters + string.digits
@@ -150,6 +155,8 @@ async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
         # the UPDATE, and the new, checked URL would stay flagged.
         flag_modified(link, "flagged_at")
         flag_modified(link, "flag_reason")
+        # `disabled_at` / `disabled_reason` are deliberately NOT touched: a moderator's
+        # decision is about the short link, so an owner can't undo it by editing the URL.
     for field in ("url", "expires_at", "max_clicks"):
         if field in changes:
             setattr(link, field, changes[field])
@@ -161,14 +168,21 @@ async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
 
 
 def cache_entry(link: Link) -> CachedLink:
-    """What the redirect cache stores for a link (one place, so every writer agrees)."""
+    """What the redirect cache stores for a link (one place, so every writer agrees).
+
+    `flagged` is true for a threat flag AND for a moderator's disable. They have separate
+    columns (the daily rescan mirrors the feeds and would clear a flag it did not set), but
+    the same cache bit: `f` means "not a plain link, hand it to Python" for the Go
+    redirector, and Python then reads the database to pick the right page. No new key was
+    added, so the Go reader needs no change (README "M8 rollout notes" has the caveat for
+    old code sharing the cache)."""
     if link.deleted_at is not None:
         return TOMBSTONE
     return CachedLink(
         link.url,
         link.expires_at,
         link.id,
-        flagged=link.flagged_at is not None,
+        flagged=link.flagged_at is not None or link.disabled_at is not None,
         protected=link.password_hash is not None,
         limited=link.max_clicks is not None,
     )
@@ -196,6 +210,33 @@ async def list_links(
 
 async def get_user_by_email(s: AsyncSession, email: str) -> User | None:
     return (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
+
+
+async def sync_admin_flag(settings: Settings, s: AsyncSession, user: User) -> None:
+    """Make `user.is_admin` match ADMIN_EMAILS (called at register and login). The env var
+    is authoritative in both directions: dropping an address demotes that user at their next
+    login (and at the next startup, see `sync_admins_at_startup`). Commits only on change."""
+    wanted = user.email in settings.admin_email_set
+    if user.is_admin != wanted:
+        user.is_admin = wanted
+        await s.commit()
+
+
+async def sync_admins_at_startup(ctx: "AppContext") -> None:
+    """Bring every user's `is_admin` in line with ADMIN_EMAILS: promote the listed, demote
+    the rest. Only rows that change are written, so a normal start writes nothing."""
+    emails = sorted(ctx.settings.admin_email_set)
+    async with ctx.db.sessionmaker() as s:
+        if emails:
+            await s.execute(
+                update(User).where(User.email.in_(emails), User.is_admin.is_(False))
+                .values(is_admin=True)
+            )
+        demote = User.is_admin.is_(True)
+        if emails:
+            demote = demote & User.email.not_in(emails)
+        await s.execute(update(User).where(demote).values(is_admin=False))
+        await s.commit()
 
 
 async def create_user(s: AsyncSession, email: str, password_hash: str) -> User:

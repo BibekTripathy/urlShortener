@@ -1,13 +1,22 @@
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from .auth import normalize_email
 
+if TYPE_CHECKING:
+    from .context import AppContext
+    from .models import User
+
 ALIAS_RE = re.compile(r"^[A-Za-z0-9_-]{3,32}$")
-RESERVED = {"api", "app", "docs", "redoc", "openapi.json", "healthz", "assets", "static", "favicon.ico"}
+# Codes that would collide with a service path. `metrics` has an exact nginx location
+# (like healthz / docs), so a link with that code would be unreachable in Docker.
+RESERVED = {
+    "api", "app", "docs", "redoc", "openapi.json", "healthz", "assets", "static",
+    "favicon.ico", "metrics",
+}
 
 # Link passwords are a light gate for a shared link, not account credentials, hence the
 # low minimum; the upper bound keeps Argon2 input (and the unlock form body) small.
@@ -108,6 +117,9 @@ class LinkOut(BaseModel):
     uses: int = 0  # redirects reserved against max_clicks
     flagged: bool = False  # target URL is on a threat feed: redirects are disabled
     flag_reason: str | None = None  # e.g. "URLhaus: malware_download"
+    # M8. A moderator disabled this link; owners cannot undo it. `flagged` stays threat-only.
+    disabled: bool = False
+    disabled_reason: str | None = None
 
 
 class LinkList(BaseModel):
@@ -168,6 +180,24 @@ class UserOut(BaseModel):
     id: int
     email: str
     created_at: datetime
+    # M8. `verification_required` is a deployment fact (is a real mail sender configured),
+    # so the SPA shows the "verify your email" banner only where verification can happen.
+    email_verified: bool = False
+    totp_enabled: bool = False
+    is_admin: bool = False
+    verification_required: bool = False
+
+
+def user_out(user: "User", ctx: "AppContext") -> UserOut:
+    return UserOut(
+        id=user.id,
+        email=user.email,
+        created_at=user.created_at,
+        email_verified=user.email_verified_at is not None,
+        totp_enabled=user.totp_enabled_at is not None,
+        is_admin=user.is_admin,
+        verification_required=ctx.verification_required,
+    )
 
 
 class DayCount(BaseModel):
@@ -221,3 +251,13 @@ class PrimaryDomain(BaseModel):
 class DomainList(BaseModel):
     primary: PrimaryDomain
     items: list[DomainOut]
+
+
+# Request/response models added by the M8 feature agents. One banner each, so parallel
+# branches append in their own region and merge without touching each other's lines.
+
+# ---- M8 A ----
+
+# ---- M8 B ----
+
+# ---- M8 D ----
