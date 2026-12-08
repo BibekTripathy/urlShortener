@@ -52,3 +52,13 @@ export const callsTo = (fn: ReturnType<typeof mockApi>, key: string) =>
 // ---------------------------------------------------------------------------------------
 // M8: feature agents append their own mock blocks below (A: account, B: API keys, D: reports
 // and admin). Leave everything above untouched so parallel branches merge cleanly.
+
+// ---- M8 D: abuse reports and the admin queue ----
+export const adminUser = { ...user, is_admin: true, totp_enabled: true }
+
+export const mkReportGroup = (code: string, extra: Record<string, unknown> = {}) => ({
+  host: 'sho.rt', code, link_id: 7, short_url: `http://sho.rt/${code}`, url_host: 'evil.example',
+  owner_email: 'owner@example.com', count: 2, categories: { phishing: 2 },
+  first_at: '2026-01-01T00:00:00Z', last_at: '2026-01-02T00:00:00Z', disabled: false,
+  sample_details: ['fake login page'], ...extra,
+})

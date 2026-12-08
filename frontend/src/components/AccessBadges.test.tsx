@@ -45,6 +45,18 @@ describe('AccessBadges', () => {
     expect(screen.getByText('0/1 uses')).toHaveClass('muted')
   })
 
+  it('shows "Disabled by moderator" with the reason on hover', () => {
+    render(<AccessBadges link={link({ disabled: true, disabled_reason: 'phishing' })} />)
+    const badge = screen.getByText('Disabled by moderator')
+    expect(badge).toHaveClass('badge', 'danger')
+    expect(badge).toHaveAttribute('title', expect.stringContaining('phishing'))
+  })
+
+  it('shows the moderator badge even for an otherwise ordinary link', () => {
+    const { container } = render(<AccessBadges link={link({ disabled: true })} />)
+    expect(container).not.toBeEmptyDOMElement()
+  })
+
   it('appears in the dashboard rows', async () => {
     loggedIn({
       'GET /api/v1/links': [200, {
