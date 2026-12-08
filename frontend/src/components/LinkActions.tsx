@@ -28,6 +28,20 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
   )
 }
 
+// Same limits as the API (backend/app/schemas.py) and the create form, for instant feedback.
+const PW_MIN = 4
+const PW_MAX = 128
+const MAX_CLICKS = 1_000_000
+
+/** null if the password is acceptable. Code points, like the server's len(): an emoji is one. */
+function passwordProblem(password: string): string | null {
+  const n = Array.from(password).length
+  return n < PW_MIN || n > PW_MAX ? `Password must be ${PW_MIN}–${PW_MAX} characters.` : null
+}
+
+/** What the password control does on Save. Links that have one can keep, change or drop it. */
+type PasswordMode = 'keep' | 'change' | 'remove'
+
 function EditDialog({ link, onClose, onSaved }: {
   link: Link; onClose: () => void; onSaved: (l: Link) => void
 }) {
@@ -35,6 +49,10 @@ function EditDialog({ link, onClose, onSaved }: {
   const [url, setUrl] = useState(link.url)
   const [never, setNever] = useState(link.expires_at === null)
   const [expiry, setExpiry] = useState(initialExpiry)
+  const [maxClicks, setMaxClicks] = useState(link.max_clicks === null ? '' : String(link.max_clicks))
+  // Without a password the mode is implicitly "set if typed" (an empty field = none).
+  const [pwMode, setPwMode] = useState<PasswordMode>('keep')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const urlRef = useRef<HTMLInputElement>(null)
@@ -42,6 +60,7 @@ function EditDialog({ link, onClose, onSaved }: {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    // Only changed fields are sent: PATCH leaves everything omitted as it is.
     const changes: UpdateLinkInput = {}
     if (url.trim() !== link.url) {
       if (!/^https?:\/\/\S+$/i.test(url.trim())) {
@@ -49,6 +68,29 @@ function EditDialog({ link, onClose, onSaved }: {
         return
       }
       changes.url = url.trim()
+    }
+
+    // Max clicks: empty = unlimited, sent as an explicit null, but only if there was a limit.
+    const rawMax = maxClicks.trim()
+    if (rawMax && (!/^\d+$/.test(rawMax) || Number(rawMax) < 1 || Number(rawMax) > MAX_CLICKS)) {
+      setError(`Max clicks must be a whole number from 1 to ${MAX_CLICKS.toLocaleString('en-US')}, or empty for unlimited.`)
+      return
+    }
+    const newMax = rawMax ? Number(rawMax) : null
+    if (newMax !== link.max_clicks) changes.max_clicks = newMax
+
+    // Password: the current one is never shown (the API only says has_password), so the
+    // only choices are to set a new one or (if there is one) to remove it.
+    const settingPassword = link.has_password ? pwMode === 'change' : password !== ''
+    if (settingPassword) {
+      const problem = passwordProblem(password)
+      if (problem) {
+        setError(problem)
+        return
+      }
+      changes.password = password
+    } else if (link.has_password && pwMode === 'remove') {
+      changes.password = null
     }
     if (never) {
       if (link.expires_at !== null) changes.expires_at = null
@@ -94,6 +136,43 @@ function EditDialog({ link, onClose, onSaved }: {
           <label>
             Expires at
             <input type="datetime-local" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+          </label>
+        )}
+        <label>
+          Max clicks
+          {/* Text + numeric keyboard, not type="number" (which reports junk as ""). */}
+          <input inputMode="numeric" value={maxClicks} placeholder="unlimited"
+            onChange={(e) => setMaxClicks(e.target.value)} />
+        </label>
+        {link.uses > 0 && (
+          // Spent uses are never reset, so a limit at or below this disables the link.
+          <p className="hint">Used {link.uses.toLocaleString()} {link.uses === 1 ? 'time' : 'times'} so
+            far. A limit at or below that stops the link (410 Gone).</p>
+        )}
+        {link.has_password ? (
+          <>
+            <label>
+              Password
+              <select value={pwMode} onChange={(e) => setPwMode(e.target.value as PasswordMode)}>
+                <option value="keep">Keep current password</option>
+                <option value="change">Change password</option>
+                <option value="remove">Remove password</option>
+              </select>
+            </label>
+            {pwMode === 'change' && (
+              <label>
+                New password
+                <input type="password" autoComplete="new-password" value={password}
+                  onChange={(e) => setPassword(e.target.value)} />
+              </label>
+            )}
+          </>
+        ) : (
+          <label>
+            Set password
+            {/* new-password: the browser must not fill in the account password here. */}
+            <input type="password" autoComplete="new-password" value={password} placeholder="none"
+              onChange={(e) => setPassword(e.target.value)} />
           </label>
         )}
         <p className="hint">The short code can't be changed.</p>
