@@ -541,7 +541,55 @@ TODO(agent D)
 
 ## M8 E
 
-TODO(agent E)
+- `test_request_id.py::test_access_log_line_has_the_same_id` failed with `IndexError`: no
+  `shrt.access` record was captured.
+  - Root cause: the test asked for the line of `/healthz`, which is logged at DEBUG on purpose
+    (probes would drown the log), and `caplog.set_level(DEBUG)` lowers only the root logger.
+    The `shrt` logger keeps the app's `LOG_LEVEL` (INFO), so the DEBUG record never exists.
+    A test bug, not an app bug.
+  - Fix: the test requests an ordinary route (`/api/v1/auth/me`). The quiet-route behaviour
+    gets its own test in `test_logging.py`.
+- `test_logging.py::test_no_secret_reaches_the_logs[link_with_password_unlock_and_redirect]`
+  failed: the destination URL (`...?access=dest-secret-query-value`) was in the captured logs.
+  - Root cause: the test called `caplog.set_level(logging.DEBUG)` on the ROOT logger, which
+    also switches on `aiosqlite`'s DEBUG records. Those print every SQL statement with its
+    bound parameters, including the INSERT of the link's URL. Not app code: in production the
+    root logger stays at WARNING (`configure_logging` raises only the `shrt` and `app`
+    loggers), so these records are never emitted. The test, not the app, enabled them.
+  - Fix: the test lowers only `shrt` and `app` to DEBUG (every line the app itself can write).
+    `test_configure_logging_is_idempotent_and_sets_our_levels_only` pins that third-party
+    loggers keep the root's level. README notes that a deployment must not set the root (or
+    `sqlalchemy.engine`) to DEBUG on production data.
+- Full suite, two older tests failed once the hooks became real (both are tests of the
+  foundation stubs / of CLI output, outside E's own files):
+  - `test_m8_foundation.py::test_observability_stubs_are_harmless_no_ops` asserted
+    `observe_limiter(limiter, "links") is limiter`, true only while the hook was a stub.
+    Root cause: the hook now returns a counting wrapper. Fix: the test asserts the wrapper
+    delegates (`allow` and `limit`) instead of being the same object.
+  - `test_vercel_domains.py::test_backfill_dry_run_output` compares the whole of stdout with
+    the CLI's two report lines, and got JSON log lines too. Root cause: `create_app` (run by
+    the first half of the test) installs the JSON handler on the root logger, on stdout, and
+    it stays installed for the rest of the process. The real CLI is its own process, never
+    builds an app and so has no such handler, so this is test cross-talk, not a product bug.
+    (Logs stay on stdout on purpose: Vercel shows stderr lines as errors.) Fix: the test calls
+    `logs.reset_logging()` after leaving the client, before running the CLI function.
+
+Verification notes and decisions:
+- Multiprocess: `docker compose build api` fails in the agent sandbox (`uv sync` cannot reach
+  PyPI through the proxy), so the stack was not run. Instead a real `uvicorn app.main:app
+  --workers 4` ran with `PROMETHEUS_MULTIPROC_DIR` set and a token: 40 unknown-code requests
+  and 10 `/api/v1/auth/me` requests (spread over the workers) gave exactly 40 / 10 in one
+  `/metrics` response, with 4 counter and 4 histogram files in the directory. The Dockerfile
+  `CMD` is covered by a text test (clean the directory, then `init_db`, then uvicorn).
+- Logs go to stdout, not stderr: Vercel shows stderr lines as errors, and a CLI that prints a
+  report on stdout is only affected inside a test process (see above).
+- uvicorn's own traceback for an unhandled exception ("Exception in ASGI application") is
+  still written by uvicorn after our catch-all handler answered, with its plain format and
+  without redaction; our JSON line (with the request ID) is the one to use. Not changed:
+  silencing it would hide errors outside request handling.
+- Tests had to use `ASGITransport(raise_app_exceptions=False)` to observe the 500 response:
+  Starlette re-raises after the catch-all handler has answered, which is what makes uvicorn
+  log the traceback.
 
 ## M8 bug fixes (BF1-BF3)
 

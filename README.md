@@ -473,7 +473,142 @@ TODO(agent D): privacy stance for `ip_hash`, honeypot, per-day dedupe, the admin
 
 ## Logs and metrics (E)
 
-TODO(agent E): log fields, request IDs, redaction policy, `/metrics` and why Vercel relies on logs, a compose scrape example, the multiprocess caveat, the Go request ID.
+Code: `backend/app/logs.py` (formatter, redaction), `observability.py` (middleware, hooks),
+`metrics.py` (Prometheus). Tests: `test_logging.py`, `test_request_id.py`, `test_metrics.py`,
+and the Go side in `redirector/handler_test.go`.
+
+### Logs
+
+Logs are JSON, one object per line, on stdout (Docker's log driver and Vercel's log drain both
+read that; `LOG_LEVEL` sets the level of our own loggers, third-party libraries stay at
+WARNING). Every request writes exactly one access line, from a pure-ASGI middleware (not
+`BaseHTTPMiddleware`, which runs the app in a second task and breaks `BackgroundTasks`, which
+the click write and the emails use).
+
+```json
+{"ts":"2026-12-08T10:15:02.113Z","level":"INFO","logger":"shrt.access","msg":"request","request_id":"3f2a9c...","method":"GET","route":"/{code}","code":"promo","status":302,"duration_ms":1.84,"outcome":"hit"}
+```
+
+| Field | Meaning |
+|---|---|
+| `ts`, `level`, `logger`, `msg` | UTC timestamp (ms), level, logger name, message |
+| `request_id` | see below; also on every other log line written during the request |
+| `method`, `route` | HTTP method and the route **template** (`/api/v1/links/{code}`, `unmatched` for no route), never the raw path |
+| `code` | the short code, on redirect requests only (it is in every short URL, so not a secret) |
+| `status`, `duration_ms` | response status and wall time (a status of 500 if the app raised) |
+| `user_id`, `api_key_id` | who made the request, when authenticated (omitted otherwise) |
+| `outcome` | redirect requests only: `hit` (served from the cache), `miss` (DB fallback), `404`, `410`, `403` (flagged or disabled), `unlock` (password accepted) |
+
+`/healthz` and `/metrics` lines are DEBUG so probes do not drown the log; 5xx lines are ERROR.
+Exceptions add `exc_type` and `exc` (the traceback text: no local variables).
+
+### Request IDs
+
+Order: `x-vercel-id` (only when running on Vercel, where the edge sets it), else a valid
+incoming `X-Request-ID`, else a generated one (`uuid4().hex`). Valid means
+`^[A-Za-z0-9._-]{8,64}$`: the ID goes into a response header and every log line, so anything
+else (spaces, quotes, newlines, long values) is replaced, which stops log injection. The same
+pattern is used by nginx (`frontend/nginx.conf` replaces a bad client value with its own
+`$request_id`), by Python and by Go, and `testdata/request_id_vectors.json` pins the three
+together (the same trick as the other shared vectors). The ID is echoed in the `X-Request-ID`
+response header, and a 5xx body is `{"detail": "internal server error", "request_id": "..."}`
+(also for an `HTTPException` with a 5xx status): a user can quote the ID and you can grep the
+log for it. The exception text goes to the log, never to the client.
+
+The Go redirector uses the same rules, forwards the ID to the API and puts it on the 302s it
+serves itself, and adds `request_id` to its existing warn / error lines ("click write failed",
+"redis read failed", "proxy to API failed"). It deliberately has no per-request log line (that
+would add cost to the hot path), so one ID finds a request in nginx, the redirector's problem
+lines and Python's access line.
+
+### What is never logged
+
+Passwords, tokens (email verification / reset, API keys), cookies, `Authorization` headers,
+query strings and full destination URLs (a URL is logged as its host, `logs.log_host`). Two
+lines of defence:
+
+1. **By construction.** The access line has a fixed list of fields and never sees headers,
+   bodies or query strings; the app logs ids, hosts and error *types*.
+2. **A filter on the output handler** (`RedactingFilter`) masks the *values* of keys named like
+   `password`, `token`, `secret`, `authorization`, `cookie`, `api_key`, `key_hash`, `code_hash`
+   (`api_key_id` is an integer id and stays), and scrubs secret-shaped text in messages and
+   tracebacks: API keys (`shrt_<8 hex>_<secret>`), `Bearer ...`, JWTs, `token=...` /
+   `password=...` pairs, and any `http(s)://` URL down to its host.
+
+`tests/test_logging.py::test_no_secret_reaches_the_logs` drives real flows (register, login,
+creating a link with a password, unlock, redirect, an `Authorization` header on a rejected
+request, emails through the console and a recording sender) with every `shrt` / `app` log
+level at DEBUG, and fails if any password, token, cookie, header value, API key or destination
+path / query appears in a captured record or in the JSON output. It looks at the *original*
+records, so it catches the app logging a secret even though the handler would mask it. A
+negative control logs a key on purpose and checks that the same assertion fails. Adding a flow
+is one entry in its `FLOWS` list.
+
+Do not raise the **root** logger (or `sqlalchemy.engine`) to DEBUG on production data: SQLAlchemy /
+aiosqlite then log every statement with its bound parameters, which are not redacted by
+construction. The default leaves them at WARNING.
+
+### Metrics (`/metrics`, Docker only)
+
+Enabled only when `METRICS_TOKEN` is set. Requests need `Authorization: Bearer <token>`
+(compared with `hmac.compare_digest`; 401 otherwise). Without the token the route does not
+exist, and it never appears in the OpenAPI schema. nginx forwards `/metrics` to the API, so
+scrape the `api` service directly on the compose network and do not rely on the public path.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `shrt_http_request_duration_seconds` | histogram | `method`, `route` (template), `status_class` |
+| `shrt_redirects_total` | counter | `outcome`: hit, miss, 404, 410, 403, unlock |
+| `shrt_cache_lookups_total` | counter | `result`: hit, miss |
+| `shrt_click_flush_batch_size`, `shrt_click_flush_lag_seconds` | histograms | none |
+| `shrt_threat_scan_total` | counter | `result`: runs, partial, scanned, flagged, unflagged, errors |
+| `shrt_email_send_failures_total` | counter | `kind` (the fixed email kinds) |
+| `shrt_rate_limit_rejections_total` | counter | `limiter`: links, auth, email, report |
+
+Only counters and histograms: a gauge does not add up across workers without extra
+configuration, a sum of per-worker counters does. Ratios and quantiles are PromQL, for example
+the cache hit ratio
+`rate(shrt_cache_lookups_total{result="hit"}[5m]) / rate(shrt_cache_lookups_total[5m])` and
+`histogram_quantile(0.95, sum by (le, route) (rate(shrt_http_request_duration_seconds_bucket[5m])))`.
+Label values are bounded (route templates, a method clamped to the known set, fixed enums),
+never a raw path or user input.
+
+**Why Vercel relies on logs.** Vercel runs many short-lived instances: a counter lives in one
+of them, is reset whenever it is discarded, and a scrape would hit a random one. Per-instance
+counters are meaningless there, so `/metrics` is never registered on Vercel (the app logs one
+INFO line saying so). The access lines carry the same information (route, status, duration,
+outcome) and are collected by Vercel's log drain: count and aggregate those instead.
+
+**Multiprocess mode (Docker).** The 4 uvicorn workers are separate processes, so each would
+have its own counters. `prometheus_client` multiprocess mode makes each worker write its own
+files into `PROMETHEUS_MULTIPROC_DIR` (`/tmp/prometheus`, set in `backend/Dockerfile`), and
+`/metrics` merges them. Three caveats:
+
+- The variable must be set **before** `prometheus_client` is first imported (it picks the
+  storage then), which is why the Dockerfile sets it as `ENV`. The metric objects are only
+  created when `METRICS_TOKEN` is set, so a deployment without it creates no files.
+- The container start command first deletes and recreates the directory: files from the
+  previous run (a `docker restart` keeps `/tmp`) would otherwise be added to the new counters.
+- uvicorn has no hook for a dead worker (gunicorn has `child_exit`), so the files of a
+  restarted worker are not marked dead. That is safe because only counters and histograms are
+  used: their totals must keep including the dead worker's counts.
+
+Compose scrape example (Prometheus in the same compose project; put the token in a file):
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: shrt-api
+    metrics_path: /metrics
+    authorization: { type: Bearer, credentials_file: /etc/prometheus/metrics_token }
+    static_configs:
+      - targets: ["api:8000"]
+```
+
+Checked with a real `uvicorn --workers 4` and `PROMETHEUS_MULTIPROC_DIR` set: 50 requests
+spread over the 4 workers came back as one set of totals in a single `/metrics` response (4
+counter and 4 histogram files). In the automated tests two real OS processes write into a
+temporary directory and the merged totals are checked.
 
 ## Rate limiting (BF23)
 
