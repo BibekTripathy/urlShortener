@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs backend + frontend + redirector (Go) tests, stores the reports in results/, writes
+# Runs backend + frontend + redirector and CLI (Go) tests, stores the reports in results/, writes
 # results/SUMMARY.md and refreshes the test table in README.md. Uses only the project venv,
 # local node_modules and the Go toolchain (the Go suite is skipped when `go` is missing).
 set -uo pipefail
@@ -27,5 +27,16 @@ else
   rm -f "$GO_REPORT"; GO=0
 fi
 
+cd "$ROOT/cli"
+CLI_REPORT="$ROOT/results/cli-go-test.json"
+if command -v go > /dev/null; then
+  # Same pattern as the redirector: -json for summarize.py, -count=1 to defeat the test cache.
+  go test -count=1 -json ./... > "$CLI_REPORT"; CLI=$?
+  [ $CLI -eq 0 ] && echo "cli: go test passed" || echo "cli: go test FAILED (see $CLI_REPORT)"
+else
+  echo "cli: 'go' not installed, skipping the CLI tests"
+  rm -f "$CLI_REPORT"; CLI=0
+fi
+
 "$ROOT/backend/.venv/bin/python" "$ROOT/scripts/summarize.py" "$ROOT"
-exit $(( BE || FE || GO ))
+exit $(( BE || FE || GO || CLI ))

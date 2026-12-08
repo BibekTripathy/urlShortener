@@ -539,7 +539,121 @@ TODO(agent E): log fields, request IDs, redaction policy, `/metrics` and why Ver
 
 ## Command-line tool (C)
 
-TODO(agent C): install, commands, config file, exit codes.
+`shrt` is a single static binary (Go, module `cli/`) for scripts and terminals. It talks to the
+public API with an [API key](#api-keys-b) (`Authorization: Bearer`), never with the browser cookie,
+so it sends no CSRF header and keeps no session.
+
+**Install.** Download the archive for your platform from the GitHub release tagged `cli/vX.Y.Z`
+(linux, darwin, windows; amd64, arm64), check it against `SHA256SUMS`, and put `shrt` on your PATH.
+Or build from source: `cd cli && go build -o shrt .` (Go 1.24+). The release workflow
+(`.github/workflows/cli-release.yml`) runs on a pushed `cli/v*` tag, tests, cross-compiles with
+`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=X.Y.Z"`, and publishes the
+archives plus `SHA256SUMS` with a fixed plain release note.
+
+**Log in.** Create a key in Settings -> API keys (it needs `links:read` at least: `auth login`
+verifies the key with `GET /api/v1/links?limit=1`; `links:write` for create/edit/delete/bulk,
+`stats:read` for stats). Then:
+
+```bash
+shrt auth login --base-url https://sho.rt     # hidden prompt, nothing is echoed
+pass show shrt | shrt auth login               # or pipe the key on stdin (CI, password managers)
+```
+
+The key is **never** accepted as an argument or flag: argv ends up in shell history and in `ps`
+output. An invalid key is not saved. `shrt auth logout` removes the key from the config file (the
+key stays valid on the server until you revoke it in Settings).
+
+**Commands.**
+
+| Command | What it does | API call |
+|---|---|---|
+| `auth login` / `auth logout` | save / forget the key | `GET /links?limit=1` (verify) |
+| `create URL [--alias A] [--expires-in DAYS] [--max-clicks N] [--domain ID] [--password-stdin]` | shorten a URL | `POST /links` |
+| `list [--limit N] [--offset N]` | your links, newest first | `GET /links` |
+| `info CODE` | one link | `GET /links/{code}` |
+| `edit CODE [--url U] [--expires-at RFC3339 \| --no-expiry] [--max-clicks N \| --no-max-clicks] [--password-stdin \| --remove-password]` | change a link (only the named fields are sent; `--no-*` send an explicit `null`) | `PATCH /links/{code}` |
+| `delete CODE` | delete a link (no prompt: it is a scripting tool) | `DELETE /links/{code}` |
+| `stats CODE [--days 7\|30\|90]` | human clicks, by day, referrers, devices, browsers, OS, sources | `GET /links/{code}/stats` |
+| `qr CODE --out FILE [--size N] [--format svg\|png]` | write the QR code (format from the extension by default; `--out -` for stdout) | `GET /links/{code}/qr` |
+| `bulk FILE.csv` | create many links | `POST /links/bulk` (batches of 100) |
+| `export [--out FILE]` | all your links as CSV (stdout by default, also with `--json`) | `GET /links/export.csv` |
+| `version`, `help` | | |
+
+Every link command also takes `--domain ID` (sent as `?domain_id=`), needed only when the same code
+exists on several of your domains (the API answers 409 otherwise); `create --domain` and `bulk`'s
+`domain_id` column choose the domain of a new link. Flags may come before or after the arguments.
+
+```bash
+shrt create https://example.com/some/long/path --alias launch --expires-in 30
+# code        launch
+# short url   https://sho.rt/launch
+# ...
+printf '%s\n' "$PASSWORD" | shrt create https://example.com/private --password-stdin --max-clicks 1
+shrt list --limit 5
+shrt --json info launch | jq .clicks
+shrt stats launch --days 30
+shrt qr launch --out launch.png --size 512
+shrt export --out links.csv
+```
+
+**Bulk CSV.** A header row is required; columns (any order): `url` (required), `alias`,
+`expires_in_days`, `max_clicks`, `domain_id`, `password`. Empty cells are omitted. A bad row (no URL,
+non-numeric or non-positive number, too many fields) is reported with its line number and skipped
+locally; the good rows are still sent, and a row the server rejects (taken alias, 422) is reported
+the same way. `bulk` exits 6 if any row failed. Example: `url,alias,max_clicks` /
+`https://a.example,a-one,5`.
+
+**`--domain` takes the numeric domain id.** A key cannot call `/domains` (keys never get domain
+access), so the CLI cannot resolve a hostname to an id. Ways to find an id: `shrt list --json` /
+`shrt info CODE --json` print `domain_id` and `domain` for every link you already have on that
+domain, and the primary domain is the one in your existing links. **Known limitation:** the web UI
+does not display domain ids anywhere (its Domains page shows hostnames and DNS records only, and the
+Bulk page picks by hostname), so a custom domain with no links yet has no easy way to learn its id
+from the UI; call `GET /api/v1/domains` with a browser session (the id is in each item) or create
+the first link in the UI.
+
+**Output.** Tables and `key: value` blocks by default. With `--json` stdout is the server's own JSON
+object (new API fields appear without a CLI release; `bulk` prints a per-line report) and errors are
+a JSON object on stderr: `{"error": {"detail": "...", "status": 404, "exit_code": 4}}`
+(`retry_after` too on a 429). Results go to stdout, messages and errors to stderr, so
+`shrt ... | jq` is safe.
+
+**Exit codes.**
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | generic: network failure, 5xx, unexpected response |
+| 2 | usage: bad flag or argument, no base URL (caught before any request) |
+| 3 | auth: 401/403 from the server, or no key configured |
+| 4 | not found (404) |
+| 5 | rate limited (429); `Retry-After` is printed when the server sends it |
+| 6 | validation: 400, 409, 422, or any `bulk` row failed |
+
+**Config.** `$XDG_CONFIG_HOME/shrt/config.json` (else the OS default: `~/.config/shrt/` on Linux,
+`%AppData%\shrt\` on Windows), file mode `0600` in a `0700` directory, written atomically (a
+temp file created `0600`, then renamed). Contents: `{"api_key": "...", "base_url": "..."}`.
+Precedence: `--base-url` > `SHRT_BASE_URL` > file, and `SHRT_API_KEY` > file. The key is never
+printed; anything key-shaped in an error message is masked to `shrt_<prefix>_***`.
+
+**Dependencies, and why not cobra.** The module uses the standard library (`flag` with one
+`FlagSet` per subcommand and a small dispatcher) plus **one** extra package,
+`golang.org/x/term`, solely to read the key from a terminal without echo. Reading a hidden
+password is the one thing the standard library cannot do portably (it needs `termios` on Unix and
+console modes on Windows), and `x/term` is the Go team's own, tiny, widely audited package for
+exactly that (it pulls in `x/sys`). Cobra would add a framework and a tree of transitive
+dependencies to supply what about a dozen commands with a handful of flags need from `flag`:
+parsing, per-command help and usage errors. A smaller dependency set also means a smaller
+supply-chain surface for a tool that holds a credential. The cost is that we parse flags
+interleaved with positionals ourselves (a 20-line helper, `parseArgs`), and there are no shell
+completions.
+
+**Tests.** `cd cli && go vet ./... && go test ./...` runs about 50 tests against an `httptest`
+server with a private config directory and environment: method, path, `Authorization: Bearer`, the
+absence of cookie and CSRF headers, request body shapes, table vs `--json` output, the exit code for
+each status, config modes and env overrides, the key being read only from stdin or the prompt,
+`--password-stdin`, bulk parsing (BOM, quotes, bad rows, 100-row batches), and `qr`/`export` writing
+files. CI runs them in the `cli` job and `scripts/run_tests.sh` writes `results/cli-go-test.json`.
 
 ## M8 rollout notes
 

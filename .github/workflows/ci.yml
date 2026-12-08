@@ -44,6 +44,24 @@ jobs:
           name: test-results
           path: results/
 
+  # The CLI is its own Go module (cli/go.mod), so it has its own vet/format/test job. The
+  # `test` job's run_tests.sh also runs its tests for the results/ report; this job fails fast
+  # and names the problem without needing the backend and frontend toolchains.
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - name: Vet, format-check and test the CLI
+        working-directory: cli
+        run: |
+          go vet ./...
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "run gofmt -w cli/"; exit 1; }
+          go test -count=1 ./...
+
   docker:
     runs-on: ubuntu-latest
     needs: test

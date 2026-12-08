@@ -182,7 +182,11 @@ CRUD cookie-only under `/api/v1/keys`; per-key rate budget; throttled `last_used
 API keys UI. See README `### API keys (B)`.
 
 ### M8 C CLI
-TODO(agent C): Go command-line tool using an API key.
+Done. `cli/` (own Go module, binary `shrt`): `auth login|logout`, `create`, `list`, `info`, `edit`,
+`delete`, `stats`, `qr`, `bulk`, `export`; API key via hidden prompt or stdin, config file 0600,
+`--json`, exit codes 0-6. CI job `cli`, test report `results/cli-go-test.json`, release workflow on
+`cli/v*` tags. Open: `--domain` needs a numeric domain id the UI does not show. See README
+`## Command-line tool (C)`.
 
 ### M8 D reports and moderation
 TODO(agent D): public abuse reports, admin triage, disable / enable links.
