@@ -16,6 +16,9 @@ export interface Link {
   /** The target is on a threat feed: redirects show a "link disabled" page. */
   flagged: boolean
   flag_reason: string | null
+  /** An admin took the link down (abuse report): redirects answer 410. */
+  disabled: boolean
+  disabled_reason: string | null
 }
 
 export interface LinkPage {
@@ -27,6 +30,11 @@ export interface User {
   id: number
   email: string
   created_at: string
+  email_verified: boolean
+  totp_enabled: boolean
+  is_admin: boolean
+  /** The server requires a verified email before creating links. */
+  verification_required: boolean
 }
 
 export interface CreateLinkInput {
@@ -96,7 +104,7 @@ function errorMessage(status: number, body: { detail?: unknown } | null): string
       : `Request failed (${status})`
 }
 
-async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { redirectOn401 = true, ...init } = opts
   const method = (init.method ?? 'GET').toUpperCase()
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) }

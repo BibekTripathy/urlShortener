@@ -4,12 +4,15 @@ import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 import App from '../App'
 
-export const user = { id: 1, email: 'me@example.com', created_at: '2026-01-01T00:00:00Z' }
+export const user = { id: 1, email: 'me@example.com', created_at: '2026-01-01T00:00:00Z',
+  email_verified: true, totp_enabled: false, is_admin: false, verification_required: false,
+}
 
 export const mkLink = (code: string, extra: Record<string, unknown> = {}) => ({
   code, short_url: `http://sho.rt/${code}`, url: `https://example.com/${code}`,
   clicks: 0, created_at: '2026-01-01T00:00:00Z', expires_at: null,
-  has_password: false, max_clicks: null, uses: 0, flagged: false, flag_reason: null, ...extra,
+  has_password: false, max_clicks: null, uses: 0, flagged: false, flag_reason: null,
+  disabled: false, disabled_reason: null, ...extra,
 })
 
 type Reply = [number, unknown] | ((url: string, init: RequestInit) => [number, unknown])
@@ -45,3 +48,7 @@ export function renderAt(path = '/') {
 export const callsTo = (fn: ReturnType<typeof mockApi>, key: string) =>
   fn.mock.calls.filter(([url, init]) =>
     `${((init as RequestInit | undefined)?.method ?? 'GET').toUpperCase()} ${(url as string).split('?')[0]}` === key)
+
+// ---------------------------------------------------------------------------------------
+// M8: feature agents append their own mock blocks below (A: account, B: API keys, D: reports
+// and admin). Leave everything above untouched so parallel branches merge cleanly.

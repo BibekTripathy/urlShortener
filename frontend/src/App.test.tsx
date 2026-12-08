@@ -121,13 +121,13 @@ describe('routing', () => {
 })
 
 describe('sidebar shell', () => {
-  it('lists Links, Bulk and Domains and marks the current route', async () => {
+  it('lists Links, Bulk, Domains and Settings and marks the current route', async () => {
     loggedIn(emptyLinks)
     renderAt('/app/dashboard')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((a) => a.textContent)).toEqual(['Links', 'Bulk', 'Domains'])
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/app/dashboard', '/app/bulk', '/app/domains'])
+    expect(links.map((a) => a.textContent)).toEqual(['Links', 'Bulk', 'Domains', 'Settings'])
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/app/dashboard', '/app/bulk', '/app/domains', '/app/settings'])
     expect(within(nav).getByRole('link', { name: 'Links' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: 'Bulk' })).not.toHaveAttribute('aria-current')
     expect(screen.getByTestId('user-email')).toHaveTextContent('me@example.com')
