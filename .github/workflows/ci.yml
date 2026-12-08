@@ -79,8 +79,26 @@ jobs:
           grep -qixF "location: $url" <<<"$h2"
           grep -qix 'x-served-by: redirector' <<<"$h2"
           grep -qix 'cache-control: no-store' <<<"$h2"
-          # POST /<code> (password unlock) reaches the API through the redirector: no 5xx
-          test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST --data-urlencode password=x $B/$code)" -lt 500
+          # POST /<code> (password unlock) reaches the API through the redirector; this link
+          # has no password, so the API answers 405 (a 502 would mean the proxy failed)
+          test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST --data-urlencode password=x $B/$code)" = 405
+          # Password link: the cache entry says "protected", so the redirector proxies it and
+          # Python serves the unlock form; the right password gets a 303 to the target
+          curl -fsS "${H[@]}" -XPOST $B/api/v1/links \
+            -d '{"url":"https://example.com/secret","alias":"pwsmoke","password":"ci-pass"}' > /dev/null
+          hp=$(hdrs $B/pwsmoke)
+          grep -qx 'HTTP/1.1 200 OK' <<<"$hp"
+          test "$(grep -ci '^x-served-by:' <<<"$hp")" = 0
+          test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST --data-urlencode password=wrong $B/pwsmoke)" = 401
+          hu=$(hdrs -XPOST --data-urlencode password=ci-pass $B/pwsmoke)
+          grep -qx 'HTTP/1.1 303 See Other' <<<"$hu"
+          grep -qixF 'location: https://example.com/secret' <<<"$hu"
+          # One-time link: a link-preview bot doesn't spend the use, the first visit does
+          curl -fsS "${H[@]}" -XPOST $B/api/v1/links \
+            -d '{"url":"https://example.com/once","alias":"oncesmoke","max_clicks":1}' > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -A 'Slackbot-LinkExpanding 1.0' $B/oncesmoke)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' $B/oncesmoke)" = 302
+          test "$(curl -s -o /dev/null -w '%{http_code}' $B/oncesmoke)" = 410
           # /healthz is the API's (an exact nginx location, though it looks like a short code)
           curl -fsS $B/healthz | jq -e '.status == "ok" and .service == null' > /dev/null
           # nginx routing: SPA under /app, short codes like /apple still reach the API

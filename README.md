@@ -5,12 +5,13 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-02 18:54 UTC_
+_Last run: 2026-12-08 03:07 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 261 | 261 | 0 | 16.78s | ✅ pass |
-| Frontend (vitest) | 92 | 92 | 0 | 6.94s | ✅ pass |
+| Backend (pytest) | 656 | 654 | 0 | 44.00s | ✅ pass |
+| Frontend (vitest) | 136 | 136 | 0 | 9.69s | ✅ pass |
+| Redirector (go test) | 43 | 43 | 0 | 0.10s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -18,20 +19,25 @@ Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scri
 ## Performance
 
 In the Docker deploy, cached redirects are answered by a small **Go redirect service**
-(`redirector/`) instead of Python. Same machine, same benchmark (4 CPUs shared by the whole
-stack *and* the load generator, 4 client processes × 16 connections, 10 s):
+(`redirector/`) instead of Python. Both stacks measured on the same machine, one after the
+other (4 CPUs shared by the whole stack *and* the load generator; 4 client processes × 16
+keep-alive connections, 10 s):
 
-| `GET /{code}` (cached redirect) | req/s | p50 ms | p95 ms | p99 ms | errors |
-|---|---|---|---|---|---|
-| Before: nginx → FastAPI | 1,213 | 38.7 | 141.7 | 224.6 | 0 |
-| After: nginx → Go redirector | TBD | TBD | TBD | TBD | TBD |
+| `GET /{code}` (cached redirect) | req/s | p50 ms | p95 ms | p99 ms | server CPU per redirect | errors |
+|---|---|---|---|---|---|---|
+| Before: nginx → FastAPI | 1,535 | 32.0 | 104.4 | 170.6 | 1,029 – 1,093 µs (FastAPI alone: 845 – 886 µs) | 0 |
+| After: nginx → Go redirector | 1,674 | 23.2 | 114.7 | 196.5 | 448 – 492 µs (redirector + FastAPI: 259 – 289 µs) | 0 |
 
-For scale, a no-I/O Python endpoint (`/healthz`) did 1,443 req/s in the same "before" run.
-These numbers are lower than the ~4,100 req/s an earlier README reported: that run used another,
-less loaded machine and 8 client processes. Details and the raw tables:
-[results/BENCHMARK.md](results/BENCHMARK.md) · rerun with
+The req/s barely moves because the **client** is the ceiling on this box: `/healthz`, a
+Python endpoint that does nothing, reaches the same ~1,700–1,900 req/s in both runs, and the
+Go redirect now hits it too. Measured independently of the client, a redirect costs the app
+tier about **3× less CPU** (whole stack about 2× less), and median latency drops by about
+a third. Across repeated samples: 1,535–1,617 req/s before, 1,674–1,909 after. These numbers
+are lower than the ~4,100 req/s an earlier README reported, which was measured on another,
+less loaded machine with 8 client processes. Details, raw tables and per-container CPU:
+[results/BENCHMARK.md](results/BENCHMARK.md). Rerun against a running stack with
 `backend/.venv/bin/python scripts/bench.py http://localhost:8080 10 4 16 --label after`
-against a running stack (without `--label` it only prints).
+(without `--label` it only prints) and `backend/.venv/bin/python scripts/bench_cpu.py <compose-project>`.
 
 How the hot path stays fast:
 - **Go fast path for plain links** (`redirector/`, Docker only). nginx sends every short-code
