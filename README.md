@@ -68,7 +68,7 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `GET` | `/api/v1/domains/allowed?domain=` | public | `200` if the host is the primary host or a verified custom domain, else `404` (for Caddy on-demand TLS) |
 | `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired, deleted or out of uses · `403` "link disabled" page if the target is flagged · password-protected links answer `200` with an unlock form. Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
 | `POST` | `/{code}` | public | unlock a password-protected link: urlencoded `password=…` → `303` to the target, or `401` with the form again. See [Password-protected and limited links](#password-protected-and-limited-links) |
-| `GET` | `/api/v1/internal/threats/refresh` | `Authorization: Bearer $CRON_SECRET` | refresh the threat feed and rescan all links (Vercel Cron). `404` while `CRON_SECRET` is unset |
+| `GET` | `/api/v1/internal/threats/refresh` | `Authorization: Bearer $CRON_SECRET` | refresh the threat feed and rescan all links (Vercel Cron, daily) → `200` `{feed_rows, scanned, flagged, unflagged, errors, partial}` · `401` wrong or missing token · `404` while `CRON_SECRET` is unset. See [Malicious-URL scanning](#malicious-url-scanning) |
 | `GET` | `/healthz` | public | liveness |
 
 Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF header, `409` alias/email taken,
@@ -152,7 +152,112 @@ exports as `'-cmd`). Both routes are declared before `/links/{code}` so they are
 ### Malicious-URL scanning
 
 <!-- M7 feature A owns this section -->
-_Feature A: how feeds are fetched and matched, fail-open trade-off, rescans, cron._
+Target URLs are checked against two threat sources (`backend/app/threats.py` for the app side,
+`backend/app/threat_feeds.py` for HTTP and parsing):
+
+- **Create / edit / bulk:** a flagged URL is refused with `422`, and the detail names the
+  source and the threat, e.g. `url is flagged as malicious by URLhaus (malware_download)`.
+  Bulk scans all its URLs in **one** batched lookup before the loop; only the flagged items
+  fail, and the others are created.
+- **Rescans** re-check every live link (not deleted, not expired) after each feed refresh,
+  so links whose target turns malicious *later* get flagged (`flagged_at`, `flag_reason`).
+- **Redirect to a flagged link:** `403` "Link disabled" page (CSP `default-src 'none'`,
+  `no-store`), naming the source (e.g. "reported as malicious by URLhaus") but never the
+  target URL, as a link or as text. The flag wins over a password. The dashboard and stats
+  page show a red **Flagged** badge with the reason (tooltip and screen-reader text).
+
+**URLhaus (abuse.ch).** Since mid-2025 abuse.ch requires a free Auth-Key for everything; the old
+keyless downloads (e.g. `https://urlhaus.abuse.ch/downloads/text_online/`) now answer `410 Gone`.
+File exports are served from `https://urlhaus-api.abuse.ch/v2/files/exports/<AUTH_KEY>/<file>`,
+with the key **in the path** (the `Auth-Key` header belongs to the v1 query API; we send it as
+well, which is harmless). The plain-text list is reported as `urls_recent.txt` (the last 30
+days), but the exact file list is only visible after logging in, so the URL is configurable
+(`URLHAUS_FEED_URL`, `{auth_key}` is substituted). Without `URLHAUS_AUTH_KEY` the refresh is
+skipped (one warning per process), never an error.
+- The list (one URL per line, `#` comments, blank lines, CRLF and junk lines tolerated) is
+  stored as the sha256 of each **normalized** URL in `threat_urls` (source `urlhaus`, threat
+  `malware_download`: the text list has no threat column, and URLhaus collects malware
+  distribution sites). A check is one indexed `IN (…)` lookup in our own database, with no
+  third-party call per link. Duplicates within the feed are merged (`url_hash` is unique).
+- The refresh replaces the URLhaus rows in **one transaction** (DELETE + chunked INSERT). With
+  Postgres MVCC a concurrent lookup sees the whole old list or the whole new one, never an
+  empty table. If the download fails (or returns no URLs at all), the previous rows stay.
+- The download is streamed and capped at 50 MB (after gzip decoding). Redirects are followed
+  by hand, at most 3, **https only** (the key is in the path), and the `Auth-Key` header is
+  dropped once a redirect leaves the original host (httpx strips only `Authorization` itself).
+
+**Normalization** (`normalize_url`, used on both the feed and our links): lowercase scheme and
+host, IDN host → punycode, drop the default port (`:80` http, `:443` https; others kept), drop
+one trailing dot on the host, drop userinfo (same resource, and keeping it would let
+`http://x@evil/…` dodge the list), drop the `#fragment`, empty path → `/`. Path and query are
+kept byte for byte: no percent-decoding, no `..` resolution, no parameter sorting, because
+those can change what a server returns. So matching is exact per URL: a re-encoded path
+misses the list (Safe Browsing canonicalizes more thoroughly on its side).
+
+**Google Safe Browsing**, only when `SAFE_BROWSING_API_KEY` is set: the v4 Lookup API
+(`POST https://safebrowsing.googleapis.com/v4/threatMatches:find`, threat types `MALWARE`,
+`SOCIAL_ENGINEERING`, `UNWANTED_SOFTWARE`, `POTENTIALLY_HARMFUL_APPLICATION`, any platform),
+at most 500 URLs per request. v4 is still in production with no announced sunset (Google
+promises at least a year's notice). v5 is built around hash prefixes for privacy-preserving
+clients, so v4 Lookup is the simple server-side choice. **Safe Browsing is for non-commercial
+use only**; commercial deployments should use Google's Web Risk API instead. The key goes in
+the `X-Goog-Api-Key` header, not `?key=`, so it never shows up in a URL or a log. We send the
+*normalized* URL: Google canonicalizes anyway, duplicates collapse, and users' credentials
+and fragments never leave the server. Google echoes each matched URL exactly as sent, so
+matches map back to the inputs by string equality. URLs already flagged by URLhaus aren't
+sent (saves quota).
+
+**Fail open.** Any source error (feed or API down, `5xx`, timeout, invalid JSON, a database
+error in the lookup) is logged and the URL is treated as clean. The trade-off: link creation
+never depends on abuse.ch or Google being up, but a malicious URL can get through while a
+source is down. It is caught by the next rescan, which flags it, and from then on its
+redirect serves the "link disabled" page.
+
+**Rescans** (`refresh_and_rescan`): refresh the feed, then walk all live links in keyset pages
+of 500 (one Safe Browsing request per page). Flags **mirror the sources as of this scan**:
+newly matching links are flagged, links that no longer match are unflagged (URLhaus only
+lists *recent* URLs, so old entries age out). A source that **failed during this run never
+unflags** links whose `flag_reason` names it: failing open means "unknown", not "clean". A
+failed feed download counts as a failed URLhaus run. Writes are compare-and-set
+(`UPDATE … WHERE id = :id AND url = :url_seen AND deleted_at IS NULL`), so an owner's
+concurrent edit always wins. The cache key of every changed link is deleted **after the
+commit** (with Redis for every worker and the Go redirector; the in-memory cache of other
+workers catches up within `CACHE_TTL_SECONDS`). After 240 s the rescan stops starting new
+pages and reports `partial: true` (a Vercel function is killed at its max duration, 300 s by
+default with Fluid compute); flags written so far are already committed. Summary:
+`{"feed_rows": 41234, "scanned": 812, "flagged": 1, "unflagged": 0, "errors": [], "partial": false}`.
+
+**Scheduling.**
+- **Docker:** each of the API workers runs a background loop (first run 20 s after startup).
+  Every 5 minutes each worker tries `SET threats:refresh:lock 1 NX EX <THREAT_REFRESH_HOURS
+  in seconds>`. The key is never released, so its TTL *is* the schedule: exactly one worker
+  runs per interval, and a restart doesn't trigger an extra run. Without Redis (dev, one
+  process) the loop simply runs once per interval. Errors are logged; the loop never dies.
+  `THREAT_REFRESH_HOURS=0` (or negative) turns it off.
+- **Vercel:** no process lives between requests, so a daily **Vercel Cron Job** (`crons` in
+  `vercel.json`, `0 4 * * *` UTC) calls `GET /api/v1/internal/threats/refresh` on the
+  production deployment (never on previews, which share the database). Vercel sends
+  `Authorization: Bearer $CRON_SECRET`; the endpoint answers `404` while `CRON_SECRET` is unset
+  (indistinguishable from an unknown route), `401` for a wrong token (constant-time
+  `hmac.compare_digest` on bytes), else runs the rescan and returns the summary. It is under
+  `/api`, so custom domains can't reach it. A cron is an ordinary request to the path, so the
+  top-level rewrite `/api/(.*)` routes it to the backend service (a test checks this). Hobby
+  allows only daily crons, which fire somewhere within the scheduled hour.
+- **`crons` vs `schedules`:** Vercel now documents Cron Jobs as part of its newer
+  **Schedules** product, with a migration guide (`"schedules": {"name": {"schedule": …,
+  "path": …, "requestMethod": "GET"}}`; path schedules default to `POST`). We stay on `crons`
+  because it is the established key of `vercel.json` and the Build Output API, while Schedules
+  is still marked beta (`vercel schedules` CLI, `schedule/v1beta` triggers). The project
+  already depends on one beta feature (Services), and a path cron needs nothing
+  service-specific. Migrating later is a small change: replace the `crons` entry with a
+  `schedules` entry in the same commit, so the job doesn't run twice.
+
+**Secrets never reach logs or responses.** Keys are `SecretStr` and only unwrapped at the point
+of use. httpx logs every request URL at INFO (which would include the URLhaus key), so its
+logger is raised to WARNING. Errors are logged as our own message, an HTTP status or an
+exception *type*, never `str(exc)` of an httpx error or its traceback (they contain the
+URL), and the rescan's `errors` list follows the same rule. Tests assert that the keys never
+appear in captured logs or in the summary.
 
 ### Password-protected and limited links
 
@@ -291,8 +396,8 @@ Top-level rewrites reproduce the nginx routing; the first match wins:
 | `CORS_ORIGINS` | only for a cross-origin frontend | the SPA and the API share one origin on Vercel |
 | `REDIS_URL` | optional | e.g. Upstash Redis from the Vercel Marketplace (`rediss://…`) |
 | `CUSTOM_DOMAIN_TARGET` | for custom domains | `cname.vercel-dns.com` |
-| `CRON_SECRET` | for the threat-feed cron | long random string; Vercel Cron sends it as `Authorization: Bearer …` |
-| `URLHAUS_AUTH_KEY` | for URLhaus scanning | free abuse.ch key (keyless downloads are retired) |
+| `CRON_SECRET` | for the threat-feed cron | long random string (`openssl rand -hex 32`); Vercel Cron sends it as `Authorization: Bearer …`. Without it the daily cron gets `404` and nothing is rescanned |
+| `URLHAUS_AUTH_KEY` | for URLhaus scanning | free abuse.ch Auth-Key (keyless downloads answer `410 Gone`); without it the URLhaus list is never refreshed (logged once) |
 | `SAFE_BROWSING_API_KEY` | optional | Google Safe Browsing v4 Lookup API (non-commercial use only) |
 | `VERCEL_API_TOKEN` | for custom domains | access token for the account/team that owns the project (it can manage the project's domains); switches on auto-attach, see below. `VERCEL_PROJECT_ID` is set by Vercel automatically |
 | `VERCEL_TEAM_ID` | team-owned project | `team_…`, sent as `?teamId=`; without it verification fails with `502` |
@@ -409,10 +514,10 @@ branch.
 | `DNS_TIMEOUT_SECONDS` | `5` | per-lookup timeout for domain verification |
 | `HTTP_TIMEOUT_SECONDS` | `10` | outbound HTTP (threat feeds, Safe Browsing, Vercel API) |
 | `URLHAUS_AUTH_KEY` | – | abuse.ch Auth-Key; without it the URLhaus feed is skipped |
-| `URLHAUS_FEED_URL` | `https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/urls_recent.txt` | plain-text URL list; `{auth_key}` is replaced by the key |
+| `URLHAUS_FEED_URL` | `https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/urls_recent.txt` | plain-text URL list; `{auth_key}` is replaced by the key; must be `https` (redirects too) |
 | `SAFE_BROWSING_API_KEY` | – | Google Safe Browsing v4 Lookup API; unset = not used |
-| `THREAT_REFRESH_HOURS` | `6` | Docker: feed refresh + rescan interval (one worker, Redis lock); `0` = off |
-| `CRON_SECRET` | – | bearer secret for `GET /api/v1/internal/threats/refresh`; unset = `404` |
+| `THREAT_REFRESH_HOURS` | `6` | Docker: feed refresh + rescan interval (one worker per interval via a Redis lock); `0` or negative = off; ignored on Vercel (daily cron instead) |
+| `CRON_SECRET` | – | bearer secret for `GET /api/v1/internal/threats/refresh`; unset = `404`, wrong token = `401` |
 | `VERCEL_API_TOKEN` | – | attach verified custom domains to the Vercel project (with `VERCEL_PROJECT_ID`); never logged |
 | `VERCEL_PROJECT_ID` | set by Vercel | the project to attach domains to (`prj_…`); set it by hand only for the backfill CLI |
 | `VERCEL_TEAM_ID` | – | for team-owned projects (`?teamId=`) |
