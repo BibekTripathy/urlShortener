@@ -162,3 +162,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 ## After M6
 
 Deploy: VPS + docker compose, Caddy in front for TLS (including on-demand TLS for custom domains), Google SMTP for email verification and password reset.
+
+## M8 bug fixes: rate limiters (BF2, BF3)
+
+`MemoryRateLimiter` now prunes empty keys, sweeps expired ones and caps the table with LRU eviction; `RedisRateLimiter` is an exact sliding window (Lua on a sorted set, prefix `rl2:`) so a client can't double its budget across a window boundary. Rollout: during a deploy old and new code count separately for one window.

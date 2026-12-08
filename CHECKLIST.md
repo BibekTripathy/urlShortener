@@ -296,3 +296,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] VPS + docker compose
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)
 - [ ] Email via Resend (M8): email verification (`email_verified_at`) and password reset
+
+## M8 bug fixes: rate limiters (BF2, BF3)
+- [x] BF2: `MemoryRateLimiter` memory is bounded (empty keys removed, sweep, LRU `max_keys`), tested with 200k keys
+- [x] BF3: `RedisRateLimiter` is an atomic sliding window (`rl2:` prefix, Lua), boundary-burst test passes

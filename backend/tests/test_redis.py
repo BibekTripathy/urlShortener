@@ -83,4 +83,4 @@ async def test_app_with_redis(tmp_path, redis):
         bad = {"email": "user@example.com", "password": "wrong-password"}
         codes = [(await c.post("/api/v1/auth/login", json=bad)).status_code for _ in range(3)]
         assert codes == [401, 401, 429]
-        assert await redis.keys("rl:login:email:user@example.com:*")
+        assert await redis.exists("rl2:login:email:user@example.com")

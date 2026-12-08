@@ -481,3 +481,14 @@ against the code and DEVLOG; no code changed.
 - `optional_user` (M1a): does not exist; only `current_user` is in `main.py`. Wording corrected.
 - "PR into `dev`": ticked, merged as PR #1.
 - Email: Google SMTP → Resend, marked (M8). VPS and Caddy stay open.
+
+## M8 bug fixes: rate limiters (BF2, BF3)
+
+- **BF2** `MemoryRateLimiter` never deleted keys (`defaultdict`, and even a rejected call created one), so every IP/email stayed forever. Fix: delete emptied keys, `.get` instead of indexing, sweep every 1024 calls, LRU cap `max_keys`.
+- **BF3** `RedisRateLimiter` used a fixed window (`INCR` per `time // window`), so `limit` hits at the end of one window plus `limit` at the start of the next passed (about 2x in one window-length span). Fix: Lua sorted-set sliding window on Redis `TIME`, new prefix `rl2:` so M7 code (still in production) never shares counters. `lupa` works with fakeredis, so no two-bucket fallback.
+- Test failure 1: the new 200k-key flood test hung (suite looked stuck).
+  - Root cause: on every new key at the cap I ran a full `_sweep`; with all keys still live that is O(max_keys) per call, so the flood was quadratic (and a real attacker could burn CPU the same way).
+  - Fix: at the cap only evict the LRU key (O(1)); the full sweep stays amortised on the call counter.
+- Test failure 2: `test_redis.py::test_app_with_redis` asserted `rl:login:email:...:*` exists.
+  - Root cause: expected drift, the key is now the sorted set `rl2:login:email:<email>`.
+  - Fix: assert that key exists.
