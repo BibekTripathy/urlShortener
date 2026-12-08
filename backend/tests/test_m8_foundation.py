@@ -22,6 +22,7 @@ from conftest import (
     make_client,
     make_settings,
     register,
+    session_token,
 )
 from sqlalchemy import select, update
 
@@ -164,9 +165,9 @@ async def test_verification_required_rule(tmp_path, setting, delivers, expected)
     s = make_settings(tmp_path, require_verified_email=setting)
     async with make_client(s, email=sender) as c:
         assert c.app.state.ctx.verification_required is expected
-        r = await c.post("/api/v1/auth/register",
-                         json={"email": "v@example.com", "password": "correct horse"})
-        assert r.json()["verification_required"] is expected
+        token = await register(c, "v@example.com")
+        me = await c.get("/api/v1/auth/me", headers=auth_headers(token))
+        assert me.json()["verification_required"] is expected
 
 
 async def test_default_clients_do_not_require_verification(client, strict_client):
@@ -395,16 +396,19 @@ async def test_sync_admin_flag_promotes_and_demotes(tmp_path):
     async with make_client(settings) as c:
         r = await c.post("/api/v1/auth/register",
                          json={"email": "Boss@Example.com", "password": "correct horse"})
-        assert r.json()["is_admin"] is True  # promoted at register
+        assert r.status_code == 201
+        me = await c.get("/api/v1/auth/me", headers=auth_headers(session_token(r)))
+        assert me.json()["is_admin"] is True  # promoted at register
         r = await c.post("/api/v1/auth/register",
                          json={"email": "pleb@example.com", "password": "correct horse"})
-        assert r.json()["is_admin"] is False
+        assert r.status_code == 201
 
         # Removing the address from ADMIN_EMAILS demotes at the next login.
         c.app.state.ctx.settings.admin_emails = ""
         r = await c.post("/api/v1/auth/login",
                          json={"email": "boss@example.com", "password": "correct horse"})
-        assert r.json()["is_admin"] is False
+        me = await c.get("/api/v1/auth/me", headers=auth_headers(session_token(r)))
+        assert me.json()["is_admin"] is False
 
 
 async def test_sync_admins_at_startup_is_authoritative_both_ways(tmp_path):
@@ -436,9 +440,14 @@ def test_metrics_is_a_reserved_alias():
         LinkCreate(url="https://example.com", alias="metrics")
 
 
-async def test_user_out_has_the_account_flags(auth_client):
-    me = (await auth_client.get("/api/v1/auth/me")).json()
-    assert me["email_verified"] is False  # a fresh user, and verification is not enforced
+async def test_me_has_the_account_flags_but_register_and_login_keep_the_m7_shape(client):
+    creds = {"email": "u@example.com", "password": "correct horse"}
+    r = await client.post("/api/v1/auth/register", json=creds)
+    assert set(r.json()) == {"id", "email", "created_at"}
+    r2 = await client.post("/api/v1/auth/login", json=creds)
+    assert set(r2.json()) == {"id", "email", "created_at"}
+    me = (await client.get("/api/v1/auth/me", headers=auth_headers(session_token(r2)))).json()
+    assert me["email_verified"] is False  # fresh user, verification not enforced
     assert (me["totp_enabled"], me["is_admin"], me["verification_required"]) == (
         False, False, False,
     )

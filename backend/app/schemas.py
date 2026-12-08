@@ -177,19 +177,31 @@ class LoginIn(_Credentials):
 
 
 class UserOut(BaseModel):
+    """What register and login return. Its shape is a stable contract (tests pin the keys),
+    so account-state flags are NOT added here: they live on `MeOut` (GET /auth/me)."""
+
     id: int
     email: str
     created_at: datetime
-    # M8. `verification_required` is a deployment fact (is a real mail sender configured),
-    # so the SPA shows the "verify your email" banner only where verification can happen.
+
+
+class MeOut(UserOut):
+    """GET /auth/me: the user plus account state, which the SPA reads on load.
+    `verification_required` is a deployment fact (is a real mail sender configured), so the
+    "verify your email" banner shows only where verification can happen."""
+
     email_verified: bool = False
     totp_enabled: bool = False
     is_admin: bool = False
     verification_required: bool = False
 
 
-def user_out(user: "User", ctx: "AppContext") -> UserOut:
-    return UserOut(
+def user_out(user: "User") -> UserOut:
+    return UserOut(id=user.id, email=user.email, created_at=user.created_at)
+
+
+def me_out(user: "User", ctx: "AppContext") -> MeOut:
+    return MeOut(
         id=user.id,
         email=user.email,
         created_at=user.created_at,

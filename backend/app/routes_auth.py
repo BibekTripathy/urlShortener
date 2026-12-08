@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from . import auth, service
 from .access import RequireUser, clear_session_cookie, set_session_cookie
 from .context import Ctx, Session
-from .schemas import LoginIn, RegisterIn, UserOut, user_out
+from .schemas import LoginIn, MeOut, RegisterIn, UserOut, me_out, user_out
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -36,7 +36,7 @@ async def register(
         raise HTTPException(e.status, e.detail) from None
     await service.sync_admin_flag(ctx.settings, s, user)
     set_session_cookie(response, user, ctx.settings)
-    return user_out(user, ctx)
+    return user_out(user)
 
 
 @router.post("/login", response_model=UserOut)
@@ -52,7 +52,7 @@ async def login(body: LoginIn, request: Request, response: Response, ctx: Ctx, s
         raise HTTPException(401, "invalid email or password")
     await service.sync_admin_flag(ctx.settings, s, user)
     set_session_cookie(response, user, ctx.settings)
-    return user_out(user, ctx)
+    return user_out(user)
 
 
 @router.post("/logout", status_code=204)
@@ -66,6 +66,6 @@ async def logout(request: Request, ctx: Ctx) -> Response:
     return response
 
 
-@router.get("/me", response_model=UserOut)
-async def me(principal: RequireUser, ctx: Ctx) -> UserOut:
-    return user_out(principal.user, ctx)
+@router.get("/me", response_model=MeOut)
+async def me(principal: RequireUser, ctx: Ctx) -> MeOut:
+    return me_out(principal.user, ctx)

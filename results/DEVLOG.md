@@ -488,8 +488,7 @@ Spec: `plan.md` section (a). Everything the feature agents need exists, with beh
 existing flows unchanged.
 
 Decisions:
-- `UserOut` gained four fields (plan A.6), which `test_auth.py::test_register_ok_sets_cookie_and_normalizes_email`
-  pins exactly (`set(body) == {"id", "email", "created_at"}`). See "Failures" below.
+- The account flags are on `MeOut` (`/auth/me`), not `UserOut` (plan A.6 changed). See "Failures".
 - `click_flush` is called once, from `clicks.write_batch` (after the commit), not also from
   `write_click`: `write_click` is a batch of one and calls `write_batch`, so a second call
   would count every direct-mode click twice.
@@ -511,13 +510,13 @@ Failures (recorded before fixing):
     table that was not real.
   - Fix: give the fake `users` the `email_verified_at` column (what a current M8 create_all
     DB has), and add the M7 case as its own test.
-- `tests/test_auth.py::test_register_ok_sets_cookie_and_normalizes_email` fails with the new
+- `tests/test_auth.py::test_register_ok_sets_cookie_and_normalizes_email` failed with the new
   `UserOut` fields (`email_verified`, `totp_enabled`, `is_admin`, `verification_required`).
-  - Root cause: the test asserts the exact key set of the response, and the plan requires
-    these fields (the SPA needs them).
-  - Fix: pending the orchestrator's decision. The task said test_auth must pass untouched,
-    which cannot hold with the required fields; the one-line change is to compare against
-    the new key set (the intent, "never the hash", is kept).
+  - Root cause: the test pins the exact key set of the register response
+    (`{"id","email","created_at"}`).
+  - Fix: `UserOut` keeps its M7 shape for register and login (backward compatibility). The
+    four account flags moved to `MeOut(UserOut)`, returned by `GET /auth/me` (`schemas.me_out`),
+    which the SPA already calls on load. test_auth.py is untouched.
 
 ## M8 A
 
