@@ -16,11 +16,13 @@ in the database and must be checked there on every visit, which is also why the 
 redirector proxies these links to Python instead of serving them.
 """
 
+import ipaddress
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
-from sqlalchemy import update
+from sqlalchemy import or_, update
 
 from . import auth, service, threats
 from .cache import CachedLink, link_key
@@ -125,9 +127,29 @@ def is_bot(request: Request) -> bool:
     return parse_ua(request.headers.get("user-agent")).device == "bot"
 
 
-async def reserve_use(ctx: AppContext, link_id: int) -> str | None:
+def ip_bucket(ip: str) -> str:
+    """The rate-limit identity of a client address. IPv4: the address. IPv6: its /64,
+    because one ISP customer (or one cloud VM) typically gets a whole /64 and can pick a
+    fresh address per request; per address, every guess would get its own bucket."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip  # e.g. "unknown": still a stable key
+    if addr.version == 6:
+        if addr.ipv4_mapped is not None:  # ::ffff:a.b.c.d is an IPv4 client
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return str(addr)
+
+
+async def reserve_use(ctx: AppContext, link_id: int, *, unlocked: bool = False) -> str | None:
     """Spend one use of a max-clicks link. Returns its URL, or None when nothing is left
-    (or the link was deleted / its limit removed meanwhile).
+    (or, since the visitor's cache entry was read, the link was deleted, flagged, expired,
+    lost its limit, or got a password while `unlocked` is False).
+
+    Those extra conditions are a safety net: the caller decided from a cache entry, and the
+    database is the truth. They cost nothing (same row, same statement), and a stale entry
+    then fails closed (410) instead of redirecting past a new flag or password.
 
     ONE conditional UPDATE does the check and the increment together, so concurrent
     visitors can never overshoot the limit (no read-then-write race):
@@ -147,14 +169,20 @@ async def reserve_use(ctx: AppContext, link_id: int) -> str | None:
     Trade-off: the use is spent before the response is sent. If the client disconnects,
     that use is gone. "Never more than max_clicks redirects" is the guarantee that
     matters for a one-time link; occasionally one fewer is the safe direction."""
+    conditions = [
+        Link.id == link_id,
+        Link.deleted_at.is_(None),
+        Link.flagged_at.is_(None),
+        or_(Link.expires_at.is_(None), Link.expires_at > datetime.now(UTC)),
+        Link.max_clicks.is_not(None),
+        Link.uses < Link.max_clicks,
+    ]
+    if not unlocked:
+        # The GET path: a link that has a password must go through the unlock form.
+        conditions.append(Link.password_hash.is_(None))
     stmt = (
         update(Link)
-        .where(
-            Link.id == link_id,
-            Link.deleted_at.is_(None),
-            Link.max_clicks.is_not(None),
-            Link.uses < Link.max_clicks,
-        )
+        .where(*conditions)
         .values(uses=Link.uses + 1)
         .returning(Link.url)
         # Nothing to sync in a fresh session; with the default ("auto") SQLAlchemy could
@@ -240,12 +268,13 @@ async def unlock(
         # nothing to guess. Usually just Enter on an empty field without browser checks.
         return unlock_page(400, code, src, "Enter the password.")
 
-    # Charge the limiter BEFORE verifying, so every guess counts, right or wrong: the 4th
-    # attempt in a minute is refused even with the right password. Keyed per (client IP,
-    # link): one attacker can't lock everyone else out of a link, and a visitor who
-    # mistypes on one link isn't blocked on others. Reuses the login limiter's budget
-    # (LOGIN_RATE_LIMIT_PER_MINUTE): both throttle online password guessing.
-    if not await ctx.auth_limiter.allow(f"unlock:{ctx.client_ip(request)}:{entry.link_id}"):
+    # Charge the limiter BEFORE verifying, so every guess counts, right or wrong: once the
+    # budget (LOGIN_RATE_LIMIT_PER_MINUTE, 10 by default, shared with login: both throttle
+    # online password guessing) is spent, even the right password is refused for the rest
+    # of the minute. Keyed per (client network, link): one attacker can't lock everyone
+    # else out of a link, and a visitor who mistypes on one link isn't blocked on others.
+    bucket = ip_bucket(ctx.client_ip(request))
+    if not await ctx.auth_limiter.allow(f"unlock:{bucket}:{entry.link_id}"):
         return unlock_page(
             429, code, src, "Too many attempts. Wait a minute and try again.",
             {"Retry-After": str(RETRY_AFTER_SECONDS)},
@@ -267,9 +296,10 @@ async def unlock(
         # The cache entry was out of date: the link was deleted, flagged, expired or lost
         # its password after being cached (possible with the in-process cache of another
         # worker). Don't verify against, or redirect from, a state the database no longer
-        # has: drop the entry and send the visitor back to GET /{code}, which re-resolves
-        # from the database and applies every check in its usual order.
-        await ctx.cache.delete(link_key(link.domain.hostname, link.code))
+        # has: refresh the entry and send the visitor back to GET /{code}, which applies
+        # every check in its usual order.
+        # A `set` of the database's state, not a delete: see cache.py (the refill race).
+        await ctx.cache.set(link_key(link.domain.hostname, link.code), service.cache_entry(link))
         return redirect_to(form_action(code, src), 303)
 
     if not await auth.verify_password(link.password_hash, password):
@@ -279,7 +309,7 @@ async def unlock(
     if link.max_clicks is not None:
         # Password + limit: the use is spent here, on a successful unlock (a GET of the
         # form spends nothing), with the same atomic reservation as a plain limited link.
-        url = await reserve_use(ctx, link.id)
+        url = await reserve_use(ctx, link.id, unlocked=True)
         if url is None:
             raise HTTPException(410, LIMIT_REACHED)
     await ctx.record_click(click_event(link.id, request), background)

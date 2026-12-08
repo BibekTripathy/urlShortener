@@ -12,8 +12,18 @@ whether it may serve it at all). In Redis it is a JSON object under `l2:{host}:{
 Why a NEW key prefix (`l2:` instead of `l:`): Redis is shared with the previous release
 while a deploy rolls out (and with every Vercel preview). The old code unpacks `l:` values
 as a 3-element JSON list and would crash on an object. Keeping the formats under different
-keys means neither version ever reads the other's values. Deletes remove BOTH keys, so an
-edit made through the new code is also seen by old code that still caches under `l:`.
+keys means neither version ever reads the other's values. Writes after a change (`set`)
+and deletes remove the `l:` key too, so an edit made through the new code is also seen by
+old code that still caches under `l:`.
+
+Two kinds of writes, and why (the refill race):
+- `add` (set-if-absent) is what a redirect does after a cache MISS. It read the link from
+  the database a moment ago, and that copy may already be stale: an edit (a new password,
+  a click limit, a delete) can commit in between. Plain SET would put the pre-edit entry
+  back right after the edit's own cache write, and serve it for the whole TTL.
+- `set` (overwrite) is what code that CHANGED a link does after its commit: it writes the
+  link's new state. Because the miss path never overwrites an existing key, the post-commit
+  `set` always wins over an in-flight miss, whichever order they finish in.
 """
 
 import json
@@ -55,6 +65,7 @@ def link_key(host: str, code: str) -> str:
 class Cache(Protocol):
     async def get(self, code: str) -> CachedLink | None: ...
     async def set(self, code: str, entry: CachedLink) -> None: ...
+    async def add(self, code: str, entry: CachedLink) -> None: ...  # only if absent
     async def delete(self, code: str) -> None: ...
     async def delete_prefix(self, prefix: str) -> None: ...
     async def close(self) -> None: ...
@@ -123,6 +134,11 @@ class MemoryCache:
         while len(self._data) > self.max_items:
             self._data.popitem(last=False)
 
+    async def add(self, code: str, entry: CachedLink) -> None:
+        # get() also drops an expired entry, so "absent" includes "expired".
+        if await self.get(code) is None:
+            await self.set(code, entry)
+
     async def delete(self, code: str) -> None:
         self._data.pop(code, None)
 
@@ -144,10 +160,25 @@ class RedisCache:
 
     async def get(self, code: str) -> CachedLink | None:
         raw = await self._r.get(PREFIX + code)
-        return _load(raw) if raw else None
+        if not raw:
+            return None
+        entry = _load(raw)
+        if entry is None:
+            # Unreadable: drop it, or the miss path's set-if-absent could never replace it.
+            await self._r.delete(PREFIX + code)
+        return entry
 
     async def set(self, code: str, entry: CachedLink) -> None:
-        await self._r.set(PREFIX + code, _dump(entry), ex=self.ttl)
+        # One round trip (a pipeline, not a transaction): the new v2 entry, and the old
+        # release's v1 key dropped so it re-reads the database too.
+        async with self._r.pipeline(transaction=False) as pipe:
+            pipe.set(PREFIX + code, _dump(entry), ex=self.ttl)
+            pipe.delete(LEGACY_PREFIX + code)
+            await pipe.execute()
+
+    async def add(self, code: str, entry: CachedLink) -> None:
+        # SET NX: never overwrites what a writer (or another miss) already stored.
+        await self._r.set(PREFIX + code, _dump(entry), ex=self.ttl, nx=True)
 
     async def delete(self, code: str) -> None:
         # One round trip for both formats: old code still caching under `l:` (during a

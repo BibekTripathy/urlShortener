@@ -59,6 +59,10 @@
     {"name": "Kelvin sign is not 'K' (Unicode IGNORECASE would say tablet)", "ua": "Mozilla/5.0 (\u212aindle)", "device": "other", "browser": "Other", "os": "Other"},
     {"name": "non-ASCII letter after 'Opera' is a word boundary under re.ASCII", "ua": "Opera\u00e9/1.0", "device": "other", "browser": "Opera", "os": "Other"},
     {"name": "Arabic-Indic digits are not \\d under re.ASCII", "ua": "Version/\u0661\u0662 Safari/1", "device": "other", "browser": "Other", "os": "Other"},
-    {"name": "long s is not 's'", "ua": "\u017fpider", "device": "other", "browser": "Other", "os": "Other"}
+    {"name": "long s is not 's'", "ua": "\u017fpider", "device": "other", "browser": "Other", "os": "Other"},
+    {"name": "Cubot phone is not a bot", "ua": "Mozilla/5.0 (Linux; Android 11; CUBOT P50) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36", "device": "mobile", "browser": "Chrome", "os": "Android"},
+    {"name": "Cubot tablet is not a bot", "ua": "Mozilla/5.0 (Linux; Android 12; CUBOT TAB 30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36", "device": "tablet", "browser": "Chrome", "os": "Android"},
+    {"name": "a crawler on a Cubot UA is still a bot", "ua": "Mozilla/5.0 (Linux; Android 11; CUBOT P50) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1)", "device": "bot", "browser": "Chrome", "os": "Android"},
+    {"name": "cubot glued to bot stays apart", "ua": "cubcubotot", "device": "other", "browser": "Other", "os": "Other"}
   ]
 }

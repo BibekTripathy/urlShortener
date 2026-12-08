@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import delete, func, literal_column, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm.attributes import flag_modified
 
 from . import auth
 from .cache import TOMBSTONE, CachedLink
@@ -143,6 +144,12 @@ async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
         # Re-sending the same URL keeps the flag: the check may just have failed open.
         link.flagged_at = None
         link.flag_reason = None
+        # Write both columns even if they look unchanged. We loaded the row before the
+        # threat check (up to HTTP_TIMEOUT_SECONDS), and a rescan may have flagged the OLD
+        # URL meanwhile. Without this the ORM sees None -> None, leaves the columns out of
+        # the UPDATE, and the new, checked URL would stay flagged.
+        flag_modified(link, "flagged_at")
+        flag_modified(link, "flag_reason")
     for field in ("url", "expires_at", "max_clicks"):
         if field in changes:
             setattr(link, field, changes[field])

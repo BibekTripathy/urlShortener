@@ -287,7 +287,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Merge A–D into `feat/security-go-redirect` (README conflicts only: adjacent table rows)
 - [x] `./scripts/run_tests.sh` green: backend, frontend, redirector (go test)
 - [x] Docker compose smoke on the merged stack: Go fast path, password unlock and one-time links through the redirector, bot previews, cron endpoint off, clicks flushed, X-Forwarded-For spoofing closed; CI smoke extended with the password / one-time steps
-- [ ] Independent review of the full diff vs `dev`, findings fixed
+- [x] Independent review of the full diff vs `dev`: 10 findings. Each is fixed or documented, with regression tests in `backend/tests/test_m7_review_fixes.py` (see DEVLOG "M7 review")
 - [ ] PR into `dev` (not merged)
 
 ---

@@ -25,6 +25,11 @@ _BOT = re.compile(
     r"google-inspectiontool|feedfetcher|mediapartners",
     _AI,
 )
+# Phone brands whose name ends in "bot" (CUBOT): without this, `bot\b` would call every
+# Cubot phone a bot, and a bot never gets through a one-time link. Replaced by a space
+# before the bot test (not removed, so no new word can form). RE2 has no lookbehind, so
+# `(?<!cu)bot` isn't an option: the Go port (redirector/ua.go) must do the same.
+_NOT_BOT = re.compile(r"cubot", _AI)
 
 _BROWSERS: list[tuple[str, re.Pattern[str]]] = [
     ("Edge", re.compile(r"\bEdg(e|A|iOS)?/", _A)),
@@ -63,7 +68,7 @@ def parse_ua(ua: str | None) -> UA:
     if not ua:
         return UA("other", "Other", "Other")
     browser, os_ = _first(_BROWSERS, ua), _first(_OSES, ua)
-    if _BOT.search(ua):
+    if _BOT.search(_NOT_BOT.sub(" ", ua)):
         device = "bot"
     elif _TABLET.search(ua) or (os_ == "Android" and "Mobile" not in ua):
         device = "tablet"

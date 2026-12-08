@@ -40,7 +40,7 @@ from .cache import CachedLink, link_key
 from .context import AppContext, Ctx
 from .models import Domain, Link, ThreatUrl
 from .pages import esc, html_page
-from .service import LinkError
+from .service import LinkError, cache_entry
 from .threat_feeds import (
     SAFE_BROWSING_BATCH,
     SourceError,
@@ -393,15 +393,32 @@ async def refresh_and_rescan(
         summary["scanned"] += len(page)
         summary["flagged"] += sum(1 for c in applied if c.newly_flagged)
         summary["unflagged"] += sum(1 for c in applied if c.reason is None)
-        # After the commit, never before: deleting first would let a redirect re-cache the
-        # old state from the database in between. Every changed link, on its own host's key.
+        if applied:
+            await _recache(ctx, applied)
+    return summary
+
+
+async def _recache(ctx: AppContext, applied: list[_Change]) -> None:
+    """Write the committed state of links whose flag changed to the cache, each on its
+    own host's key. After the commit, and a `set` rather than a delete: a redirect that
+    missed the cache just before our UPDATE only fills an empty key (cache.add), so it
+    can't put the unflagged entry back. The rows are re-read so the entry also reflects a
+    concurrent edit that won the compare-and-set race."""
+    try:
+        async with ctx.db.sessionmaker() as s:
+            ids = [c.link_id for c in applied]
+            links = list(await s.scalars(select(Link).where(Link.id.in_(ids))))
+        for link in links:
+            await ctx.cache.set(link_key(link.domain.hostname, link.code), cache_entry(link))
+    except Exception as exc:  # noqa: BLE001
+        # The flags are committed either way. Fall back to dropping the keys so the next
+        # redirect re-reads the database; if Redis is down, the cache TTL catches up.
+        log.warning("threat rescan: cache update failed (%s)", _describe(exc))
         for c in applied:
             try:
                 await ctx.cache.delete(c.cache_key)
-            except Exception as exc:  # noqa: BLE001
-                # Redis down: the flag is in the DB already and the cache TTL catches up.
-                log.warning("threat rescan: cache invalidation failed (%s)", _describe(exc))
-    return summary
+            except Exception:  # noqa: BLE001, S110 - best effort, already logged above
+                pass
 
 
 # --- Vercel Cron endpoint ------------------------------------------------------------------

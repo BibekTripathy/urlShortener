@@ -73,7 +73,10 @@ async def migrate(url: str, attempts: int = 30) -> str:
     # env.py calls asyncio.run(), which can't run inside this loop -> use a thread.
     action = "upgraded"
     if "alembic_version" not in tables:
-        if "threat_urls" in tables:
+        # Decide on a links COLUMN, not on the threat_urls table: create_all (dev startup)
+        # creates missing tables but never adds columns to an existing one, so a pre-M7 DB
+        # started once with the M7 app has threat_urls but still lacks the M7 columns.
+        if "uses" in link_cols:
             await asyncio.to_thread(command.stamp, cfg, "head")
             action = "stamped head"
         elif "domains" in tables:

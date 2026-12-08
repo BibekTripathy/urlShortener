@@ -5,13 +5,13 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-08 03:07 UTC_
+_Last run: 2026-12-08 03:43 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 656 | 654 | 0 | 44.00s | ✅ pass |
-| Frontend (vitest) | 136 | 136 | 0 | 9.69s | ✅ pass |
-| Redirector (go test) | 43 | 43 | 0 | 0.10s | ✅ pass |
+| Backend (pytest) | 684 | 682 | 0 | 43.19s | ✅ pass |
+| Frontend (vitest) | 136 | 136 | 0 | 9.52s | ✅ pass |
+| Redirector (go test) | 43 | 43 | 0 | 0.11s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -92,7 +92,7 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 | `POST` | `/api/v1/links/bulk` | cookie + CSRF | body `{items: [{url, alias?, expires_in_days?, domain_id?}, …]}` with 1–100 items (else `422`) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
 | `GET` | `/api/v1/links/export.csv` | cookie | CSV download (`Content-Disposition: attachment`) of all your non-deleted links: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
 | `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
-| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?, password?, max_clicks?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
+| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?, password?, max_clicks?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create, and a URL change counts against the same per-user budget as create (`429`), since it costs a threat lookup; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
 | `DELETE` | `/api/v1/links/{code}` | cookie + CSRF | soft delete → `204`; `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/stats?days=7` | cookie | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` |
@@ -159,7 +159,18 @@ tombstone for a deleted link → `410`). The flags let a redirect, or the Go red
 plain link (answerable from the cache alone) from one that needs the database or a form.
 Releases before M7 stored a 3-element list under `l:`; the new format uses a new prefix so the
 two versions never read each other's values while they share Redis during a deploy (or with a
-preview). Edits and deletes remove both keys, so old code also sees changes made by new code.
+preview). Changes made by new code also drop the `l:` key, so old code sees them too.
+
+Two kinds of writes, because of a race. A redirect that misses the cache reads the link from
+the database and then caches it, and an edit (a new password, a click limit, a delete, a
+threat flag) can commit in between. If the redirect then wrote its copy with a plain `SET`, it
+would put the pre-edit entry back and serve it until the TTL. So a cache miss only fills an
+**empty** key (`SET NX`), and every change **writes the link's new state** after its commit
+instead of deleting the key (a tombstone for a delete). Whichever finishes last, the edit's
+entry stays. The one visit already in flight may still get the old answer, as if it had
+arrived a moment earlier. Deleting a custom domain still drops its keys by prefix, so in that
+rare race one former link can live on until the TTL; it is the owner's own target, and on
+Vercel the domain is detached anyway.
 
 ### Bulk creation and CSV export
 
@@ -171,7 +182,9 @@ end. Each result carries the status the single endpoint would have returned (`42
 or held by a deleted link).
 
 **Rate limit:** every item that passes schema validation costs one unit of the same per-user budget as
-`POST /api/v1/links` (`RATE_LIMIT_PER_MINUTE`, default 30). The batch is never rejected as a whole: once
+`POST /api/v1/links` (`RATE_LIMIT_PER_MINUTE`, default 30). The batch's one threat lookup (see
+[Malicious-URL scanning](#malicious-url-scanning)) happens after that, for the accepted items only,
+so a rate-limited request never spends Safe Browsing quota. The batch is never rejected as a whole: once
 the budget runs out, that item and every later valid item get `{status: 429, detail: "rate limit
 exceeded"}` and the earlier items are still created, so a client can resubmit just the `429` rows a
 minute later. Items rejected by schema validation (`422`) are free, as they are for the single endpoint.
@@ -326,14 +339,17 @@ would block the `303` to the (external) target. A `GET` spends nothing: no use, 
    with `Allow: GET` (`POST` only means "unlock"; `GET` stays the one way into other links).
 3. An empty password re-renders the form with `400`, without charging the rate limit or running
    Argon2 (it can never be right: passwords have 4–128 characters).
-4. **Rate limit** per (client IP, link) on the login limiter's budget (`LOGIN_RATE_LIMIT_PER_MINUTE`,
+4. **Rate limit** per (client network, link) on the login limiter's budget (`LOGIN_RATE_LIMIT_PER_MINUTE`,
    default 10): charged *before* verifying, so every guess counts and the next attempt in that
-   minute is `429` (form + `Retry-After: 60`) even with the right password. Per link, so one
-   attacker can't lock everyone out of a link; the price is that many IPs get many guesses. A link
+   minute is `429` (form + `Retry-After: 60`) even with the right password. The client network is
+   the IPv4 address, or the IPv6 **/64**: one customer or cloud VM usually gets a whole /64 and
+   could otherwise use a fresh address per guess. Per link, so one attacker can't lock everyone
+   out of a link (a per-link global cap would allow exactly that); the price is that many
+   networks get many guesses. Every guess also costs an Argon2 hash on the server. A link
    password is a light gate for sharing: use a long one for anything sensitive.
 5. The row is read from the database (the cache never holds the hash), in its own short session
    that is closed before the slow Argon2 check. If it disagrees with the cached entry (deleted,
-   flagged, expired or no password any more), the entry is dropped and the visitor is sent back to
+   flagged, expired or no password any more), the entry is refreshed from the database and the visitor is sent back to
    `GET /{code}` (`303`), which re-resolves from the database: nothing is ever unlocked from a
    state the database no longer has.
 6. Argon2 verify: wrong → the form again with `401`. Right → for a limited link, spend one use now
@@ -369,8 +385,11 @@ the form like everyone else (they can't unlock, so they can't spend anything).
 
 **Edits.** `uses` is never reset. Lowering `max_clicks` to `uses` or below simply exhausts the link
 (`410`); raising it gives exactly the difference; removing it (`null`) makes a plain link and keeps
-`uses`. Edits drop the cache entry, so the next visit sees them. An exhausted link stays cached as
-limited (never as plain): every visit costs one `UPDATE` by primary key that matches no row.
+`uses`. Edits write the new state to the cache, so the next visit sees them (see
+[Redirect cache](#redirect-cache)). An exhausted link stays cached as limited (never as plain):
+every visit costs one `UPDATE` by primary key that matches no row. That `UPDATE` also requires the
+link to be unflagged, unexpired and (outside the unlock) without a password, so a stale cache
+entry fails closed with `410` instead of redirecting.
 
 **Limitations.** Clicks recorded at unlock have referrer `direct` (the form page sends no
 `Referer`, and the original one isn't carried through the form). With the in-process cache (no
@@ -605,6 +624,23 @@ DATABASE_URL="…" VERCEL_API_TOKEN="…" VERCEL_PROJECT_ID="prj_…" \
 It prints one line per verified custom domain and exits with `1` if any failed. It never changes
 `verified_at`, because a domain attached by hand may be serving links right now. The
 `/api/v1/domains/allowed` endpoint stays for Caddy on-demand TLS in self-hosted deploys.
+
+**Rolling out M7 (passwords, click limits, threat flags) on a shared database.** Previews
+and production use the same Postgres and Redis, and a preview build runs the migrations. So
+between pushing the M7 branch and merging it, the old production code serves traffic from the
+migrated database:
+- Migration 0006 is additive, so the old code keeps working: it never reads the new columns,
+  and its INSERTs get `uses = 0` from the server default.
+- The old code does **not** know about passwords, click limits or flags. A link given a
+  password or a limit **through a preview** is a plain link on production until the merge
+  deploys. Test with throwaway links. For the same reason, an Instant Rollback to a pre-M7
+  deployment switches every password, limit and flag off until you roll forward again.
+- Old production edits and deletes only drop the old `l:` cache keys. A preview that served
+  a production link has cached it under `l2:`, and that entry can be out of date after an
+  old-production edit until its TTL (`CACHE_TTL_SECONDS`, 1 h) runs out. Wait an hour after
+  the last preview visit before merging, or delete the `l2:*` keys once after the merge
+  deploys (Upstash console: `SCAN 0 MATCH l2:* COUNT 1000`, then `DEL` the keys it lists).
+  The cache refills itself from the database.
 
 **Limitations without Redis.** The link cache and the rate limits fall back to in-memory, so they
 are per function instance: limits are approximate and an edited/deleted link can be served from

@@ -34,7 +34,9 @@ async def live_entry(ctx: AppContext, request: Request, code: str) -> CachedLink
         if link is None:  # unknown code, or unknown / unverified host
             raise HTTPException(404, "link not found")
         entry = service.cache_entry(link)  # TOMBSTONE for a deleted link
-        await ctx.cache.set(key, entry)
+        # add = set-if-absent: if an edit committed after our read, its own cache write
+        # (the link's new state) must win over our possibly stale copy. See cache.py.
+        await ctx.cache.add(key, entry)
     if entry.url is None or entry.link_id is None:
         raise HTTPException(410, "link deleted")
     if service.is_expired(entry.expires_at):

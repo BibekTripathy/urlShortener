@@ -101,12 +101,34 @@ async def test_init_db_stamps_head_for_current_dev_db(tmp_path):
     path, url, _ = _urls(tmp_path)
     with sqlite3.connect(path) as conn:
         conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY)")
-        conn.execute("CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT)")
+        conn.execute(
+            "CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT, uses INT)"
+        )
         conn.execute("CREATE TABLE clicks (id INTEGER PRIMARY KEY)")
         conn.execute("CREATE TABLE domains (id INTEGER PRIMARY KEY)")
         conn.execute("CREATE TABLE threat_urls (id INTEGER PRIMARY KEY)")
     assert await migrate(url) == "stamped head"
     assert _version(path) == _head()
+
+
+async def test_init_db_pre_m7_db_with_create_all_threat_urls_gets_the_columns(tmp_path):
+    # Review finding: a pre-M7 dev DB started once with the M7 app (create_all adds the
+    # threat_urls TABLE but never new links COLUMNS) must not be stamped head; 0006 then
+    # adds the columns and skips the table that already exists.
+    path, url, sync_url = _urls(tmp_path)
+    await asyncio.to_thread(command.upgrade, alembic_config(url), "0005")
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE alembic_version")
+        conn.execute(
+            "CREATE TABLE threat_urls (id INTEGER PRIMARY KEY, url_hash VARCHAR(64) NOT NULL,"
+            " source VARCHAR(32) NOT NULL, threat VARCHAR(64) NOT NULL,"
+            " fetched_at DATETIME NOT NULL)"
+        )
+    assert await migrate(url) == "stamped 0005, upgraded"
+    assert _version(path) == _head()
+    assert {"password_hash", "max_clicks", "uses", "flagged_at", "flag_reason"} <= _columns(
+        sync_url, "links"
+    )
 
 
 async def test_init_db_stamps_0005_for_pre_m7_dev_db(tmp_path):

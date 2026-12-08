@@ -29,6 +29,10 @@ var uaBot = regexp.MustCompile(`bot\b|bot/|crawl|spider|slurp|facebookexternalhi
 	`headlesschrome|lighthouse|pingdom|uptime|monitor|whatsapp/|bingpreview|` +
 	`google-inspectiontool|feedfetcher|mediapartners`)
 
+// Python: _NOT_BOT. Phone brands whose name ends in "bot" (CUBOT) are replaced by a space
+// before the bot test. RE2 has no lookbehind, so `(?<!cu)bot` can't express this.
+var uaNotBot = regexp.MustCompile(`cubot`)
+
 // Python: _BROWSERS (case-sensitive, re.ASCII). First match wins, so the order matters:
 // Edge, Opera and Samsung Internet also contain "Chrome/", Chrome contains "Safari/".
 var uaBrowsers = []uaRule{
@@ -77,7 +81,7 @@ func parseUA(raw string) userAgent {
 	browser, os := firstMatch(uaBrowsers, ua), firstMatch(uaOSes, ua)
 	var device string
 	switch {
-	case uaBot.MatchString(lower):
+	case uaBot.MatchString(uaNotBot.ReplaceAllLiteralString(lower, " ")):
 		device = "bot"
 	// Android tablets are the Android devices whose UA lacks "Mobile" (case-sensitive in
 	// Python too: `"Mobile" not in ua`).
