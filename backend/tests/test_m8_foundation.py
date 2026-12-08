@@ -31,6 +31,7 @@ from app.access import Principal, require_link_scope
 from app.cache import CachedLink, _dump, link_key
 from app.config import Settings
 from app.models import ApiKey, Link, User
+from app.ratelimit import MemoryRateLimiter
 from app.schemas import RESERVED, LinkCreate
 
 LINKS = "/api/v1/links"
@@ -484,8 +485,10 @@ async def test_observability_stubs_are_harmless_no_ops(auth_client):
     assert observability.threat_scan(scanned=1, flagged=0, unflagged=0, errors=0,
                                      partial=False) is None
     assert observability.email_failed("verify") is None
-    limiter = auth_client.app.state.ctx.limiter
-    assert observability.observe_limiter(limiter, "links") is limiter
+    limiter = MemoryRateLimiter(1)
+    wrapped = observability.observe_limiter(limiter, "links")  # M8 E: a counting wrapper
+    assert wrapped.limit == 1  # attributes of the real limiter stay reachable
+    assert await wrapped.allow("k") is True and await wrapped.allow("k") is False
 
 
 async def test_hooks_are_called_from_the_redirect_path(auth_client, monkeypatch):

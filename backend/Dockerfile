@@ -9,7 +9,11 @@ COPY migrations ./migrations
 COPY app ./app
 RUN useradd -r app && chown -R app /app
 USER app
-ENV AUTO_CREATE_TABLES=false WORKERS=4
+# Prometheus multiprocess mode (see app/metrics.py): every uvicorn worker writes its own
+# counter files here and /metrics sums them. Must be set before the app is imported.
+ENV AUTO_CREATE_TABLES=false WORKERS=4 PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
 EXPOSE 8000
 HEALTHCHECK CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
-CMD ["sh", "-c", "python -m app.init_db && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers $WORKERS --proxy-headers --forwarded-allow-ips='*' --no-access-log"]
+# The first command empties the metrics directory: files left over from a previous run of
+# this container (docker restart keeps /tmp) would be summed into the new counters.
+CMD ["sh", "-c", "rm -rf \"$PROMETHEUS_MULTIPROC_DIR\" && mkdir -p \"$PROMETHEUS_MULTIPROC_DIR\" && python -m app.init_db && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers $WORKERS --proxy-headers --forwarded-allow-ips='*' --no-access-log"]
