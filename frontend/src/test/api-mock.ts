@@ -52,3 +52,28 @@ export const callsTo = (fn: ReturnType<typeof mockApi>, key: string) =>
 // ---------------------------------------------------------------------------------------
 // M8: feature agents append their own mock blocks below (A: account, B: API keys, D: reports
 // and admin). Leave everything above untouched so parallel branches merge cleanly.
+
+// ---- M8 A: account security mocks ----
+
+type AccountReply = [number, unknown] | ((url: string, init: RequestInit) => [number, unknown])
+
+/**
+ * Routes for a sign-in flow: `GET /auth/me` answers 401 until `signInKey` (e.g.
+ * "POST /api/v1/auth/login") has been called, then 200 with `me`. This mirrors the real
+ * app, where login returns only the identity and the account flags come from /me.
+ */
+export function signInFlow(
+  signInKey: string, reply: [number, unknown], me: Record<string, unknown> = user,
+): Record<string, AccountReply> {
+  let signedIn = false
+  return {
+    [signInKey]: () => { signedIn = true; return reply },
+    'GET /api/v1/auth/me': () => (signedIn ? [200, me] : [401, { detail: 'not authenticated' }]),
+  }
+}
+
+/** The identity login / register / the MFA step return. */
+export const basicUser = { id: user.id, email: user.email, created_at: user.created_at }
+
+/** A /me body for an account whose email is not verified yet (verification is required). */
+export const unverifiedUser = { ...user, email_verified: false, verification_required: true }

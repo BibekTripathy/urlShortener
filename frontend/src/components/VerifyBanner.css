@@ -1,0 +1,7 @@
+.verify-banner {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+  background: var(--accent-soft); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: 8px; padding: 10px 14px; margin: 0 0 20px; font-size: 14px;
+}
+.verify-banner p { margin: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+.verify-banner .error { flex-basis: 100%; }
