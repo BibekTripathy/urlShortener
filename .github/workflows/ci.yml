@@ -16,6 +16,10 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: redirector/go.mod
+          cache-dependency-path: redirector/go.sum
 
       - name: Lint backend
         working-directory: backend
@@ -25,7 +29,13 @@ jobs:
         working-directory: frontend
         run: npm ci && npx oxlint src && npm run build
 
-      - name: Run tests (writes results/)
+      - name: Vet & format-check the Go redirector
+        working-directory: redirector
+        run: |
+          go vet ./...
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "run gofmt -w redirector/"; exit 1; }
+
+      - name: Run tests (writes results/; includes go test)
         run: ./scripts/run_tests.sh
 
       - uses: actions/upload-artifact@v4
@@ -53,13 +63,37 @@ jobs:
           # creating links needs a logged-in session
           curl -fsS "${H[@]}" -XPOST $B/api/v1/auth/register \
             -d '{"email":"ci@example.com","password":"ci-only-password"}' > /dev/null
-          code=$(curl -fsS "${H[@]}" -XPOST $B/api/v1/links \
-            -d '{"url":"https://example.com"}' | jq -r .code)
-          test "$(curl -s -o /dev/null -w '%{http_code}' $B/$code)" = 302
+          link=$(curl -fsS "${H[@]}" -XPOST $B/api/v1/links -d '{"url":"https://example.com/smoke?q=1"}')
+          code=$(jq -r .code <<<"$link"); url=$(jq -r .url <<<"$link")
+          hdrs() { curl -s -o /dev/null -D - "$@" | tr -d '\r'; }
+          # Creating the link cached it (l2:<host>:<code>); drop it so the 1st redirect is a miss
+          test "$(docker compose exec -T redis redis-cli DEL "l2:localhost:$code")" = 1
+          # 1st redirect: cache miss -> the Go redirector proxies to the API, which re-caches it
+          h1=$(hdrs $B/$code)
+          grep -qx 'HTTP/1.1 302 Found' <<<"$h1"
+          grep -qixF "location: $url" <<<"$h1"
+          test "$(grep -ci '^x-served-by:' <<<"$h1")" = 0  # not `! grep`: set -e ignores a negated command
+          # 2nd redirect: answered by the Go fast path straight from Redis
+          h2=$(hdrs $B/$code)
+          grep -qx 'HTTP/1.1 302 Found' <<<"$h2"
+          grep -qixF "location: $url" <<<"$h2"
+          grep -qix 'x-served-by: redirector' <<<"$h2"
+          grep -qix 'cache-control: no-store' <<<"$h2"
+          # POST /<code> (password unlock) reaches the API through the redirector: no 5xx
+          test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST --data-urlencode password=x $B/$code)" -lt 500
+          # /healthz is the API's (an exact nginx location, though it looks like a short code)
+          curl -fsS $B/healthz | jq -e '.status == "ok" and .service == null' > /dev/null
           # nginx routing: SPA under /app, short codes like /apple still reach the API
           curl -fsS $B/ | grep -q '<div id="root">'
           curl -fsS $B/app/dashboard | grep -q '<div id="root">'
           test "$(curl -s -o /dev/null -w '%{http_code}' $B/apple)" = 404
           curl -s $B/apple | jq -e .detail > /dev/null
+          # Both clicks reach the DB: the API's flusher drains the shared Redis buffer every 2 s
+          for _ in $(seq 30); do
+            n=$(curl -fsS "${H[@]}" $B/api/v1/links/$code | jq .clicks)
+            [ "$n" -ge 2 ] && break
+            sleep 1
+          done
+          test "$n" -ge 2
       - if: failure()
         run: docker compose logs

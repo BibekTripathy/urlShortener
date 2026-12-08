@@ -9,34 +9,43 @@ os: Windows | Android | iOS | macOS | ChromeOS | Linux | Other
 import re
 from typing import NamedTuple
 
+# Every pattern is compiled with re.ASCII. By default Python's \b, \d and IGNORECASE are
+# Unicode-aware (in "Opera\u00e9" there is no word boundary after "Opera"; IGNORECASE lets the
+# Kelvin sign "\u212a" match "k"), while the Go redirector's RE2 engine is ASCII-only. With
+# re.ASCII both engines mean the same thing, so the Go port (redirector/ua.go) buckets every
+# user agent exactly like this module; testdata/useragent_vectors.json checks both. Real user
+# agents are ASCII, for which the flag changes nothing.
+_A = re.ASCII
+_AI = re.ASCII | re.IGNORECASE
+
 # Crawlers and link-preview fetchers (chat apps unfurling a pasted link).
 _BOT = re.compile(
     r"bot\b|bot/|crawl|spider|slurp|facebookexternalhit|facebookcatalog|embedly|preview|"
     r"headlesschrome|lighthouse|pingdom|uptime|monitor|whatsapp/|bingpreview|"
     r"google-inspectiontool|feedfetcher|mediapartners",
-    re.IGNORECASE,
+    _AI,
 )
 
 _BROWSERS: list[tuple[str, re.Pattern[str]]] = [
-    ("Edge", re.compile(r"\bEdg(e|A|iOS)?/")),
-    ("Opera", re.compile(r"\bOPR/|\bOpera\b|\bOPT/")),
-    ("Samsung Internet", re.compile(r"SamsungBrowser/")),
-    ("Firefox", re.compile(r"\bFirefox/|\bFxiOS/")),
-    ("Chrome", re.compile(r"Chrome/|\bCriOS/|\bChromium/")),
-    ("Safari", re.compile(r"\bVersion/[\d.]+.*Safari/")),
+    ("Edge", re.compile(r"\bEdg(e|A|iOS)?/", _A)),
+    ("Opera", re.compile(r"\bOPR/|\bOpera\b|\bOPT/", _A)),
+    ("Samsung Internet", re.compile(r"SamsungBrowser/", _A)),
+    ("Firefox", re.compile(r"\bFirefox/|\bFxiOS/", _A)),
+    ("Chrome", re.compile(r"Chrome/|\bCriOS/|\bChromium/", _A)),
+    ("Safari", re.compile(r"\bVersion/[\d.]+.*Safari/", _A)),
 ]
 
 _OSES: list[tuple[str, re.Pattern[str]]] = [
-    ("Windows", re.compile(r"Windows")),
-    ("Android", re.compile(r"Android")),
-    ("iOS", re.compile(r"iPhone|iPad|iPod")),
-    ("macOS", re.compile(r"Macintosh|Mac OS X")),
-    ("ChromeOS", re.compile(r"\bCrOS\b")),
-    ("Linux", re.compile(r"Linux|X11")),
+    ("Windows", re.compile(r"Windows", _A)),
+    ("Android", re.compile(r"Android", _A)),
+    ("iOS", re.compile(r"iPhone|iPad|iPod", _A)),
+    ("macOS", re.compile(r"Macintosh|Mac OS X", _A)),
+    ("ChromeOS", re.compile(r"\bCrOS\b", _A)),
+    ("Linux", re.compile(r"Linux|X11", _A)),
 ]
 
-_TABLET = re.compile(r"iPad|Tablet|PlayBook|Kindle|Silk/", re.IGNORECASE)
-_MOBILE = re.compile(r"Mobi|iPhone|iPod|Windows Phone|Opera Mini|BlackBerry", re.IGNORECASE)
+_TABLET = re.compile(r"iPad|Tablet|PlayBook|Kindle|Silk/", _AI)
+_MOBILE = re.compile(r"Mobi|iPhone|iPod|Windows Phone|Opera Mini|BlackBerry", _AI)
 
 
 class UA(NamedTuple):

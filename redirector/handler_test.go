@@ -1,0 +1,481 @@
+package main
+
+// Handler tests against miniredis (an in-process Redis implementation) and an
+// httptest.Server standing in for the Python API.
+//
+// Why miniredis rather than a real redis-server: the tests then run anywhere `go test`
+// runs (CI, a laptop) with no daemon to install or start, and they are deterministic. The
+// redirector only uses GET, RPUSH, HINCRBY and MULTI/EXEC, which miniredis implements
+// faithfully, including per-command errors inside EXEC (used below). The docker smoke test
+// in CI exercises the real Redis 8 server end to end.
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+)
+
+var testNow = time.Date(2026, 12, 7, 12, 0, 0, 123456000, time.UTC)
+
+const (
+	chromeWin    = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	iphoneSafari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+	googlebot    = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+)
+
+// upstreamRequest is what the fake API saw.
+type upstreamRequest struct {
+	method, uri, host, body string
+	header                  http.Header
+}
+
+type fixture struct {
+	t     *testing.T
+	redis *miniredis.Miniredis
+	srv   *redirector
+
+	mu       sync.Mutex
+	upstream []upstreamRequest
+}
+
+// newFixture wires the real handler, the real proxy and the real Redis client options to
+// miniredis and a fake API that answers every request with a recognisable 404.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := &fixture{t: t, redis: miniredis.RunT(t)}
+	rdb, err := newRedisClient("redis://"+f.redis.Addr()+"/0", 100*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rdb.Close() })
+	f.srv = f.newRedirector(rdb, 100*time.Millisecond)
+	return f
+}
+
+func (f *fixture) newRedirector(rdb redis.Cmdable, timeout time.Duration) *redirector {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.upstream = append(f.upstream, upstreamRequest{r.Method, r.RequestURI, r.Host, string(body), r.Header.Clone()})
+		f.mu.Unlock()
+		w.Header().Set("X-Upstream", "api")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"detail":"from the API"}`)
+	}))
+	f.t.Cleanup(api.Close)
+	apiURL, _ := url.Parse(api.URL)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s := newRedirector(rdb, newAPIProxy(apiURL, log), timeout, log)
+	s.now = func() time.Time { return testNow }
+	return s
+}
+
+// do sends a request as nginx would: from the nginx container's address, with the client
+// address in X-Forwarded-For.
+func (f *fixture) do(method, target, host string, header http.Header, body string) *httptest.ResponseRecorder {
+	f.t.Helper()
+	r := httptest.NewRequest(method, target, strings.NewReader(body))
+	r.Host = host
+	r.RemoteAddr = "10.0.0.2:41000"
+	for k, vs := range header {
+		r.Header[k] = vs
+	}
+	w := httptest.NewRecorder()
+	f.srv.ServeHTTP(w, r)
+	return w
+}
+
+func (f *fixture) proxied() []upstreamRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]upstreamRequest(nil), f.upstream...)
+}
+
+func (f *fixture) events() []string {
+	if !f.redis.Exists(clickEventsKey) {
+		return nil
+	}
+	list, err := f.redis.List(clickEventsKey)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return list
+}
+
+func (f *fixture) pending(linkID string) string {
+	if !f.redis.Exists(clickPendingKey) {
+		return ""
+	}
+	return f.redis.HGet(clickPendingKey, linkID)
+}
+
+// plainEntry is what Python's cache._dump writes for a plain link without expiry.
+func plainEntry(url string, id int) string {
+	b, _ := json.Marshal(map[string]any{"u": url, "e": nil, "id": id, "f": false, "p": false, "m": false})
+	return string(b)
+}
+
+func assertProxied(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	if w.Code != http.StatusNotFound || w.Header().Get("X-Upstream") != "api" {
+		t.Fatalf("want the API's response, got %d %v %q", w.Code, w.Header(), w.Body.String())
+	}
+	if w.Header().Get("X-Served-By") != "" {
+		t.Fatalf("a proxied response must not claim the fast path")
+	}
+}
+
+func TestPlainLinkIsServedFromCache(t *testing.T) {
+	f := newFixture(t)
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/a b?q=é", 42))
+
+	h := http.Header{}
+	h.Set("User-Agent", iphoneSafari)
+	h.Set("Referer", "https://t.co/xyz")
+	// Host as a browser might send it straight to us (nginx would already have normalised
+	// it); src repeated: Starlette keeps the LAST value.
+	w := f.do("GET", "/abc?src=first&src=NewsLetter", "SHO.RT.:8080", h, "")
+
+	if w.Code != http.StatusFound {
+		t.Fatalf("status %d, want 302 (body %q)", w.Code, w.Body.String())
+	}
+	want := map[string]string{
+		"Location":      "https://example.com/a%20b?q=%C3%A9", // quoted like Starlette
+		"Cache-Control": "no-store",
+		"X-Served-By":   "redirector",
+	}
+	for k, v := range want {
+		if got := w.Header().Get(k); got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	if w.Body.Len() != 0 {
+		t.Errorf("body %q, want empty", w.Body.String())
+	}
+	if n := len(f.proxied()); n != 0 {
+		t.Errorf("the API was called %d times on a cache hit", n)
+	}
+
+	events := f.events()
+	if len(events) != 1 {
+		t.Fatalf("events %v, want 1", events)
+	}
+	ts := strconv.FormatFloat(float64(testNow.UnixMicro())/1e6, 'f', -1, 64)
+	wantEvent := `{"link_id":42,"ts":` + ts + `,"device":"mobile","browser":"Safari","os":"iOS",` +
+		`"referrer_host":"t.co","source":"newsletter"}`
+	if events[0] != wantEvent {
+		t.Errorf("event\n got %s\nwant %s", events[0], wantEvent)
+	}
+	if got := f.pending("42"); got != "1" {
+		t.Errorf("pending[42] = %q, want 1", got)
+	}
+
+	f.do("GET", "/abc", "sho.rt", nil, "")
+	if got := f.pending("42"); got != "2" || len(f.events()) != 2 {
+		t.Errorf("after a second click: pending %q, %d events", got, len(f.events()))
+	}
+}
+
+func TestEventHasExactlyThePythonKeys(t *testing.T) {
+	f := newFixture(t)
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 7))
+	f.do("GET", "/abc", "sho.rt", nil, "") // no UA, no referrer, no src
+
+	var got map[string]any
+	if err := json.Unmarshal([]byte(f.events()[0]), &got); err != nil {
+		t.Fatal(err)
+	}
+	keys := []string{"link_id", "ts", "device", "browser", "os", "referrer_host", "source"}
+	if len(got) != len(keys) {
+		t.Errorf("keys %v, want exactly %v", got, keys)
+	}
+	for _, k := range keys {
+		if _, ok := got[k]; !ok {
+			t.Errorf("missing key %q in %v", k, got)
+		}
+	}
+	if got["referrer_host"] != nil || got["source"] != nil || got["device"] != "other" {
+		t.Errorf("unexpected values %v", got)
+	}
+}
+
+func TestBotClickIsRecordedButNotCounted(t *testing.T) {
+	f := newFixture(t)
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 42))
+	h := http.Header{}
+	h.Set("User-Agent", googlebot)
+
+	if w := f.do("GET", "/abc", "sho.rt", h, ""); w.Code != http.StatusFound {
+		t.Fatalf("status %d, want 302", w.Code)
+	}
+	events := f.events()
+	if len(events) != 1 || !strings.Contains(events[0], `"device":"bot"`) {
+		t.Fatalf("events %v, want one bot event", events)
+	}
+	if f.redis.Exists(clickPendingKey) {
+		t.Errorf("a bot must not touch the pending counters (HINCRBY), got %v", f.pending("42"))
+	}
+}
+
+func TestEverythingButALivePlainLinkIsProxied(t *testing.T) {
+	cases := map[string]string{
+		"cache miss": "",
+		"tombstone":  `{"u":null,"e":null,"id":null,"f":false,"p":false,"m":false}`,
+		"expired":    `{"u":"https://example.com/","e":946684800.0,"id":42,"f":false,"p":false,"m":false}`,
+		"expires right now": `{"u":"https://example.com/","e":` + strconv.FormatFloat(float64(testNow.UnixMicro())/1e6, 'f', -1, 64) +
+			`,"id":42,"f":false,"p":false,"m":false}`,
+		"flagged":          `{"u":"https://example.com/","e":null,"id":42,"f":true,"p":false,"m":false}`,
+		"protected":        `{"u":"https://example.com/","e":null,"id":42,"f":false,"p":true,"m":false}`,
+		"limited":          `{"u":"https://example.com/","e":null,"id":42,"f":false,"p":false,"m":true}`,
+		"flag key missing": `{"u":"https://example.com/","e":null,"id":42,"f":false,"p":false}`,
+		"unknown key":      `{"u":"https://example.com/","e":null,"id":42,"f":false,"p":false,"m":false,"pw":1}`,
+		"legacy v1 value":  `["https://example.com/",null,42]`,
+		"garbage":          `{`,
+	}
+	for name, entry := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			if entry != "" {
+				f.redis.Set("l2:sho.rt:abc", entry)
+			}
+			assertProxied(t, f.do("GET", "/abc?src=x", "sho.rt", nil, ""))
+			up := f.proxied()
+			if len(up) != 1 || up[0].method != "GET" || up[0].uri != "/abc?src=x" || up[0].host != "sho.rt" {
+				t.Fatalf("upstream saw %+v", up)
+			}
+			if len(f.events()) != 0 {
+				t.Errorf("a proxied request must not record a click (Python records its own)")
+			}
+		})
+	}
+}
+
+func TestOnlyGetTakesTheFastPath(t *testing.T) {
+	for _, method := range []string{"POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+		t.Run(method, func(t *testing.T) {
+			f := newFixture(t)
+			f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 42))
+			h := http.Header{}
+			h.Set("Content-Type", "application/x-www-form-urlencoded")
+			body := ""
+			if method == "POST" {
+				body = "password=hunter2" // the unlock form must reach Python intact
+			}
+			w := f.do(method, "/abc", "sho.rt", h, body)
+			if w.Code != http.StatusNotFound || w.Header().Get("X-Upstream") != "api" {
+				t.Fatalf("got %d, want the API's 404", w.Code)
+			}
+			up := f.proxied()
+			if len(up) != 1 || up[0].method != method || up[0].body != body {
+				t.Fatalf("upstream saw %+v", up)
+			}
+			if len(f.events()) != 0 {
+				t.Errorf("no click for %s", method)
+			}
+		})
+	}
+}
+
+func TestBadHostOrPathIsProxied(t *testing.T) {
+	cases := []struct{ name, path, host string }{
+		{"code too short", "/ab", "sho.rt"},
+		{"code too long", "/" + strings.Repeat("a", 33), "sho.rt"},
+		{"dot in code", "/a.b", "sho.rt"},
+		{"nested path", "/abc/def", "sho.rt"},
+		{"root", "/", "sho.rt"},
+		{"no path (absolute-form request)", "", "sho.rt"},
+		{"no host", "/abc", ""},
+		{"unparsable host", "/abc", "[::1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			// Make sure a fast-path answer WOULD be possible if the request were valid.
+			f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 42))
+			r := httptest.NewRequest("GET", "/abc", nil)
+			r.URL.Path, r.Host, r.RemoteAddr = c.path, c.host, "10.0.0.2:41000"
+			w := httptest.NewRecorder()
+			f.srv.ServeHTTP(w, r)
+			assertProxied(t, w)
+		})
+	}
+}
+
+func TestProxyKeepsHostAndClientAddress(t *testing.T) {
+	f := newFixture(t)
+	h := http.Header{}
+	h.Set("X-Forwarded-For", "203.0.113.7") // set by nginx to the real client ($remote_addr)
+	h.Set("X-Forwarded-Proto", "https")
+	h.Set("Cookie", "shrt_session=abc")
+	f.do("GET", "/promo?src=qr", "go.example.com", h, "")
+
+	up := f.proxied()
+	if len(up) != 1 {
+		t.Fatalf("upstream saw %d requests", len(up))
+	}
+	got := up[0]
+	if got.host != "go.example.com" {
+		t.Errorf("Host = %q: custom domains depend on it", got.host)
+	}
+	// Client first: uvicorn (--forwarded-allow-ips='*') uses the leftmost entry.
+	if xff := got.header.Get("X-Forwarded-For"); xff != "203.0.113.7, 10.0.0.2" {
+		t.Errorf("X-Forwarded-For = %q, want %q", xff, "203.0.113.7, 10.0.0.2")
+	}
+	if p := got.header.Get("X-Forwarded-Proto"); p != "https" {
+		t.Errorf("X-Forwarded-Proto = %q, want nginx's value", p)
+	}
+	if got.uri != "/promo?src=qr" || got.header.Get("Cookie") != "shrt_session=abc" {
+		t.Errorf("request changed on the way: %+v", got)
+	}
+
+	// Without an inbound X-Forwarded-For the peer address alone is sent.
+	f.do("GET", "/promo", "go.example.com", nil, "")
+	if xff := f.proxied()[1].header.Get("X-Forwarded-For"); xff != "10.0.0.2" {
+		t.Errorf("X-Forwarded-For = %q, want the peer", xff)
+	}
+}
+
+// A dead or hung Redis must cost at most the timeout, then Python answers.
+func TestRedisFailuresFallBackToTheAPI(t *testing.T) {
+	closed := func(t *testing.T) string { // a port nobody listens on
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := l.Addr().String()
+		l.Close()
+		return addr
+	}
+	blackhole := func(t *testing.T) string { // accepts connections, never answers
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mu sync.Mutex
+		var conns []net.Conn
+		t.Cleanup(func() {
+			l.Close()
+			mu.Lock()
+			defer mu.Unlock()
+			for _, c := range conns {
+				c.Close()
+			}
+		})
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				mu.Lock()
+				conns = append(conns, c)
+				mu.Unlock()
+			}
+		}()
+		return l.Addr().String()
+	}
+	for name, addr := range map[string]func(*testing.T) string{"redis down": closed, "redis hangs": blackhole} {
+		t.Run(name, func(t *testing.T) {
+			f := &fixture{t: t}
+			rdb, err := newRedisClient("redis://"+addr(t)+"/0", 50*time.Millisecond)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { rdb.Close() })
+			f.srv = f.newRedirector(rdb, 50*time.Millisecond)
+
+			start := time.Now()
+			assertProxied(t, f.do("GET", "/abc", "sho.rt", nil, ""))
+			if took := time.Since(start); took > time.Second {
+				t.Errorf("fallback took %v; the Redis timeout is 50ms", took)
+			}
+		})
+	}
+}
+
+func TestFailedClickWriteStillRedirects(t *testing.T) {
+	f := newFixture(t)
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 42))
+	f.redis.Set(clickEventsKey, "not a list") // RPUSH now fails with WRONGTYPE inside EXEC
+
+	w := f.do("GET", "/abc", "sho.rt", nil, "")
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "https://example.com/" {
+		t.Fatalf("got %d %q, want the redirect anyway", w.Code, w.Header().Get("Location"))
+	}
+	if len(f.proxied()) != 0 {
+		t.Errorf("a click write failure must not turn into a proxied request")
+	}
+}
+
+func TestHealthz(t *testing.T) {
+	f := newFixture(t)
+	w := f.do("GET", "/healthz", "redirector:8080", nil, "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"service":"redirector"`) {
+		t.Fatalf("got %d %q", w.Code, w.Body.String())
+	}
+	if len(f.proxied()) != 0 {
+		t.Errorf("/healthz must be answered locally")
+	}
+	// Other methods are not ours: they go to the API like everything else.
+	assertProxied(t, f.do("POST", "/healthz", "sho.rt", nil, ""))
+}
+
+func TestHealthURL(t *testing.T) {
+	for in, want := range map[string]string{
+		":8080":          "http://127.0.0.1:8080/healthz",
+		"0.0.0.0:9000":   "http://127.0.0.1:9000/healthz",
+		"[::]:8080":      "http://127.0.0.1:8080/healthz",
+		"127.0.0.1:8081": "http://127.0.0.1:8081/healthz",
+		"[::1]:8080":     "http://[::1]:8080/healthz",
+	} {
+		if got := healthURL(in); got != want {
+			t.Errorf("healthURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestThrottle(t *testing.T) {
+	th := &throttle{every: 10 * time.Second}
+	t0 := time.Unix(1000, 0)
+	if n, ok := th.allow(t0); !ok || n != 0 {
+		t.Fatalf("first call: %d %v", n, ok)
+	}
+	for i := 1; i <= 3; i++ {
+		if _, ok := th.allow(t0.Add(time.Duration(i) * time.Second)); ok {
+			t.Fatalf("call %d within the window was allowed", i)
+		}
+	}
+	if n, ok := th.allow(t0.Add(11 * time.Second)); !ok || n != 3 {
+		t.Fatalf("after the window: %d %v, want 3 suppressed", n, ok)
+	}
+}
+
+func TestLoadConfig(t *testing.T) {
+	t.Setenv("API_URL", "")
+	t.Setenv("REDIS_TIMEOUT", "")
+	c, err := loadConfig()
+	if err != nil || c.listenAddr != ":8080" || c.apiURL.String() != "http://localhost:8000" || c.redisTimeout != 100*time.Millisecond {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	t.Setenv("REDIS_TIMEOUT", "soon")
+	if _, err := loadConfig(); err == nil {
+		t.Error("a bad REDIS_TIMEOUT must be rejected")
+	}
+	t.Setenv("REDIS_TIMEOUT", "")
+	t.Setenv("API_URL", "api:8000")
+	if _, err := loadConfig(); err == nil {
+		t.Error("API_URL without a scheme must be rejected")
+	}
+}
