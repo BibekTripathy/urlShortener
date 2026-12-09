@@ -755,3 +755,8 @@ Verification notes and decisions:
   - Symptom: whoever registers an address listed in `ADMIN_EMAILS` first gets `is_admin=True` at once, without ever proving they own the mailbox. They can enrol their own 2FA and the real owner is locked out of the moderation queue (a password reset does not bypass 2FA).
   - Root cause: `service.sync_admin_flag` and `sync_admins_at_startup` compared only the address string, never `email_verified_at`.
   - Fix: when `ctx.verification_required` is on, an address counts as admin only once its `email_verified_at` is set (the next login or startup promotes it). Without a mail sender nothing can be verified, so behaviour there is unchanged.
+
+- **Bug 2: duplicate `X-Request-ID` on proxied responses** (`redirector/requestid_proxy_test.go::TestProxiedResponseCarriesOneRequestIDHeader`, failed before the fix).
+  - Symptom: a request the Go redirector proxies to Python came back with `X-Request-ID` twice (`id, id`). The existing tests used `Header().Get`, which only sees the first value, and their fake API never echoed the header.
+  - Root cause: `ServeHTTP` sets the header on the response, then `httputil.ReverseProxy` copies the API's response headers with `Add`, and Python echoes the same ID.
+  - Fix: a `ModifyResponse` on the proxy drops the API's copy (the value is identical by construction).
