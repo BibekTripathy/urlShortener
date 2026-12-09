@@ -97,11 +97,11 @@ def test_decode_claims_returns_user_and_iat_and_decode_token_still_works():
     assert auth.decode_claims(token, "x" * 40) is None
 
 
-def test_principal_rate_key_and_via_key():
+def test_principal_rate_keys_and_via_key():
     user = User(id=5, email="a@example.com", password_hash="x")
-    assert Principal(user).rate_key == "user:5" and not Principal(user).via_key
+    assert Principal(user).rate_keys == ["user:5"] and not Principal(user).via_key
     key = ApiKey(id=9, user_id=5, name="k", prefix="p", key_hash="h", scopes="links:read")
-    assert Principal(user, key).rate_key == "key:9" and Principal(user, key).via_key
+    assert Principal(user, key).rate_keys == ["key:9", "user:5"] and Principal(user, key).via_key
 
 
 def test_require_link_scope_rejects_unknown_scopes():

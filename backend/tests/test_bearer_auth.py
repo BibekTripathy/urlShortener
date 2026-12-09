@@ -153,25 +153,13 @@ async def test_keys_cannot_reach_any_non_link_route(client):
     assert checked >= 4  # at least /keys (3) and /domains
 
 
-async def test_user_budget_and_key_budget_are_separate(tmp_path):
+async def test_key_calls_spend_the_owners_budget_too(tmp_path):
+    """A key call must pass the key's own bucket AND the owner's (see review fix F4)."""
     async with make_client(make_settings(tmp_path, rate_limit_per_minute=2)) as c:
         h, k1 = await setup(c)  # link create (cookie) + key create used 2 of the user's 2
-        r = await c.post("/api/v1/keys", json={"name": "k2", "scopes": ALL}, headers=h)
+        r = await c.post('/api/v1/keys', json={'name': 'k2', 'scopes': ALL}, headers=h)
         assert r.status_code == 429  # the user budget is spent...
-        for n in range(2):  # ...but the key has its own
-            assert (await post_link(c, bearer(k1), n)).status_code == 201
-        assert (await post_link(c, bearer(k1), 9)).status_code == 429
-
-
-async def test_two_keys_of_one_user_have_separate_budgets(tmp_path):
-    async with make_client(make_settings(tmp_path, rate_limit_per_minute=3)) as c:
-        h, k1 = await setup(c)
-        r = await c.post("/api/v1/keys", json={"name": "k2", "scopes": ALL}, headers=h)
-        k2 = r.json()
-        for n in range(3):
-            assert (await post_link(c, bearer(k1), n)).status_code == 201
-        assert (await post_link(c, bearer(k1), 9)).status_code == 429
-        assert (await post_link(c, bearer(k2), 9)).status_code == 201
+        assert (await post_link(c, bearer(k1), 0)).status_code == 429  # ...so a key call is too
 
 
 async def test_last_used_at_is_written_at_most_once_a_minute(client, monkeypatch):

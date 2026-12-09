@@ -35,10 +35,15 @@ class Principal:
     api_key: ApiKey | None = None  # None = a cookie session
 
     @property
-    def rate_key(self) -> str:
-        """The rate-limit bucket: one budget per API key, so a leaked or runaway key cannot
-        starve the owner's browser session (and vice versa)."""
-        return f"key:{self.api_key.id}" if self.api_key is not None else f"user:{self.user.id}"
+    def rate_keys(self) -> list[str]:
+        """The rate-limit buckets one limited call must pass. A cookie session spends the
+        user's bucket. An API key call spends its own bucket (a runaway key is throttled on
+        its own) AND the owner's: otherwise N keys would mean N times the budget, and N times
+        the Safe Browsing quota spend."""
+        user_bucket = f"user:{self.user.id}"
+        if self.api_key is None:
+            return [user_bucket]
+        return [f"key:{self.api_key.id}", user_bucket]
 
     @property
     def via_key(self) -> bool:

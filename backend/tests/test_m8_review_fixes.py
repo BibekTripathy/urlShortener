@@ -75,3 +75,23 @@ async def test_stored_is_admin_column_grants_nothing(tmp_path):
             await s.execute(update(User).values(is_admin=True))
             await s.commit()
         assert (await c.get(ADMIN_API, headers=h)).status_code == 403
+
+
+# --- F4: API keys must not multiply the owner's budget -----------------------------------
+
+async def test_two_keys_together_cannot_exceed_the_user_limit(tmp_path):
+    async with make_client(make_settings(tmp_path, rate_limit_per_minute=4)) as c:
+        h = auth_headers(await register(c, "multi@example.com"))
+        keys = []
+        for name in ("k1", "k2"):  # two key creations spend 2 of the user's 4
+            r = await c.post("/api/v1/keys", headers=h,
+                             json={"name": name, "scopes": ["links:write"]})
+            assert r.status_code == 201, r.text
+            keys.append({"Authorization": f"Bearer {r.json()['key']}"})
+        codes = []
+        for n in range(6):  # alternate keys: each key alone is well under its own 4
+            r = await c.post("/api/v1/links", json={"url": f"https://example.com/{n}"},
+                             headers=keys[n % 2])
+            codes.append(r.status_code)
+        assert codes == [201, 201, 429, 429, 429, 429]
+        assert "Retry-After" in r.headers
