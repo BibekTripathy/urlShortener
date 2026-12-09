@@ -108,8 +108,8 @@ class Settings(BaseSettings):
     log_email_bodies: bool = False
     email_rate_limit_per_hour: int = 5  # forgot-password and resend-verification
     report_rate_limit_per_hour: int = 10  # public abuse reports, per client network
-    # Comma-separated. Authoritative in both directions: `users.is_admin` is synced from it
-    # at startup and at login, so removing an address revokes admin rights. A plain str
+    # Comma-separated. Read live on every admin check (`admins.is_admin`): removing an
+    # address revokes admin rights at once. Set it the same in Preview and Production. A plain str
     # (not list[str]) because docker compose passes `${ADMIN_EMAILS:-}` as a bare string.
     admin_emails: str = ""
     # /metrics (Prometheus) is registered only when this is set and not on Vercel.

@@ -1,0 +1,77 @@
+"""Regression tests for the findings of the independent M8 review (see DEVLOG, "M8 review fixes")."""
+
+from datetime import UTC, datetime
+
+from conftest import RecordingSender, auth_headers, make_client, make_settings, register
+from sqlalchemy import select, update
+
+from app.models import User
+
+ADMIN = "boss@example.com"
+ADMIN_API = "/api/v1/admin/reports"
+
+
+async def _make_2fa(app, email: str) -> None:
+    async with app.state.db.sessionmaker() as s:
+        await s.execute(update(User).where(User.email == email).values(
+            totp_enabled_at=datetime.now(UTC)))
+        await s.commit()
+
+
+async def _users(app) -> list[tuple]:
+    async with app.state.db.sessionmaker() as s:
+        rows = await s.execute(select(User.email, User.is_admin).order_by(User.id))
+        return [tuple(r) for r in rows]
+
+
+# --- F2 + F11: admin is decided live from the current settings ---------------------------
+
+async def test_removed_admin_is_refused_on_the_very_next_request(tmp_path):
+    settings = make_settings(tmp_path, admin_emails=ADMIN, require_verified_email=False)
+    async with make_client(settings) as c:
+        h = auth_headers(await register(c, ADMIN))
+        await _make_2fa(c.app, ADMIN)
+        assert (await c.get(ADMIN_API, headers=h)).status_code == 200
+        c.app.state.ctx.settings.admin_emails = ""  # operator removes the address
+        # No new login, no restart: the same cookie is refused at once.
+        assert (await c.get(ADMIN_API, headers=h)).status_code == 403
+        assert (await c.get("/api/v1/auth/me", headers=h)).json()["is_admin"] is False
+
+
+async def test_startup_with_other_admin_emails_changes_no_users_rows(tmp_path):
+    """Preview and production share one database but may have different ADMIN_EMAILS: a cold
+    start must write nothing to `users`."""
+    async with make_client(make_settings(tmp_path, admin_emails=ADMIN)) as c:
+        await register(c, ADMIN)
+        await register(c, "pleb@example.com")
+        async with c.app.state.db.sessionmaker() as s:
+            await s.execute(update(User).where(User.email == "pleb@example.com").values(
+                is_admin=True))  # a flag written by some other deployment
+            await s.commit()
+        before = await _users(c.app)
+    async with make_client(make_settings(tmp_path, admin_emails="other@example.com")) as c:
+        assert await _users(c.app) == before
+
+
+async def test_unverified_listed_address_is_not_admin_when_verification_required(tmp_path):
+    settings = make_settings(tmp_path, admin_emails=ADMIN)
+    mail = RecordingSender()
+    async with make_client(settings, email=mail) as c:
+        h = auth_headers(await register(c, ADMIN))
+        await _make_2fa(c.app, ADMIN)
+        assert (await c.get("/api/v1/auth/me", headers=h)).json()["is_admin"] is False
+        assert (await c.get(ADMIN_API, headers=h)).status_code == 403
+        r = await c.post("/api/v1/auth/verify-email", json={"token": mail.token("verify")})
+        assert r.status_code == 200
+        assert (await c.get("/api/v1/auth/me", headers=h)).json()["is_admin"] is True
+        assert (await c.get(ADMIN_API, headers=h)).status_code == 200
+
+
+async def test_stored_is_admin_column_grants_nothing(tmp_path):
+    async with make_client(make_settings(tmp_path, require_verified_email=False)) as c:
+        h = auth_headers(await register(c, "pleb@example.com"))
+        await _make_2fa(c.app, "pleb@example.com")
+        async with c.app.state.db.sessionmaker() as s:
+            await s.execute(update(User).values(is_admin=True))
+            await s.commit()
+        assert (await c.get(ADMIN_API, headers=h)).status_code == 403

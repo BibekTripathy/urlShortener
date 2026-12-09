@@ -3,10 +3,9 @@ import secrets
 import string
 from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
-from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, func, literal_column, select, update
+from sqlalchemy import delete, func, literal_column, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm.attributes import flag_modified
@@ -14,9 +13,6 @@ from sqlalchemy.orm.attributes import flag_modified
 from . import auth
 from .cache import TOMBSTONE, CachedLink
 from .models import Click, Domain, Link, User
-
-if TYPE_CHECKING:  # context.py does not import this module, but keep the dependency one-way
-    from .context import AppContext
 
 log = logging.getLogger(__name__)
 ALPHABET = string.ascii_letters + string.digits
@@ -209,37 +205,6 @@ async def list_links(
 
 async def get_user_by_email(s: AsyncSession, email: str) -> User | None:
     return (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
-
-
-async def sync_admin_flag(ctx: "AppContext", s: AsyncSession, user: User) -> None:
-    """Make `user.is_admin` match ADMIN_EMAILS (called at register and login). The env var
-    is authoritative in both directions: dropping an address demotes that user at their next
-    login (and at the next startup, see `sync_admins_at_startup`). Commits only on change."""
-    # Anyone can register an address from ADMIN_EMAILS before its owner does, so where
-    # verification is enforced the flag waits until the mailbox is proven.
-    wanted = user.email in ctx.settings.admin_email_set and not (
-        ctx.verification_required and user.email_verified_at is None
-    )
-    if user.is_admin != wanted:
-        user.is_admin = wanted
-        await s.commit()
-
-
-async def sync_admins_at_startup(ctx: "AppContext") -> None:
-    """Bring every user's `is_admin` in line with ADMIN_EMAILS: promote the listed, demote
-    the rest. Only rows that change are written, so a normal start writes nothing."""
-    emails = sorted(ctx.settings.admin_email_set)
-    async with ctx.db.sessionmaker() as s:
-        # Same rule as `sync_admin_flag`: listed AND (verified, where verification is on).
-        listed = User.email.in_(emails) if emails else User.id.is_(None)
-        if ctx.verification_required:
-            listed = listed & User.email_verified_at.is_not(None)
-        await s.execute(
-            update(User).where(listed, User.is_admin.is_(False)).values(is_admin=True)
-        )
-        demote = User.is_admin.is_(True) & ~listed
-        await s.execute(update(User).where(demote).values(is_admin=False))
-        await s.commit()
 
 
 async def create_user(s: AsyncSession, email: str, password_hash: str) -> User:

@@ -510,10 +510,10 @@ async def flow_admin_disables_a_link_and_the_owner_is_emailed(c, secrets: Secret
     sent = tee_mail(c)
     admin = auth_headers(await register(c, "admin-flow@example.com"))
     owner = auth_headers(await register(c, "owner-flow@example.com"))
-    # Make the first user an admin with 2FA, the two things the admin gate checks.
+    # The first user is listed in ADMIN_EMAILS (see `flow_client`); the gate also wants 2FA.
     async with c.app.state.db.sessionmaker() as s:
         await s.execute(update(User).where(User.email == "admin-flow@example.com").values(
-            is_admin=True, totp_enabled_at=datetime.now(UTC)))
+            totp_enabled_at=datetime.now(UTC)))
         await s.commit()
     dest = f"https://example.com/{DEST_PATH}?access={DEST_QUERY}"
     made = await c.post(LINKS, json={"url": dest, "alias": "mod1234"}, headers=owner)
@@ -549,7 +549,8 @@ FLOWS = [
 
 @pytest.fixture
 async def flow_client(tmp_path):
-    async with make_client(make_settings(tmp_path)) as c:
+    async with make_client(make_settings(
+        tmp_path, admin_emails="admin-flow@example.com")) as c:
         yield c
 
 

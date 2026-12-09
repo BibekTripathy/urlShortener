@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from .admins import is_admin
 from .auth import normalize_email
 
 if TYPE_CHECKING:
@@ -207,7 +208,7 @@ def me_out(user: "User", ctx: "AppContext") -> MeOut:
         created_at=user.created_at,
         email_verified=user.email_verified_at is not None,
         totp_enabled=user.totp_enabled_at is not None,
-        is_admin=user.is_admin,
+        is_admin=is_admin(ctx, user),
         verification_required=ctx.verification_required,
     )
 

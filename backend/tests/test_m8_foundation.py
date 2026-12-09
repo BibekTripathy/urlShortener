@@ -412,25 +412,21 @@ async def test_sync_admin_flag_promotes_and_demotes(tmp_path):
         assert me.json()["is_admin"] is False
 
 
-async def test_sync_admins_at_startup_is_authoritative_both_ways(tmp_path):
+async def test_startup_never_rewrites_admin_flags(tmp_path):
+    """Admin rights are decided live (`admins.is_admin`), so a cold start writes nothing."""
     first = make_settings(tmp_path, admin_emails="a@example.com,b@example.com")
     async with make_client(first) as c:
         for e in ("a@example.com", "b@example.com", "c@example.com"):
             await register(c, e)
         async with c.app.state.db.sessionmaker() as s:
             await s.execute(update(User).where(User.email == "c@example.com").values(
-                is_admin=True))  # e.g. set by hand: not in the list, must be revoked
+                is_admin=True))
             await s.commit()
 
     second = make_settings(tmp_path, admin_emails=" B@example.com ")
     async with make_client(second) as c, c.app.state.db.sessionmaker() as s:
-        # same database file, new startup
         rows = dict((await s.execute(select(User.email, User.is_admin))).all())
-    assert rows == {"a@example.com": False, "b@example.com": True, "c@example.com": False}
-
-    async with make_client(make_settings(tmp_path)) as c, c.app.state.db.sessionmaker() as s:
-        # an empty list demotes everyone
-        assert not any((await s.scalars(select(User.is_admin))).all())
+    assert rows == {"a@example.com": False, "b@example.com": False, "c@example.com": True}
 
 
 # --- schemas -----------------------------------------------------------------------------

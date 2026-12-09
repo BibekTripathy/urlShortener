@@ -186,7 +186,6 @@ def create_app(
             db.sessionmaker, own_host
         )
         ctx.primary_domain_id = app.state.primary_domain_id
-        await service.sync_admins_at_startup(ctx)  # ADMIN_EMAILS is authoritative
         if not ctx.verification_required:
             log.warning(
                 "email verification is not enforced: no email sender is configured "

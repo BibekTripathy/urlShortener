@@ -47,7 +47,6 @@ async def register(
         user = await service.create_user(s, body.email, hashed)
     except service.LinkError as e:
         raise HTTPException(e.status, e.detail) from None
-    await service.sync_admin_flag(ctx, s, user)
     # Sent even without a real sender (the console sender just logs): the flow stays the same.
     token = await tokens.issue(s, user.id, tokens.VERIFY, VERIFY_TOKEN_TTL_SECONDS)
     email.send_in_background(
@@ -68,7 +67,6 @@ async def login(body: LoginIn, request: Request, response: Response, ctx: Ctx, s
         ok = await auth.verify_password(user.password_hash, body.password)
     if not ok:
         raise HTTPException(401, "invalid email or password")
-    await service.sync_admin_flag(ctx, s, user)
     if user.totp_enabled_at is not None:
         # Step one of two: the password alone must not open a session. The signed, short-lived
         # `shrt_mfa` cookie only proves "this browser just passed the password step".
