@@ -536,11 +536,15 @@ Mail goes through one small interface, `backend/app/email.py`:
   - **Not retried:** `429 daily_quota_exceeded` / `monthly_quota_exceeded`; `409
     invalid_idempotent_request`; `400`, `401`, `403`, `404`, `405`, `422`.
   - **Delay:** `retry-after` when Resend sends it; otherwise exponential backoff with jitter from
-    0.5 s (about 0.5 s, then about 1 s). Every delay is capped at 5 s. If `retry-after` asks for
+    0.5 s (0.25–0.5 s, then 0.5–1 s). Every delay is capped at 5 s. If `retry-after` asks for
     more than 5 s, the sender gives up instead of waiting.
-  - **Worst case per email:** 3 × `HTTP_TIMEOUT_SECONDS` (10 s by default) plus at most 2 × 5 s of
-    waiting, about 40 s. All of it runs after the response (`send_in_background`), so users never
-    wait on it. On Vercel it only extends the function's background time.
+  - **Worst case per email:** roughly 40 s: 3 × `HTTP_TIMEOUT_SECONDS` (10 s by default) plus at
+    most 2 × 5 s of waiting. `HTTP_TIMEOUT_SECONDS` applies per phase of a request (connect, write,
+    read, pool), so it is not a hard bound. All of it runs after the response
+    (`send_in_background`), so users never wait on it. The work still runs inside the same Vercel
+    function invocation, so the backend function's maximum duration (the Vercel default for FastAPI
+    on Fluid compute, or a `maxDuration` set in `vercel.json`) must allow about 40 s. If the
+    platform stops the function mid-retry, that email is lost without a log line.
   - **Logs and metrics:** each retry logs one WARNING on `shrt.email`:
     `email send retry kind=<kind> attempt=<n>/3 reason=<status or exception type> delay=<s>s`. It
     never contains the address, body, key or response. The final failure is logged once as before
@@ -1047,7 +1051,7 @@ rebuild of M7 (commit `85b70fd`) failed at `python -m app.vercel_build` with
 `alembic.util.exc.CommandError: Can't locate revision identified by '0007'` (production has
 `MIGRATIONS_REQUIRED=true`, and M7 does not know revision `0007`). The failed build never served
 traffic. In Vercel, open Deployments, select the last good production deployment (the M7 one) and
-choose **Instant Rollback**. That reuses the existing build and runs no migrations. Do **not** use
+choose **Instant Rollback**. That reuses the existing build and runs no migrations. After an Instant Rollback, Vercel turns off automatic assignment of the production domains, so later production deployments won't go live until one is promoted by hand (which matches this project's manual promotion anyway). Do **not** use
 Redeploy on an M7 deployment: it rebuilds and fails. The same applies to any release older than the
 database's newest migration.
 
