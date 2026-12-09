@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from conftest import RecordingSender, auth_headers, make_client, make_settings, register
+from conftest import PASSWORD, RecordingSender, auth_headers, make_client, make_settings, register
 from sqlalchemy import select, update
 
 from app.models import User
@@ -120,3 +120,48 @@ def test_log_scrubber_strips_a_parameters_section():
     text = "boom [SQL: INSERT INTO users VALUES (?)]\n[parameters: ('a@b.c', 'hash')]\n(Background)"
     out = scrub_text(text)
     assert "a@b.c" not in out and "hash" not in out and "(Background)" in out
+
+
+# --- F8: a login in flight must not survive a concurrent password reset ------------------
+
+async def _login_racing_a_reset(tmp_path, monkeypatch, *, totp: bool):
+    from app import auth, service
+
+    async with make_client(make_settings(tmp_path)) as c:
+        await register(c, "race@example.com")
+        if totp:
+            await _make_2fa(c.app, "race@example.com")
+        real = auth.verify_password
+        seen = {}
+        real_get = service.get_user_by_email
+
+        async def spy_get(s, email):  # keep the request's own session: SQLite allows one writer
+            seen["s"] = s
+            return await real_get(s, email)
+
+        async def verify_then_reset(stored_hash, password):
+            ok = await real(stored_hash, password)  # Argon2 is slow: the reset lands here
+            s = seen["s"]
+            await s.execute(update(User).where(User.email == "race@example.com").values(
+                password_hash=await auth.hash_password("brand new password"),
+                password_changed_at=datetime.now(UTC)))
+            await s.commit()
+            return ok
+
+        monkeypatch.setattr(service, "get_user_by_email", spy_get)
+        monkeypatch.setattr(auth, "verify_password", verify_then_reset)
+        c.cookies.clear()
+        return await c.post("/api/v1/auth/login",
+                            json={"email": "race@example.com", "password": PASSWORD})
+
+
+async def test_login_in_flight_does_not_survive_a_password_reset(tmp_path, monkeypatch):
+    r = await _login_racing_a_reset(tmp_path, monkeypatch, totp=False)
+    assert r.status_code == 401 and r.json()["detail"] == "invalid email or password"
+    assert "shrt_session" not in r.headers.get("set-cookie", "")
+
+
+async def test_mfa_step_is_not_issued_after_a_password_reset(tmp_path, monkeypatch):
+    r = await _login_racing_a_reset(tmp_path, monkeypatch, totp=True)
+    assert r.status_code == 401
+    assert "shrt_mfa" not in r.headers.get("set-cookie", "")

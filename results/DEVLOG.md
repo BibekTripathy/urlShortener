@@ -796,3 +796,7 @@ Findings of the independent review of M8. One commit per finding; tests are in
 - **F5: SQL parameters could reach the logs** (`test_db_errors_do_not_carry_bound_parameters`, `test_log_scrubber_strips_a_parameters_section`; both failed before the fix).
   - Root cause: an unexpected SQLAlchemy error message ends in `[parameters: (...)]` with the bound values (emails, password and token hashes, reporter emails), and the catch-all handler logs it with `exc_info`.
   - Fix: `hide_parameters=True` on the engine (`db.make_engine`); and, as defence in depth, `logs.scrub_text` drops any `[parameters: ...]` section.
+
+- **F8: a login in flight survived a concurrent password reset** (`test_login_in_flight_does_not_survive_a_password_reset`, `test_mfa_step_is_not_issued_after_a_password_reset`; both failed before the fix: 200 and a cookie).
+  - Root cause: `login` loaded the user, verified the OLD password (Argon2, slow), then issued a cookie with `iat=now`, which is at or after `password_changed_at`, so a reset that landed during the verify did not invalidate it. The MFA cookie had the same gap.
+  - Fix: after a successful verify, re-read `password_hash` with a fresh column query (not the identity-mapped row); if it differs from the hash that was verified, answer exactly like a wrong password (401, same message), before any cookie is set.

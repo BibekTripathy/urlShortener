@@ -5,6 +5,7 @@ the verification, reset and 2FA management routes live in routes_account.py.
 """
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
+from sqlalchemy import select
 
 from . import account_emails, auth, email, service, tokens, totp
 from .access import RequireUser, clear_session_cookie, set_session_cookie
@@ -64,7 +65,15 @@ async def login(body: LoginIn, request: Request, response: Response, ctx: Ctx, s
         await auth.verify_dummy(body.password)  # same cost as a real check
         ok = False
     else:
-        ok = await auth.verify_password(user.password_hash, body.password)
+        verified_hash = user.password_hash
+        ok = await auth.verify_password(verified_hash, body.password)
+        # Argon2 is slow: a password reset may have landed while we were verifying the OLD
+        # password, and a cookie issued now would carry `iat >= password_changed_at` and so
+        # survive it. A column query (not `user.password_hash`, which is the cached row)
+        # sees the current hash; if it moved, this login is stale: same answer as a wrong password.
+        ok = ok and await s.scalar(
+            select(User.password_hash).where(User.id == user.id)
+        ) == verified_hash
     if not ok:
         raise HTTPException(401, "invalid email or password")
     if user.totp_enabled_at is not None:
