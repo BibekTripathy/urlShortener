@@ -4,12 +4,15 @@ a test that drives real flows and fails if any secret reaches a log record or th
 import json
 import logging
 import re
+import time
 from datetime import UTC, datetime
 
+import pyotp
 import pytest
 from conftest import (
     PASSWORD,
     RecordingSender,
+    auth_headers,
     link_id,
     login_as,
     make_client,
@@ -22,7 +25,7 @@ from sqlalchemy import update
 from app import email as mail
 from app import logs, observability
 from app.cache import link_key
-from app.models import Link
+from app.models import Link, User
 
 LINKS = "/api/v1/links"
 
@@ -370,13 +373,177 @@ async def flow_email_through_the_console_and_a_recording_sender(c, secrets: Secr
     secrets.add(raw_token)
 
 
+# --- flows of M8 A (account), B (API keys) and D (abuse reports) ---------------------------------
+
+AUTH = "/api/v1/auth"
+NEW_PASSWORD = "a-brand-new-password-" + "n" * 6
+
+
+def tee_mail(c) -> RecordingSender:
+    """Keep what the app emails (so a flow can follow the link) and still hand every message
+    to the app's own sender, so the console sender's logging is exercised as well."""
+    inner = c.app.state.ctx.email
+    recorder = RecordingSender()
+
+    class Tee:
+        delivers = inner.delivers
+
+        async def send(self, msg):
+            await recorder.send(msg)
+            await inner.send(msg)
+
+    c.app.state.ctx.email = Tee()
+    return recorder
+
+
+def code_now(secret: str, steps: int = 0) -> str:
+    """The authenticator's code `steps` 30-second steps from now. A code already used (to
+    enable 2FA) is replay-protected, so the login uses the next step's code."""
+    return pyotp.TOTP(secret).at(int(time.time()) + steps * 30)
+
+
+async def flow_verify_email_request_and_follow_the_link(c, secrets: Secrets):
+    sent = tee_mail(c)
+    token = await register(c, "verify@example.com")
+    link_token = sent.token("verify")  # the raw token in the emailed link
+    await c.post(f"{AUTH}/resend-verification", headers=auth_headers(token))
+    resent = sent.token("verify")
+    for raw in (link_token, resent, "wrong-" + link_token):  # old one is retired, bad one is 400
+        await c.post(f"{AUTH}/verify-email", json={"token": raw})
+    secrets.add(token, link_token, resent)
+
+
+async def flow_forgot_and_reset_password(c, secrets: Secrets):
+    sent = tee_mail(c)
+    await register(c, "reset@example.com")
+    await c.post(f"{AUTH}/forgot-password", json={"email": "reset@example.com"})
+    raw = sent.token("reset")
+    r = await c.post(f"{AUTH}/reset-password", json={"token": raw, "password": NEW_PASSWORD})
+    assert r.status_code == 204
+    await c.post(f"{AUTH}/reset-password", json={"token": raw, "password": NEW_PASSWORD})  # replay
+    r = await c.post(f"{AUTH}/login", json={"email": "reset@example.com", "password": NEW_PASSWORD})
+    assert r.status_code == 200
+    secrets.add(raw, NEW_PASSWORD, PASSWORD)
+
+
+async def flow_change_password(c, secrets: Secrets):
+    token = await register(c, "change@example.com")
+    h = auth_headers(token)
+    wrong = await c.post(f"{AUTH}/change-password", headers=h,
+                         json={"current_password": "not-my-password", "new_password": NEW_PASSWORD})
+    assert wrong.status_code == 403
+    ok = await c.post(f"{AUTH}/change-password", headers=h,
+                      json={"current_password": PASSWORD, "new_password": NEW_PASSWORD})
+    assert ok.status_code == 200
+    secrets.add(token, PASSWORD, NEW_PASSWORD, "not-my-password")
+
+
+async def flow_totp_setup_enable_and_both_login_steps(c, secrets: Secrets):
+    token = await register(c, "totp@example.com")
+    h = auth_headers(token)
+    setup = (await c.post(f"{AUTH}/2fa/setup", headers=h)).json()
+    secret = setup["secret"]
+    enable = await c.post(f"{AUTH}/2fa/enable", json={"code": code_now(secret)}, headers=h)
+    assert enable.status_code == 200
+    recovery = enable.json()["recovery_codes"]
+    assert len(recovery) == 10
+
+    async def password_step():
+        r = await c.post(f"{AUTH}/login", json={"email": "totp@example.com", "password": PASSWORD})
+        assert r.json() == {"mfa_required": True}
+        pending = next(v.partition("=")[2].split(";")[0] for v in r.headers.get_list("set-cookie")
+                       if v.startswith("shrt_mfa="))
+        secrets.add(pending)
+        return {"Cookie": f"shrt_mfa={pending}"}
+
+    # A wrong code, the authenticator code, and a recovery code (each is a separate login).
+    bad = await c.post(f"{AUTH}/login/mfa", json={"code": "000000"}, headers=await password_step())
+    assert bad.status_code == 401
+    good_code = code_now(secret, steps=1)
+    ok = await c.post(f"{AUTH}/login/mfa", json={"code": good_code}, headers=await password_step())
+    assert ok.status_code == 200
+    ok = await c.post(f"{AUTH}/login/mfa", json={"code": recovery[0]}, headers=await password_step())
+    assert ok.status_code == 200
+    secrets.add(token, secret, good_code, "000000", *recovery)
+    secrets.add(setup["otpauth_uri"])  # embeds the secret
+
+
+async def flow_create_api_key_and_bearer_calls(c, secrets: Secrets):
+    h = auth_headers(await register(c, "keys@example.com"))
+    created = (await c.post("/api/v1/keys", headers=h,
+                            json={"name": "ci", "scopes": ["links:read", "links:write"]})).json()
+    key = created["key"]
+    bearer = {"Authorization": f"Bearer {key}"}
+    made = await c.post(LINKS, json={"url": f"https://example.com/{DEST_PATH}?k={DEST_QUERY}"},
+                        headers=bearer)
+    assert made.status_code == 201, made.text
+    assert (await c.get(LINKS, headers=bearer)).status_code == 200
+    # A wrong key with a valid prefix, and the same key after it was revoked.
+    wrong = key[:-4] + "XXXX"
+    assert (await c.get(LINKS, headers={"Authorization": f"Bearer {wrong}"})).status_code == 401
+    assert (await c.delete(f"/api/v1/keys/{created['id']}", headers=h)).status_code == 204
+    assert (await c.get(LINKS, headers=bearer)).status_code == 401
+    secrets.add(key, wrong, DEST_PATH, DEST_QUERY)
+
+
+REPORT_DETAILS = "details-only-the-reporter-should-know-8841"
+REPORTER_EMAIL = "reporter-private@example.net"
+
+
+async def flow_abuse_report_with_private_fields(c, secrets: Secrets):
+    await login_as(c, "reported@example.com")
+    r = await c.post(LINKS, json={"url": f"https://example.com/{DEST_PATH}", "alias": "rpt1234"})
+    assert r.status_code == 201
+    c.headers.clear()  # reports are public: no session, no CSRF header
+    body = {"short_url": "http://sho.rt/rpt1234", "category": "phishing",
+            "details": REPORT_DETAILS, "reporter_email": REPORTER_EMAIL}
+    assert (await c.post("/api/v1/reports", json=body)).status_code == 202
+    body["short_url"] = "http://sho.rt/nosuchcode"  # the "unknown code" path logs nothing either
+    assert (await c.post("/api/v1/reports", json=body)).status_code == 202
+    secrets.add(REPORT_DETAILS, REPORTER_EMAIL, DEST_PATH)
+
+
+MODERATOR_REASON = "phishing page"
+
+
+async def flow_admin_disables_a_link_and_the_owner_is_emailed(c, secrets: Secrets):
+    sent = tee_mail(c)
+    admin = auth_headers(await register(c, "admin-flow@example.com"))
+    owner = auth_headers(await register(c, "owner-flow@example.com"))
+    # Make the first user an admin with 2FA, the two things the admin gate checks.
+    async with c.app.state.db.sessionmaker() as s:
+        await s.execute(update(User).where(User.email == "admin-flow@example.com").values(
+            is_admin=True, totp_enabled_at=datetime.now(UTC)))
+        await s.commit()
+    dest = f"https://example.com/{DEST_PATH}?access={DEST_QUERY}"
+    made = await c.post(LINKS, json={"url": dest, "alias": "mod1234"}, headers=owner)
+    assert made.status_code == 201, made.text
+    await c.post("/api/v1/reports", json={"short_url": "http://sho.rt/mod1234",
+                                          "category": "phishing", "details": REPORT_DETAILS})
+    lid = await link_id(c.app, "mod1234")
+    r = await c.post(f"/api/v1/admin/links/{lid}/disable", json={"reason": MODERATOR_REASON},
+                     headers=admin)
+    assert r.status_code == 200, r.text
+    assert (await c.get("/mod1234")).status_code == 403
+    # The owner notice names the short link and the moderator's reason, never the destination.
+    notice = sent.last("link_disabled")
+    assert MODERATOR_REASON in notice.text and DEST_PATH not in notice.text
+    assert (await c.post(f"/api/v1/admin/links/{lid}/enable", headers=admin)).status_code == 200
+    secrets.add(DEST_PATH, DEST_QUERY, REPORT_DETAILS)  # the reason itself is fine to log
+
+
 FLOWS = [
     flow_register_and_login,
     flow_link_with_password_unlock_and_redirect,
     flow_bearer_header_even_when_rejected,
     flow_email_through_the_console_and_a_recording_sender,
-    # The orchestrator adds the flows of M8 A (verify, forgot, reset, MFA), B (create key,
-    # Bearer call) and D (report) here, one line each.
+    flow_verify_email_request_and_follow_the_link,
+    flow_forgot_and_reset_password,
+    flow_change_password,
+    flow_totp_setup_enable_and_both_login_steps,
+    flow_create_api_key_and_bearer_calls,
+    flow_abuse_report_with_private_fields,
+    flow_admin_disables_a_link_and_the_owner_is_emailed,
 ]
 
 

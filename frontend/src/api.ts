@@ -16,7 +16,7 @@ export interface Link {
   /** The target is on a threat feed: redirects show a "link disabled" page. */
   flagged: boolean
   flag_reason: string | null
-  /** An admin took the link down (abuse report): redirects answer 410. */
+  /** An admin took the link down (abuse report): redirects answer 403 with the moderation page. */
   disabled: boolean
   disabled_reason: string | null
 }

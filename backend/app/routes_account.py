@@ -17,6 +17,7 @@ from .access import RequireUser, set_session_cookie
 from .config import RESET_TOKEN_TTL_SECONDS, VERIFY_TOKEN_TTL_SECONDS
 from .context import AppContext, Ctx, Session
 from .models import RecoveryCode, User
+from .ratelimit import too_many_requests
 from .schemas import (
     ChangePasswordIn,
     ForgotPasswordIn,
@@ -41,7 +42,7 @@ async def _charge(limiter, *keys: str) -> None:
     """Charge every bucket (no short-circuit) so neither can be probed on its own."""
     results = [await limiter.allow(k) for k in keys]
     if not all(results):
-        raise HTTPException(429, TOO_MANY)
+        raise too_many_requests(limiter, TOO_MANY)
 
 
 # --- email verification --------------------------------------------------------------------

@@ -335,6 +335,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Bearer key only (no cookie, no CSRF header); key read from a hidden prompt or stdin, never argv; verified before saving; masked in errors
 - [x] Config `$XDG_CONFIG_HOME/shrt/config.json` (0600 file, 0700 dir, atomic write); `SHRT_API_KEY` / `SHRT_BASE_URL` / `--base-url` override
 - [x] `--json` (stdout object, errors as JSON on stderr) and exit codes 0-6 (auth 3, not found 4, rate limit 5 + Retry-After, validation 6)
+- [x] Every API `429` (create, patch, domains, keys, auth, account, reports) carries `Retry-After` via `ratelimit.too_many_requests`, so the CLI can report it; `test_retry_after.py`
 - [x] `bulk` CSV: local row validation with line numbers, batches of 100, exit 6 on any failed row
 - [x] Tests against `httptest` (about 50); `cli` CI job; `scripts/run_tests.sh` writes `results/cli-go-test.json`, summarised in SUMMARY.md
 - [x] Release workflow on tags `cli/v*`: linux/darwin/windows x amd64/arm64, `SHA256SUMS`, fixed plain release note
@@ -357,7 +358,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] One access line per request from a pure-ASGI middleware (not `BaseHTTPMiddleware`): `request_id`, `method`, `route` template, `code`, `status`, `duration_ms`, `user_id`, `api_key_id`, `outcome` (hit / miss / 404 / 410 / 403 / unlock); healthz and metrics at DEBUG
 - [x] Request IDs: `x-vercel-id` on Vercel, else a valid `X-Request-ID`, else generated; echoed in the response and in 5xx bodies (catch-all and 5xx `HTTPException`)
 - [x] Redaction: handler filter masks secret-looking keys and shapes, URLs reduced to the host; `test_no_secret_reaches_the_logs` drives register, login, link with password, unlock, redirect, rejected Bearer header and emails, with a negative control
-- [ ] Redaction test extended with the flows of A (verify / forgot / reset / MFA), B (create key, Bearer call) and D (report): the orchestrator adds them to `FLOWS` after merging
+- [x] Redaction test extended with the flows of A (verify, forgot, reset, change password, TOTP setup/enable/MFA/recovery login), B (create key, Bearer call, wrong and revoked key) and D (report, admin disable + owner email); no leak found
 - [x] `/metrics` (Prometheus, counters and histograms only): only with `METRICS_TOKEN`, never on Vercel, Bearer token via `hmac.compare_digest`, not in OpenAPI
 - [x] Multiprocess mode: `PROMETHEUS_MULTIPROC_DIR` set in the Dockerfile, directory emptied at container start; merged totals tested across two real processes
 - [x] Go redirector forwards the request ID to the API, sets it on its own 302s and `/healthz`, and logs it on warn / error lines; shared vectors with Python

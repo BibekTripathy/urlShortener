@@ -1,13 +1,12 @@
 """Authorization: Bearer shrt_<prefix>_<secret> on the link endpoints."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import event, select, update
 
-from app import access, verification
-from app.models import ApiKey, utcnow
+from app import access
+from app.models import ApiKey, User, utcnow
 from tests.conftest import auth_headers, make_client, make_settings, register
 
 ALL = ["links:read", "links:write", "stats:read"]
@@ -231,16 +230,22 @@ async def test_qr_vary_includes_authorization(client):
     assert "authorization" in r.headers["vary"].lower()
 
 
-async def test_unverified_owner_cannot_create_links_with_a_key(strict_client, monkeypatch):
-    """`verified=True` routes check the key's OWNER too. Stand-in for agent A's policy."""
+async def test_unverified_owner_cannot_create_links_with_a_key(strict_client):
+    """`verified=True` routes check the key's OWNER too, using the real policy (no fake).
 
-    def fake(ctx, principal):
-        if ctx.verification_required and principal.user.email_verified_at is None:
-            raise HTTPException(403, "verify your email address to create links")
-
+    Creating a key is itself a verified route, so the owner is verified first; then the
+    verification is withdrawn, and the key must be refused on the next link create."""
     h = auth_headers(await register(strict_client))
+    await set_verified(strict_client, datetime.now(UTC))
     r = await strict_client.post("/api/v1/keys", json={"name": "k", "scopes": ALL}, headers=h)
-    assert r.status_code == 201  # policy is still the foundation no-op here
-    monkeypatch.setattr(verification, "ensure_verified", fake)
+    assert r.status_code == 201
+    await set_verified(strict_client, None)
     r = await post_link(strict_client, bearer(r.json()))
     assert r.status_code == 403 and "verify your email" in r.json()["detail"]
+
+
+async def set_verified(client, when):
+    """Write `users.email_verified_at` directly (the only user in these tests has id 1)."""
+    async with client.app.state.db.sessionmaker() as s:
+        await s.execute(update(User).where(User.id == 1).values(email_verified_at=when))
+        await s.commit()
