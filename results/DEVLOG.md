@@ -170,10 +170,17 @@ counted). 261 backend and 80 frontend tests passing; ruff, oxlint and build clea
 
 ## Vercel — intermittent backend failure (verification run, 2026-12-02)
 
-- Test: unknown — one full `pytest -q` run after commit ccadb45 reported `1 failed, 260 passed`; the run only printed the summary line, so the test name was not captured.
-- Error: not captured.
-- Root cause: not found. 13 further full-suite runs and 25 runs of the timing-sensitive files (test_vercel, test_clicks, test_analytics, test_edit_delete) all passed. Likely a timing-dependent test (click flush / background task).
-- Status: UNRESOLVED (flaky, rare). Next time it appears, capture with `pytest -rf`.
+- Test: unknown at the time. One full `pytest -q` run after commit ccadb45 reported `1 failed, 260 passed`; only the summary line was printed, so the name was lost.
+- Root cause (found in M8 bug fix 1, by reproduction): environment leak. The run happened during the Vercel verification (local `vercel build`, temporary PostgreSQL), when the shell exported Vercel/Neon variables. Several tests build `Settings(...)` directly (not through `make_settings`), and `Settings` also reads the process environment and `.env`, so:
+  - `DATABASE_URL_UNPOOLED` (or `POSTGRES_URL_NON_POOLING`) set -> `tests/test_vercel.py::test_migration_url_prefers_unpooled` fails (`assert 'postgres://u...localhost:5432/x' == 'postgres://n...'`), exactly 1 failure, rest green;
+  - `VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL` set -> `test_vercel.py::test_vercel_env_vars` fails, exactly 1 failure;
+  - `VERCEL=1` (or `CLICK_MODE`, `AUTO_CREATE_TABLES`...) set -> 60 failed + 245 errors (no tables created, direct click mode).
+  Not leaking (full suite green): `DATABASE_URL`, `REDIS_URL`, `BASE_URL`, `SECRET_KEY`.
+- Ruled out: UTC midnight (the failing run was ~18:00 UTC, 23:30 IST); click flush / background tasks (ASGITransport waits for them); timing: on a clean environment 52 targeted runs (8 timing-sensitive files, 4 in parallel), 20 full-suite runs and, after the fix, 10 full-suite runs pinned to one core with 3 CPU burners were all green. Reproduced only through the environment (one full run per variable set: `DATABASE_URL_UNPOOLED` 1 failed, `VERCEL_URL`+`VERCEL_PROJECT_PRODUCTION_URL` 1 failed, `VERCEL=1` or `CLICK_MODE`/`AUTO_CREATE_TABLES` 60 failed + 245 errors; `DATABASE_URL`, `REDIS_URL`, `BASE_URL`, `SECRET_KEY` harmless).
+- Fix: `tests/conftest.py` autouse fixture `_hermetic_settings_env` removes every Settings variable (and the Vercel/Neon aliases) from the environment and disables `.env` for each test. Regression test `tests/test_hermetic_env.py` exports the hostile variables and checks `Settings()` ignores them.
+- After the fix: with all of those variables plus a `backend/.env` (VERCEL=1, CODE_LENGTH=3) present, the full suite passes (742 tests); 10 stressed runs green.
+- Instrumentation: `scripts/run_tests.sh` now passes `-rf`, so a failure names its test even if only the summary is kept.
+- Status: RESOLVED (M8 bug fix 1); was not a timing flake.
 
 ## UI redesign — sidebar layout, dashboard stats
 
@@ -732,7 +739,7 @@ Verification notes and decisions:
 
 ## M8 bug fixes (BF1-BF3)
 
-- BF1: TODO.
+- **BF1** Flaky backend test from 2026-12-02: environment leak, not timing. Tests that build `Settings(...)` directly also read the shell's variables and `.env`; a shell left over from the Vercel verification (`DATABASE_URL_UNPOOLED`, `VERCEL_URL`, `VERCEL=1`) broke them. Fix: autouse `_hermetic_settings_env` fixture in `tests/conftest.py`, regression test `tests/test_hermetic_env.py`, `-rf` in `scripts/run_tests.sh`. Details in the 2026-12-02 entry.
 - **BF2** `MemoryRateLimiter` never deleted keys (`defaultdict`, and even a rejected call created one), so every IP/email stayed forever. Fix: delete emptied keys, `.get` instead of indexing, sweep every 1024 calls, LRU cap `max_keys`.
 - **BF3** `RedisRateLimiter` used a fixed window (`INCR` per `time // window`), so `limit` hits at the end of one window plus `limit` at the start of the next passed (about 2x in one window-length span). Fix: Lua sorted-set sliding window on Redis `TIME`, new prefix `rl2:` so M7 code (still in production) never shares counters. `lupa` works with fakeredis, so no two-bucket fallback.
 - Test failure 1: the new 200k-key flood test hung (suite looked stuck).
