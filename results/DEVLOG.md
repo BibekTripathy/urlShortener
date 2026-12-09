@@ -748,3 +748,10 @@ Verification notes and decisions:
 - Test failure 2: `test_redis.py::test_app_with_redis` asserted `rl:login:email:...:*` exists.
   - Root cause: expected drift, the key is now the sorted set `rl2:login:email:<email>`.
   - Fix: assert that key exists.
+
+## M8 bug hunt
+
+- **Bug 1: ADMIN_EMAILS promotes an unverified registrant** (`tests/test_m8_bughunt.py::test_unverified_admin_email_is_not_promoted`, failed before the fix).
+  - Symptom: whoever registers an address listed in `ADMIN_EMAILS` first gets `is_admin=True` at once, without ever proving they own the mailbox. They can enrol their own 2FA and the real owner is locked out of the moderation queue (a password reset does not bypass 2FA).
+  - Root cause: `service.sync_admin_flag` and `sync_admins_at_startup` compared only the address string, never `email_verified_at`.
+  - Fix: when `ctx.verification_required` is on, an address counts as admin only once its `email_verified_at` is set (the next login or startup promotes it). Without a mail sender nothing can be verified, so behaviour there is unchanged.
