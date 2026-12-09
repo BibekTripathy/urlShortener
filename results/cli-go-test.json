@@ -1,220 +1,220 @@
-{"Time":"2026-12-09T19:06:44.30422674Z","Action":"start","Package":"github.com/BibekTripathy/urlShortener/cli"}
-{"Time":"2026-12-09T19:06:44.307607852Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves"}
-{"Time":"2026-12-09T19:06:44.307650137Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves","Output":"=== RUN   TestLoginReadsKeyFromStdinVerifiesAndSaves\n"}
-{"Time":"2026-12-09T19:06:44.309770805Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves","Output":"--- PASS: TestLoginReadsKeyFromStdinVerifiesAndSaves (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.30977887Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.309802055Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine"}
-{"Time":"2026-12-09T19:06:44.309805382Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine","Output":"=== RUN   TestLoginRefusesKeyOnTheCommandLine\n"}
-{"Time":"2026-12-09T19:06:44.310370562Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine","Output":"--- PASS: TestLoginRefusesKeyOnTheCommandLine (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.310389972Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.310396366Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal"}
-{"Time":"2026-12-09T19:06:44.310400062Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal","Output":"=== RUN   TestLoginHiddenPromptOnTerminal\n"}
-{"Time":"2026-12-09T19:06:44.311812302Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal","Output":"--- PASS: TestLoginHiddenPromptOnTerminal (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.311830675Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.311837082Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest"}
-{"Time":"2026-12-09T19:06:44.311840487Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest","Output":"=== RUN   TestLoginRejectsMalformedKeyWithoutARequest\n"}
-{"Time":"2026-12-09T19:06:44.312378059Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest","Output":"--- PASS: TestLoginRejectsMalformedKeyWithoutARequest (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.312388804Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.312396045Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects"}
-{"Time":"2026-12-09T19:06:44.312399866Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects","Output":"=== RUN   TestLoginDoesNotSaveAKeyTheServerRejects\n"}
-{"Time":"2026-12-09T19:06:44.313523124Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects","Output":"--- PASS: TestLoginDoesNotSaveAKeyTheServerRejects (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.313538429Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.313546085Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions"}
-{"Time":"2026-12-09T19:06:44.313558143Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions","Output":"=== RUN   TestConfigPermissions\n"}
-{"Time":"2026-12-09T19:06:44.315569583Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions","Output":"--- PASS: TestConfigPermissions (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.315595059Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.315601124Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv"}
-{"Time":"2026-12-09T19:06:44.315604322Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv","Output":"=== RUN   TestSavedConfigIsUsedWhenNoEnv\n"}
-{"Time":"2026-12-09T19:06:44.316961982Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv","Output":"--- PASS: TestSavedConfigIsUsedWhenNoEnv (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.316982976Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.316989942Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv"}
-{"Time":"2026-12-09T19:06:44.316993439Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv","Output":"=== RUN   TestEnvOverridesConfigAndFlagOverridesEnv\n"}
-{"Time":"2026-12-09T19:06:44.319411817Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv","Output":"--- PASS: TestEnvOverridesConfigAndFlagOverridesEnv (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.31943053Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.319438427Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL"}
-{"Time":"2026-12-09T19:06:44.319442173Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL","Output":"=== RUN   TestLogoutRemovesKeyKeepsBaseURL\n"}
-{"Time":"2026-12-09T19:06:44.320559145Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL","Output":"--- PASS: TestLogoutRemovesKeyKeepsBaseURL (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.320577775Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.320583154Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors"}
-{"Time":"2026-12-09T19:06:44.320586387Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors","Output":"=== RUN   TestMissingConfigurationErrors\n"}
-{"Time":"2026-12-09T19:06:44.321090747Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors","Output":"--- PASS: TestMissingConfigurationErrors (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.321100607Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.321105195Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey"}
-{"Time":"2026-12-09T19:06:44.321108987Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey","Output":"=== RUN   TestMaskKey\n"}
-{"Time":"2026-12-09T19:06:44.321114476Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey","Output":"--- PASS: TestMaskKey (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.321151834Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.321158197Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors"}
-{"Time":"2026-12-09T19:06:44.321161532Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors","Output":"=== RUN   TestKeyNeverAppearsInErrors\n"}
-{"Time":"2026-12-09T19:06:44.322782604Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors","Output":"--- PASS: TestKeyNeverAppearsInErrors (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.322808839Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.322818074Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP"}
-{"Time":"2026-12-09T19:06:44.322821588Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP","Output":"=== RUN   TestWarnsWhenTheKeyWouldTravelOverPlainHTTP\n"}
-{"Time":"2026-12-09T19:06:44.324885726Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP","Output":"--- PASS: TestWarnsWhenTheKeyWouldTravelOverPlainHTTP (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.324902054Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.324909842Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS"}
-{"Time":"2026-12-09T19:06:44.324912576Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS","Output":"=== RUN   TestNoCleartextWarningForLoopbackOrHTTPS\n"}
-{"Time":"2026-12-09T19:06:44.32617038Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS","Output":"--- PASS: TestNoCleartextWarningForLoopbackOrHTTPS (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.326182132Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.32618771Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus"}
-{"Time":"2026-12-09T19:06:44.326190932Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus","Output":"=== RUN   TestExitCodePerStatus\n"}
-{"Time":"2026-12-09T19:06:44.332064813Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus","Output":"--- PASS: TestExitCodePerStatus (0.01s)\n"}
-{"Time":"2026-12-09T19:06:44.332083955Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus","Elapsed":0.01}
-{"Time":"2026-12-09T19:06:44.332088543Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter"}
-{"Time":"2026-12-09T19:06:44.332090951Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter","Output":"=== RUN   TestRateLimitPrintsRetryAfter\n"}
-{"Time":"2026-12-09T19:06:44.333317873Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter","Output":"--- PASS: TestRateLimitPrintsRetryAfter (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.333334806Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.333339955Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON"}
-{"Time":"2026-12-09T19:06:44.333351233Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON","Output":"=== RUN   TestJSONErrorsGoToStderrAsJSON\n"}
-{"Time":"2026-12-09T19:06:44.334242524Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON","Output":"--- PASS: TestJSONErrorsGoToStderrAsJSON (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.334257163Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.33426244Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened"}
-{"Time":"2026-12-09T19:06:44.334265939Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened","Output":"=== RUN   TestValidationErrorListIsFlattened\n"}
-{"Time":"2026-12-09T19:06:44.335420708Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened","Output":"--- PASS: TestValidationErrorListIsFlattened (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.335435495Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.33544089Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack"}
-{"Time":"2026-12-09T19:06:44.335444409Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack","Output":"=== RUN   TestNonJSONErrorBodyFallsBack\n"}
-{"Time":"2026-12-09T19:06:44.336335055Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack","Output":"--- PASS: TestNonJSONErrorBodyFallsBack (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.336352975Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.336358104Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1"}
-{"Time":"2026-12-09T19:06:44.336361466Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1","Output":"=== RUN   TestNetworkFailureIsExit1\n"}
-{"Time":"2026-12-09T19:06:44.337360212Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1","Output":"--- PASS: TestNetworkFailureIsExit1 (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.337373031Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.337376717Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile"}
-{"Time":"2026-12-09T19:06:44.337379504Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile","Output":"=== RUN   TestQRWritesFile\n"}
-{"Time":"2026-12-09T19:06:44.339766861Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile","Output":"--- PASS: TestQRWritesFile (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.339781765Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.339785733Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors"}
-{"Time":"2026-12-09T19:06:44.339788167Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors","Output":"=== RUN   TestQRErrors\n"}
-{"Time":"2026-12-09T19:06:44.341338067Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors","Output":"--- PASS: TestQRErrors (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.341343197Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.34134618Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile"}
-{"Time":"2026-12-09T19:06:44.341356674Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile","Output":"=== RUN   TestExportToStdoutAndFile\n"}
-{"Time":"2026-12-09T19:06:44.342904032Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile","Output":"--- PASS: TestExportToStdoutAndFile (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.342931142Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.342937078Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile"}
-{"Time":"2026-12-09T19:06:44.342940725Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile","Output":"=== RUN   TestExportErrorLeavesNoFile\n"}
-{"Time":"2026-12-09T19:06:44.344162223Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile","Output":"--- PASS: TestExportErrorLeavesNoFile (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.344180012Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.344185307Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV"}
-{"Time":"2026-12-09T19:06:44.34418866Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV","Output":"=== RUN   TestParseBulkCSV\n"}
-{"Time":"2026-12-09T19:06:44.34419337Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV","Output":"--- PASS: TestParseBulkCSV (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.344196678Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.344200038Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors"}
-{"Time":"2026-12-09T19:06:44.344202881Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors","Output":"=== RUN   TestParseBulkCSVHeaderErrors\n"}
-{"Time":"2026-12-09T19:06:44.344208832Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors","Output":"--- PASS: TestParseBulkCSVHeaderErrors (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.344211587Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.344214681Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes"}
-{"Time":"2026-12-09T19:06:44.34421733Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes","Output":"=== RUN   TestBulkSendsGoodRowsAndReportsBadOnes\n"}
-{"Time":"2026-12-09T19:06:44.346067413Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes","Output":"--- PASS: TestBulkSendsGoodRowsAndReportsBadOnes (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.346081979Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.346085981Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood"}
-{"Time":"2026-12-09T19:06:44.346088058Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood","Output":"=== RUN   TestBulkJSONReportAndAllGood\n"}
-{"Time":"2026-12-09T19:06:44.34785671Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood","Output":"--- PASS: TestBulkJSONReportAndAllGood (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.347884067Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.347890065Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing"}
-{"Time":"2026-12-09T19:06:44.347893359Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing","Output":"=== RUN   TestBulkNoValidRowsSendsNothing\n"}
-{"Time":"2026-12-09T19:06:44.34866805Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing","Output":"--- PASS: TestBulkNoValidRowsSendsNothing (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.348682584Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.348687637Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit"}
-{"Time":"2026-12-09T19:06:44.348690914Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit","Output":"=== RUN   TestBulkChunksAtServerLimit\n"}
-{"Time":"2026-12-09T19:06:44.355469569Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit","Output":"--- PASS: TestBulkChunksAtServerLimit (0.01s)\n"}
-{"Time":"2026-12-09T19:06:44.355517442Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit","Elapsed":0.01}
-{"Time":"2026-12-09T19:06:44.355522533Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode"}
-{"Time":"2026-12-09T19:06:44.355525175Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode","Output":"=== RUN   TestBulkServerErrorStopsWithItsExitCode\n"}
-{"Time":"2026-12-09T19:06:44.357202076Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode","Output":"--- PASS: TestBulkServerErrorStopsWithItsExitCode (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.357207134Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.35721318Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody"}
-{"Time":"2026-12-09T19:06:44.357215648Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody","Output":"=== RUN   TestCreateSendsBearerAndBody\n"}
-{"Time":"2026-12-09T19:06:44.359600029Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody","Output":"--- PASS: TestCreateSendsBearerAndBody (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.359617036Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.359620916Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL"}
-{"Time":"2026-12-09T19:06:44.359623439Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL","Output":"=== RUN   TestCreateMinimalBodyOnlyHasURL\n"}
-{"Time":"2026-12-09T19:06:44.36106363Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL","Output":"--- PASS: TestCreateMinimalBodyOnlyHasURL (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.361070505Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.361073681Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional"}
-{"Time":"2026-12-09T19:06:44.361082648Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional","Output":"=== RUN   TestFlagsMayFollowThePositional\n"}
-{"Time":"2026-12-09T19:06:44.362433931Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional","Output":"--- PASS: TestFlagsMayFollowThePositional (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.362447896Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.362452021Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline"}
-{"Time":"2026-12-09T19:06:44.36245447Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline","Output":"=== RUN   TestPasswordStdinReadsOneLineAndStripsNewline\n"}
-{"Time":"2026-12-09T19:06:44.363971962Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline","Output":"--- PASS: TestPasswordStdinReadsOneLineAndStripsNewline (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.363987121Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.363991363Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal"}
-{"Time":"2026-12-09T19:06:44.363993953Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal","Output":"=== RUN   TestPasswordStdinHiddenPromptOnTerminal\n"}
-{"Time":"2026-12-09T19:06:44.36544879Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal","Output":"--- PASS: TestPasswordStdinHiddenPromptOnTerminal (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.365458482Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.36546206Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError"}
-{"Time":"2026-12-09T19:06:44.365464656Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError","Output":"=== RUN   TestPasswordStdinEmptyIsUsageError\n"}
-{"Time":"2026-12-09T19:06:44.366034231Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError","Output":"--- PASS: TestPasswordStdinEmptyIsUsageError (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.366037628Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.366040431Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough"}
-{"Time":"2026-12-09T19:06:44.366042879Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough","Output":"=== RUN   TestCreateJSONPassesServerObjectThrough\n"}
-{"Time":"2026-12-09T19:06:44.367423566Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough","Output":"--- PASS: TestCreateJSONPassesServerObjectThrough (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.367437985Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.367441969Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer"}
-{"Time":"2026-12-09T19:06:44.367444153Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer","Output":"=== RUN   TestTableAndJSONOutputDiffer\n"}
-{"Time":"2026-12-09T19:06:44.369201148Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer","Output":"--- PASS: TestTableAndJSONOutputDiffer (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.369220294Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.369225585Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery"}
-{"Time":"2026-12-09T19:06:44.369228787Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery","Output":"=== RUN   TestListQuery\n"}
-{"Time":"2026-12-09T19:06:44.370287219Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery","Output":"--- PASS: TestListQuery (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.370300203Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.37030451Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally"}
-{"Time":"2026-12-09T19:06:44.370306792Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally","Output":"=== RUN   TestListLimitValidatedLocally\n"}
-{"Time":"2026-12-09T19:06:44.370953578Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally","Output":"--- PASS: TestListLimitValidatedLocally (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.370958122Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.37096104Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam"}
-{"Time":"2026-12-09T19:06:44.370962928Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam","Output":"=== RUN   TestInfoPathEscapingAndDomainParam\n"}
-{"Time":"2026-12-09T19:06:44.372929456Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam","Output":"--- PASS: TestInfoPathEscapingAndDomainParam (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.372939679Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.372943948Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies"}
-{"Time":"2026-12-09T19:06:44.372946292Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies","Output":"=== RUN   TestEditBodies\n"}
-{"Time":"2026-12-09T19:06:44.372990211Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url"}
-{"Time":"2026-12-09T19:06:44.372992808Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url","Output":"=== RUN   TestEditBodies/url\n"}
-{"Time":"2026-12-09T19:06:44.374063639Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url","Output":"--- PASS: TestEditBodies/url (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.374068401Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.374071421Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry"}
-{"Time":"2026-12-09T19:06:44.37407401Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry","Output":"=== RUN   TestEditBodies/expiry\n"}
-{"Time":"2026-12-09T19:06:44.3753009Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry","Output":"--- PASS: TestEditBodies/expiry (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.375304979Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.375314106Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null"}
-{"Time":"2026-12-09T19:06:44.375316509Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null","Output":"=== RUN   TestEditBodies/no_expiry_is_explicit_null\n"}
-{"Time":"2026-12-09T19:06:44.376504383Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null","Output":"--- PASS: TestEditBodies/no_expiry_is_explicit_null (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.376509859Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.376512792Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks"}
-{"Time":"2026-12-09T19:06:44.376517334Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks","Output":"=== RUN   TestEditBodies/max_clicks\n"}
-{"Time":"2026-12-09T19:06:44.377670534Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks","Output":"--- PASS: TestEditBodies/max_clicks (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.377684598Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.377688625Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null"}
-{"Time":"2026-12-09T19:06:44.37769119Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null","Output":"=== RUN   TestEditBodies/no_max_clicks_is_explicit_null\n"}
-{"Time":"2026-12-09T19:06:44.378907162Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null","Output":"--- PASS: TestEditBodies/no_max_clicks_is_explicit_null (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.378923723Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.378929228Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password"}
-{"Time":"2026-12-09T19:06:44.378932974Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password","Output":"=== RUN   TestEditBodies/password\n"}
-{"Time":"2026-12-09T19:06:44.380210653Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password","Output":"--- PASS: TestEditBodies/password (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.380228888Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.380234333Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null"}
-{"Time":"2026-12-09T19:06:44.380237986Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null","Output":"=== RUN   TestEditBodies/remove_password_is_explicit_null\n"}
-{"Time":"2026-12-09T19:06:44.381504059Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null","Output":"--- PASS: TestEditBodies/remove_password_is_explicit_null (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.381518038Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.381524619Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies","Output":"--- PASS: TestEditBodies (0.01s)\n"}
-{"Time":"2026-12-09T19:06:44.381536601Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies","Elapsed":0.01}
-{"Time":"2026-12-09T19:06:44.381541691Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors"}
-{"Time":"2026-12-09T19:06:44.381547391Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors","Output":"=== RUN   TestEditUsageErrors\n"}
-{"Time":"2026-12-09T19:06:44.38415919Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors","Output":"--- PASS: TestEditUsageErrors (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.384180239Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.384185668Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete"}
-{"Time":"2026-12-09T19:06:44.384188682Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete","Output":"=== RUN   TestDelete\n"}
-{"Time":"2026-12-09T19:06:44.385777589Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete","Output":"--- PASS: TestDelete (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.385793201Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.385798309Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats"}
-{"Time":"2026-12-09T19:06:44.38580142Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats","Output":"=== RUN   TestStats\n"}
-{"Time":"2026-12-09T19:06:44.387449835Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats","Output":"--- PASS: TestStats (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.38746457Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.387469631Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage"}
-{"Time":"2026-12-09T19:06:44.387472756Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage","Output":"=== RUN   TestHelpAndUsage\n"}
-{"Time":"2026-12-09T19:06:44.388376132Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage","Output":"--- PASS: TestHelpAndUsage (0.00s)\n"}
-{"Time":"2026-12-09T19:06:44.388390497Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage","Elapsed":0}
-{"Time":"2026-12-09T19:06:44.388395025Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Output":"PASS\n"}
-{"Time":"2026-12-09T19:06:44.389480782Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Output":"ok  \tgithub.com/BibekTripathy/urlShortener/cli\t0.085s\n"}
-{"Time":"2026-12-09T19:06:44.389502789Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Elapsed":0.085}
+{"Time":"2026-12-09T19:12:07.164997456Z","Action":"start","Package":"github.com/BibekTripathy/urlShortener/cli"}
+{"Time":"2026-12-09T19:12:07.169979476Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves"}
+{"Time":"2026-12-09T19:12:07.170035988Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves","Output":"=== RUN   TestLoginReadsKeyFromStdinVerifiesAndSaves\n"}
+{"Time":"2026-12-09T19:12:07.173161405Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves","Output":"--- PASS: TestLoginReadsKeyFromStdinVerifiesAndSaves (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.173178623Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginReadsKeyFromStdinVerifiesAndSaves","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.173185409Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine"}
+{"Time":"2026-12-09T19:12:07.173190715Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine","Output":"=== RUN   TestLoginRefusesKeyOnTheCommandLine\n"}
+{"Time":"2026-12-09T19:12:07.174175043Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine","Output":"--- PASS: TestLoginRefusesKeyOnTheCommandLine (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.17418596Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRefusesKeyOnTheCommandLine","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.17421534Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal"}
+{"Time":"2026-12-09T19:12:07.174219347Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal","Output":"=== RUN   TestLoginHiddenPromptOnTerminal\n"}
+{"Time":"2026-12-09T19:12:07.175846095Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal","Output":"--- PASS: TestLoginHiddenPromptOnTerminal (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.175859825Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginHiddenPromptOnTerminal","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.175865128Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest"}
+{"Time":"2026-12-09T19:12:07.175868187Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest","Output":"=== RUN   TestLoginRejectsMalformedKeyWithoutARequest\n"}
+{"Time":"2026-12-09T19:12:07.176584298Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest","Output":"--- PASS: TestLoginRejectsMalformedKeyWithoutARequest (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.176593662Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginRejectsMalformedKeyWithoutARequest","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.176598882Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects"}
+{"Time":"2026-12-09T19:12:07.176603713Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects","Output":"=== RUN   TestLoginDoesNotSaveAKeyTheServerRejects\n"}
+{"Time":"2026-12-09T19:12:07.177993403Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects","Output":"--- PASS: TestLoginDoesNotSaveAKeyTheServerRejects (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.178007294Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLoginDoesNotSaveAKeyTheServerRejects","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.178014828Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions"}
+{"Time":"2026-12-09T19:12:07.178027415Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions","Output":"=== RUN   TestConfigPermissions\n"}
+{"Time":"2026-12-09T19:12:07.180159327Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions","Output":"--- PASS: TestConfigPermissions (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.18017935Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestConfigPermissions","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.180186923Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv"}
+{"Time":"2026-12-09T19:12:07.180190234Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv","Output":"=== RUN   TestSavedConfigIsUsedWhenNoEnv\n"}
+{"Time":"2026-12-09T19:12:07.182354192Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv","Output":"--- PASS: TestSavedConfigIsUsedWhenNoEnv (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.182367305Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestSavedConfigIsUsedWhenNoEnv","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.182372362Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv"}
+{"Time":"2026-12-09T19:12:07.182375854Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv","Output":"=== RUN   TestEnvOverridesConfigAndFlagOverridesEnv\n"}
+{"Time":"2026-12-09T19:12:07.185650673Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv","Output":"--- PASS: TestEnvOverridesConfigAndFlagOverridesEnv (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.185674081Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEnvOverridesConfigAndFlagOverridesEnv","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.185680568Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL"}
+{"Time":"2026-12-09T19:12:07.185684685Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL","Output":"=== RUN   TestLogoutRemovesKeyKeepsBaseURL\n"}
+{"Time":"2026-12-09T19:12:07.187174885Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL","Output":"--- PASS: TestLogoutRemovesKeyKeepsBaseURL (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.187184757Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestLogoutRemovesKeyKeepsBaseURL","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.18719107Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors"}
+{"Time":"2026-12-09T19:12:07.187194112Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors","Output":"=== RUN   TestMissingConfigurationErrors\n"}
+{"Time":"2026-12-09T19:12:07.18800404Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors","Output":"--- PASS: TestMissingConfigurationErrors (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.188010648Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMissingConfigurationErrors","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.188014776Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey"}
+{"Time":"2026-12-09T19:12:07.188018759Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey","Output":"=== RUN   TestMaskKey\n"}
+{"Time":"2026-12-09T19:12:07.188025082Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey","Output":"--- PASS: TestMaskKey (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.188039837Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestMaskKey","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.188067082Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors"}
+{"Time":"2026-12-09T19:12:07.188073461Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors","Output":"=== RUN   TestKeyNeverAppearsInErrors\n"}
+{"Time":"2026-12-09T19:12:07.19017757Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors","Output":"--- PASS: TestKeyNeverAppearsInErrors (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.190193154Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestKeyNeverAppearsInErrors","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.190199921Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP"}
+{"Time":"2026-12-09T19:12:07.190203184Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP","Output":"=== RUN   TestWarnsWhenTheKeyWouldTravelOverPlainHTTP\n"}
+{"Time":"2026-12-09T19:12:07.19241255Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP","Output":"--- PASS: TestWarnsWhenTheKeyWouldTravelOverPlainHTTP (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.192430727Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestWarnsWhenTheKeyWouldTravelOverPlainHTTP","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.192438345Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS"}
+{"Time":"2026-12-09T19:12:07.192442087Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS","Output":"=== RUN   TestNoCleartextWarningForLoopbackOrHTTPS\n"}
+{"Time":"2026-12-09T19:12:07.193506091Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS","Output":"--- PASS: TestNoCleartextWarningForLoopbackOrHTTPS (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.193517448Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNoCleartextWarningForLoopbackOrHTTPS","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.193523176Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus"}
+{"Time":"2026-12-09T19:12:07.193526687Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus","Output":"=== RUN   TestExitCodePerStatus\n"}
+{"Time":"2026-12-09T19:12:07.201005072Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus","Output":"--- PASS: TestExitCodePerStatus (0.01s)\n"}
+{"Time":"2026-12-09T19:12:07.201026294Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExitCodePerStatus","Elapsed":0.01}
+{"Time":"2026-12-09T19:12:07.20103337Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter"}
+{"Time":"2026-12-09T19:12:07.201037151Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter","Output":"=== RUN   TestRateLimitPrintsRetryAfter\n"}
+{"Time":"2026-12-09T19:12:07.202200201Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter","Output":"--- PASS: TestRateLimitPrintsRetryAfter (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.202209575Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestRateLimitPrintsRetryAfter","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.202215531Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON"}
+{"Time":"2026-12-09T19:12:07.202227239Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON","Output":"=== RUN   TestJSONErrorsGoToStderrAsJSON\n"}
+{"Time":"2026-12-09T19:12:07.203721641Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON","Output":"--- PASS: TestJSONErrorsGoToStderrAsJSON (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.203743304Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestJSONErrorsGoToStderrAsJSON","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.203748642Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened"}
+{"Time":"2026-12-09T19:12:07.203752243Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened","Output":"=== RUN   TestValidationErrorListIsFlattened\n"}
+{"Time":"2026-12-09T19:12:07.204972313Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened","Output":"--- PASS: TestValidationErrorListIsFlattened (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.204985985Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestValidationErrorListIsFlattened","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.204991687Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack"}
+{"Time":"2026-12-09T19:12:07.204995077Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack","Output":"=== RUN   TestNonJSONErrorBodyFallsBack\n"}
+{"Time":"2026-12-09T19:12:07.205976017Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack","Output":"--- PASS: TestNonJSONErrorBodyFallsBack (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.205989646Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNonJSONErrorBodyFallsBack","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.20599455Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1"}
+{"Time":"2026-12-09T19:12:07.205998789Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1","Output":"=== RUN   TestNetworkFailureIsExit1\n"}
+{"Time":"2026-12-09T19:12:07.206609783Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1","Output":"--- PASS: TestNetworkFailureIsExit1 (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.206620694Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestNetworkFailureIsExit1","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.206625889Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile"}
+{"Time":"2026-12-09T19:12:07.206628832Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile","Output":"=== RUN   TestQRWritesFile\n"}
+{"Time":"2026-12-09T19:12:07.208818277Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile","Output":"--- PASS: TestQRWritesFile (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.208835157Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRWritesFile","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.20884053Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors"}
+{"Time":"2026-12-09T19:12:07.208843909Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors","Output":"=== RUN   TestQRErrors\n"}
+{"Time":"2026-12-09T19:12:07.210471428Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors","Output":"--- PASS: TestQRErrors (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.210547889Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestQRErrors","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.210555391Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile"}
+{"Time":"2026-12-09T19:12:07.210565241Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile","Output":"=== RUN   TestExportToStdoutAndFile\n"}
+{"Time":"2026-12-09T19:12:07.212602724Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile","Output":"--- PASS: TestExportToStdoutAndFile (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.212621813Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportToStdoutAndFile","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.21262715Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile"}
+{"Time":"2026-12-09T19:12:07.212630537Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile","Output":"=== RUN   TestExportErrorLeavesNoFile\n"}
+{"Time":"2026-12-09T19:12:07.213907803Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile","Output":"--- PASS: TestExportErrorLeavesNoFile (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.213919263Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestExportErrorLeavesNoFile","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.213924596Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV"}
+{"Time":"2026-12-09T19:12:07.213927917Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV","Output":"=== RUN   TestParseBulkCSV\n"}
+{"Time":"2026-12-09T19:12:07.213958653Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV","Output":"--- PASS: TestParseBulkCSV (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.21396434Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSV","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.213968187Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors"}
+{"Time":"2026-12-09T19:12:07.213971598Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors","Output":"=== RUN   TestParseBulkCSVHeaderErrors\n"}
+{"Time":"2026-12-09T19:12:07.214084067Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors","Output":"--- PASS: TestParseBulkCSVHeaderErrors (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.214088502Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestParseBulkCSVHeaderErrors","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.214092641Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes"}
+{"Time":"2026-12-09T19:12:07.214095848Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes","Output":"=== RUN   TestBulkSendsGoodRowsAndReportsBadOnes\n"}
+{"Time":"2026-12-09T19:12:07.216035476Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes","Output":"--- PASS: TestBulkSendsGoodRowsAndReportsBadOnes (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.216049195Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkSendsGoodRowsAndReportsBadOnes","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.216087968Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood"}
+{"Time":"2026-12-09T19:12:07.216092003Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood","Output":"=== RUN   TestBulkJSONReportAndAllGood\n"}
+{"Time":"2026-12-09T19:12:07.217759156Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood","Output":"--- PASS: TestBulkJSONReportAndAllGood (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.217786609Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkJSONReportAndAllGood","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.217792403Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing"}
+{"Time":"2026-12-09T19:12:07.217795672Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing","Output":"=== RUN   TestBulkNoValidRowsSendsNothing\n"}
+{"Time":"2026-12-09T19:12:07.218636513Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing","Output":"--- PASS: TestBulkNoValidRowsSendsNothing (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.218648916Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkNoValidRowsSendsNothing","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.218655096Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit"}
+{"Time":"2026-12-09T19:12:07.218658411Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit","Output":"=== RUN   TestBulkChunksAtServerLimit\n"}
+{"Time":"2026-12-09T19:12:07.224597199Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit","Output":"--- PASS: TestBulkChunksAtServerLimit (0.01s)\n"}
+{"Time":"2026-12-09T19:12:07.224614379Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkChunksAtServerLimit","Elapsed":0.01}
+{"Time":"2026-12-09T19:12:07.224620459Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode"}
+{"Time":"2026-12-09T19:12:07.224623643Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode","Output":"=== RUN   TestBulkServerErrorStopsWithItsExitCode\n"}
+{"Time":"2026-12-09T19:12:07.226219746Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode","Output":"--- PASS: TestBulkServerErrorStopsWithItsExitCode (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.22623279Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestBulkServerErrorStopsWithItsExitCode","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.226238327Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody"}
+{"Time":"2026-12-09T19:12:07.226241818Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody","Output":"=== RUN   TestCreateSendsBearerAndBody\n"}
+{"Time":"2026-12-09T19:12:07.227561394Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody","Output":"--- PASS: TestCreateSendsBearerAndBody (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.22757186Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateSendsBearerAndBody","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.227577328Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL"}
+{"Time":"2026-12-09T19:12:07.227580889Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL","Output":"=== RUN   TestCreateMinimalBodyOnlyHasURL\n"}
+{"Time":"2026-12-09T19:12:07.228680916Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL","Output":"--- PASS: TestCreateMinimalBodyOnlyHasURL (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.228691496Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateMinimalBodyOnlyHasURL","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.228696134Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional"}
+{"Time":"2026-12-09T19:12:07.22870718Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional","Output":"=== RUN   TestFlagsMayFollowThePositional\n"}
+{"Time":"2026-12-09T19:12:07.23074712Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional","Output":"--- PASS: TestFlagsMayFollowThePositional (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.230760522Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestFlagsMayFollowThePositional","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.230765229Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline"}
+{"Time":"2026-12-09T19:12:07.23076859Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline","Output":"=== RUN   TestPasswordStdinReadsOneLineAndStripsNewline\n"}
+{"Time":"2026-12-09T19:12:07.23207639Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline","Output":"--- PASS: TestPasswordStdinReadsOneLineAndStripsNewline (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.232089841Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinReadsOneLineAndStripsNewline","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.232094801Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal"}
+{"Time":"2026-12-09T19:12:07.23209824Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal","Output":"=== RUN   TestPasswordStdinHiddenPromptOnTerminal\n"}
+{"Time":"2026-12-09T19:12:07.233391998Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal","Output":"--- PASS: TestPasswordStdinHiddenPromptOnTerminal (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.233410254Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinHiddenPromptOnTerminal","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.233416275Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError"}
+{"Time":"2026-12-09T19:12:07.233419345Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError","Output":"=== RUN   TestPasswordStdinEmptyIsUsageError\n"}
+{"Time":"2026-12-09T19:12:07.234057084Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError","Output":"--- PASS: TestPasswordStdinEmptyIsUsageError (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.234067255Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestPasswordStdinEmptyIsUsageError","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.234071982Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough"}
+{"Time":"2026-12-09T19:12:07.234075575Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough","Output":"=== RUN   TestCreateJSONPassesServerObjectThrough\n"}
+{"Time":"2026-12-09T19:12:07.23544508Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough","Output":"--- PASS: TestCreateJSONPassesServerObjectThrough (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.235462024Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestCreateJSONPassesServerObjectThrough","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.235467386Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer"}
+{"Time":"2026-12-09T19:12:07.235470649Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer","Output":"=== RUN   TestTableAndJSONOutputDiffer\n"}
+{"Time":"2026-12-09T19:12:07.237064644Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer","Output":"--- PASS: TestTableAndJSONOutputDiffer (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.237081521Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestTableAndJSONOutputDiffer","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.237087354Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery"}
+{"Time":"2026-12-09T19:12:07.237090806Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery","Output":"=== RUN   TestListQuery\n"}
+{"Time":"2026-12-09T19:12:07.238303361Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery","Output":"--- PASS: TestListQuery (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.238316947Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListQuery","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.238321949Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally"}
+{"Time":"2026-12-09T19:12:07.238326049Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally","Output":"=== RUN   TestListLimitValidatedLocally\n"}
+{"Time":"2026-12-09T19:12:07.238982301Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally","Output":"--- PASS: TestListLimitValidatedLocally (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.238988432Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestListLimitValidatedLocally","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.238992574Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam"}
+{"Time":"2026-12-09T19:12:07.238995509Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam","Output":"=== RUN   TestInfoPathEscapingAndDomainParam\n"}
+{"Time":"2026-12-09T19:12:07.241310774Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam","Output":"--- PASS: TestInfoPathEscapingAndDomainParam (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.241330908Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestInfoPathEscapingAndDomainParam","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.241336787Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies"}
+{"Time":"2026-12-09T19:12:07.241340257Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies","Output":"=== RUN   TestEditBodies\n"}
+{"Time":"2026-12-09T19:12:07.241344174Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url"}
+{"Time":"2026-12-09T19:12:07.241347309Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url","Output":"=== RUN   TestEditBodies/url\n"}
+{"Time":"2026-12-09T19:12:07.242477599Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url","Output":"--- PASS: TestEditBodies/url (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.242490765Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/url","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.242495854Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry"}
+{"Time":"2026-12-09T19:12:07.242498694Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry","Output":"=== RUN   TestEditBodies/expiry\n"}
+{"Time":"2026-12-09T19:12:07.243535896Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry","Output":"--- PASS: TestEditBodies/expiry (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.243550416Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/expiry","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.24356296Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null"}
+{"Time":"2026-12-09T19:12:07.243566502Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null","Output":"=== RUN   TestEditBodies/no_expiry_is_explicit_null\n"}
+{"Time":"2026-12-09T19:12:07.244725174Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null","Output":"--- PASS: TestEditBodies/no_expiry_is_explicit_null (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.244742026Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_expiry_is_explicit_null","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.244747914Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks"}
+{"Time":"2026-12-09T19:12:07.244751421Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks","Output":"=== RUN   TestEditBodies/max_clicks\n"}
+{"Time":"2026-12-09T19:12:07.245807752Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks","Output":"--- PASS: TestEditBodies/max_clicks (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.245824711Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/max_clicks","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.245829956Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null"}
+{"Time":"2026-12-09T19:12:07.245833469Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null","Output":"=== RUN   TestEditBodies/no_max_clicks_is_explicit_null\n"}
+{"Time":"2026-12-09T19:12:07.246930526Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null","Output":"--- PASS: TestEditBodies/no_max_clicks_is_explicit_null (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.246938636Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/no_max_clicks_is_explicit_null","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.246942905Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password"}
+{"Time":"2026-12-09T19:12:07.246946276Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password","Output":"=== RUN   TestEditBodies/password\n"}
+{"Time":"2026-12-09T19:12:07.248209196Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password","Output":"--- PASS: TestEditBodies/password (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.248221707Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/password","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.248226547Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null"}
+{"Time":"2026-12-09T19:12:07.248229856Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null","Output":"=== RUN   TestEditBodies/remove_password_is_explicit_null\n"}
+{"Time":"2026-12-09T19:12:07.249351121Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null","Output":"--- PASS: TestEditBodies/remove_password_is_explicit_null (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.249358992Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies/remove_password_is_explicit_null","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.249365665Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies","Output":"--- PASS: TestEditBodies (0.01s)\n"}
+{"Time":"2026-12-09T19:12:07.249386845Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditBodies","Elapsed":0.01}
+{"Time":"2026-12-09T19:12:07.249394279Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors"}
+{"Time":"2026-12-09T19:12:07.249397399Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors","Output":"=== RUN   TestEditUsageErrors\n"}
+{"Time":"2026-12-09T19:12:07.251575751Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors","Output":"--- PASS: TestEditUsageErrors (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.251589824Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestEditUsageErrors","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.251595941Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete"}
+{"Time":"2026-12-09T19:12:07.251599407Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete","Output":"=== RUN   TestDelete\n"}
+{"Time":"2026-12-09T19:12:07.252789514Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete","Output":"--- PASS: TestDelete (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.252798936Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestDelete","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.252803292Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats"}
+{"Time":"2026-12-09T19:12:07.252806416Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats","Output":"=== RUN   TestStats\n"}
+{"Time":"2026-12-09T19:12:07.254210305Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats","Output":"--- PASS: TestStats (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.254227441Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestStats","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.25423236Z","Action":"run","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage"}
+{"Time":"2026-12-09T19:12:07.254235576Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage","Output":"=== RUN   TestHelpAndUsage\n"}
+{"Time":"2026-12-09T19:12:07.255155363Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage","Output":"--- PASS: TestHelpAndUsage (0.00s)\n"}
+{"Time":"2026-12-09T19:12:07.255166035Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Test":"TestHelpAndUsage","Elapsed":0}
+{"Time":"2026-12-09T19:12:07.25517013Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Output":"PASS\n"}
+{"Time":"2026-12-09T19:12:07.255955619Z","Action":"output","Package":"github.com/BibekTripathy/urlShortener/cli","Output":"ok  \tgithub.com/BibekTripathy/urlShortener/cli\t0.091s\n"}
+{"Time":"2026-12-09T19:12:07.255980768Z","Action":"pass","Package":"github.com/BibekTripathy/urlShortener/cli","Elapsed":0.091}
