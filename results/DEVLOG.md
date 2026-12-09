@@ -748,3 +748,30 @@ Verification notes and decisions:
 - Test failure 2: `test_redis.py::test_app_with_redis` asserted `rl:login:email:...:*` exists.
   - Root cause: expected drift, the key is now the sorted set `rl2:login:email:<email>`.
   - Fix: assert that key exists.
+
+## M8 bug hunt
+
+- **Bug 1: ADMIN_EMAILS promotes an unverified registrant** (`tests/test_m8_bughunt.py::test_unverified_admin_email_is_not_promoted`, failed before the fix).
+  - Symptom: whoever registers an address listed in `ADMIN_EMAILS` first gets `is_admin=True` at once, without ever proving they own the mailbox. They can enrol their own 2FA and the real owner is locked out of the moderation queue (a password reset does not bypass 2FA).
+  - Root cause: `service.sync_admin_flag` and `sync_admins_at_startup` compared only the address string, never `email_verified_at`.
+  - Fix: when `ctx.verification_required` is on, an address counts as admin only once its `email_verified_at` is set (the next login or startup promotes it). Without a mail sender nothing can be verified, so behaviour there is unchanged.
+
+- **Bug 2: duplicate `X-Request-ID` on proxied responses** (`redirector/requestid_proxy_test.go::TestProxiedResponseCarriesOneRequestIDHeader`, failed before the fix).
+  - Symptom: a request the Go redirector proxies to Python came back with `X-Request-ID` twice (`id, id`). The existing tests used `Header().Get`, which only sees the first value, and their fake API never echoed the header.
+  - Root cause: `ServeHTTP` sets the header on the response, then `httputil.ReverseProxy` copies the API's response headers with `Add`, and Python echoes the same ID.
+  - Fix: a `ModifyResponse` on the proxy drops the API's copy (the value is identical by construction).
+
+- **Bug 3: a non-ASCII "code" makes the 2FA endpoints answer 500** (`tests/test_m8_bughunt.py::test_non_ascii_digits_are_not_a_totp_code`, failed before the fix).
+  - Symptom: sending six Arabic-Indic digits as the code to `/login/mfa`, `/2fa/enable` or `/2fa/disable` raised `TypeError: comparing strings with non-ASCII characters is not supported` (a 500 and an ERROR log line, instead of 401/400/403).
+  - Root cause: `_TOTP_RE = r"\d{6}"` on a `str` matches every Unicode decimal digit, and `hmac.compare_digest` refuses a non-ASCII `str`.
+  - Fix: `[0-9]{6}`. Such input now fails the shape check (and, in `check_second_factor`, is treated as a recovery-code attempt, which simply does not match).
+
+- **Bug 4: a password change leaves outstanding reset links alive** (`tests/test_m8_bughunt.py::test_change_password_kills_outstanding_reset_links`, failed before the fix: the old link still reset the password, 204).
+  - Symptom: user requests a reset, then changes the password (typically because they suspect the mailbox or account is compromised); the earlier reset email still works for up to an hour.
+  - Root cause: only `reset_password` called `tokens.retire_all(..., RESET)`; `change_password` stamped `password_changed_at` and nothing else.
+  - Fix: `change_password` retires the user's unused reset tokens in the same commit as the new hash.
+
+- **Bug 5: the CLI sends the API key over plain http without a word** (`cli/cleartext_test.go`, no warning before the fix).
+  - Symptom: `SHRT_BASE_URL=http://sho.example.com shrt list` (or a typo'd `--base-url`) sent `Authorization: Bearer shrt_...` in the clear, silently.
+  - Root cause: `normalizeBase` only checks that the scheme is http or https.
+  - Fix: `newClient` prints a one-line stderr warning when the base URL is `http://` and the host is not loopback (localhost, 127.0.0.0/8, ::1). Not an error: a deliberate internal http deployment still works; stdout/JSON are untouched.

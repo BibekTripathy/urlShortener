@@ -144,6 +144,8 @@ async def change_password(
         # 403, not 401: the SPA treats any 401 as "session expired" and logs out.
         raise HTTPException(403, "current password is incorrect")
     await _set_password(user, body.new_password)
+    # An emailed reset link requested before this change must not outlive it.
+    await tokens.retire_all(s, user.id, tokens.RESET)
     await s.commit()
     # Every other device is now logged out; this one gets a fresh cookie in the same response.
     set_session_cookie(response, user, ctx.settings)

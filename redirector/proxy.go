@@ -41,6 +41,12 @@ func newAPIProxy(api *url.URL, log *slog.Logger) *httputil.ReverseProxy {
 			}
 		},
 		Transport: newAPITransport(),
+		// ServeHTTP already put the request ID on the response; the API echoes the same value
+		// and ReverseProxy would APPEND it, so the client would see the header twice.
+		ModifyResponse: func(resp *http.Response) error {
+			resp.Header.Del(requestIDHeader)
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Error("proxy to API failed", "method", r.Method, "path", r.URL.Path, "err", err,
 				"request_id", r.Header.Get(requestIDHeader))

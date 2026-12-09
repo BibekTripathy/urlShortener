@@ -13,7 +13,6 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from . import auth
 from .cache import TOMBSTONE, CachedLink
-from .config import Settings
 from .models import Click, Domain, Link, User
 
 if TYPE_CHECKING:  # context.py does not import this module, but keep the dependency one-way
@@ -212,11 +211,15 @@ async def get_user_by_email(s: AsyncSession, email: str) -> User | None:
     return (await s.execute(select(User).where(User.email == email))).scalar_one_or_none()
 
 
-async def sync_admin_flag(settings: Settings, s: AsyncSession, user: User) -> None:
+async def sync_admin_flag(ctx: "AppContext", s: AsyncSession, user: User) -> None:
     """Make `user.is_admin` match ADMIN_EMAILS (called at register and login). The env var
     is authoritative in both directions: dropping an address demotes that user at their next
     login (and at the next startup, see `sync_admins_at_startup`). Commits only on change."""
-    wanted = user.email in settings.admin_email_set
+    # Anyone can register an address from ADMIN_EMAILS before its owner does, so where
+    # verification is enforced the flag waits until the mailbox is proven.
+    wanted = user.email in ctx.settings.admin_email_set and not (
+        ctx.verification_required and user.email_verified_at is None
+    )
     if user.is_admin != wanted:
         user.is_admin = wanted
         await s.commit()
@@ -227,14 +230,14 @@ async def sync_admins_at_startup(ctx: "AppContext") -> None:
     the rest. Only rows that change are written, so a normal start writes nothing."""
     emails = sorted(ctx.settings.admin_email_set)
     async with ctx.db.sessionmaker() as s:
-        if emails:
-            await s.execute(
-                update(User).where(User.email.in_(emails), User.is_admin.is_(False))
-                .values(is_admin=True)
-            )
-        demote = User.is_admin.is_(True)
-        if emails:
-            demote = demote & User.email.not_in(emails)
+        # Same rule as `sync_admin_flag`: listed AND (verified, where verification is on).
+        listed = User.email.in_(emails) if emails else User.id.is_(None)
+        if ctx.verification_required:
+            listed = listed & User.email_verified_at.is_not(None)
+        await s.execute(
+            update(User).where(listed, User.is_admin.is_(False)).values(is_admin=True)
+        )
+        demote = User.is_admin.is_(True) & ~listed
         await s.execute(update(User).where(demote).values(is_admin=False))
         await s.commit()
 

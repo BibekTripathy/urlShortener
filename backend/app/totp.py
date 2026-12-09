@@ -40,7 +40,7 @@ DRIFT_STEPS = 1  # accept the previous and next step: phone clocks are rarely ex
 RECOVERY_CODE_COUNT = 10
 MFA_COOKIE = "shrt_mfa"
 MFA_COOKIE_PATH = "/api/v1/auth/login"  # only the second login step ever needs it
-_TOTP_RE = re.compile(r"\d{6}")
+_TOTP_RE = re.compile(r"[0-9]{6}")  # not \d: that also matches non-ASCII digits
 
 
 # --- the secret ----------------------------------------------------------------------------
