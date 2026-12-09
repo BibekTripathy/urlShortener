@@ -370,6 +370,19 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] BF2: `MemoryRateLimiter` memory is bounded (empty keys removed, sweep, LRU `max_keys`), tested with 200k keys
 - [x] BF3: `RedisRateLimiter` is an atomic sliding window (`rl2:` prefix, Lua), boundary-burst test passes
 
+### M8 integration fixes
+- [x] 4e1a3ca: frontend `mockApi` defaults `GET /api/v1/keys` to an empty list
+- [x] 0c788da: moderation tests opt out of the verified-email gate
+- [x] 113f398: stale bearer test uses the real verification policy
+- [x] 79ac36c: api.ts comment says 403, not 410
+
+### M8 bug hunt
+- [x] f837612: an unverified registrant of an ADMIN_EMAILS address isn't promoted
+- [x] 37f0c0b: Go redirector no longer sends X-Request-ID twice on proxied responses
+- [x] 715e55d: non-ASCII digits as a 2FA code no longer cause a 500
+- [x] 13846da: change-password retires outstanding reset links
+- [x] 620ad57: CLI warns before sending the API key over plain http
+
 ### M8 review fixes
 - [x] F2 + F11: admin rights decided live from the current `ADMIN_EMAILS` (plus verified email); no startup sync, `users.is_admin` never trusted
 - [x] F4: API key calls pass both the key's and the owner's rate bucket
@@ -378,6 +391,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] F9: the cache entry after an owner edit is built from a fresh read
 - [x] F10: reset / verify tokens are removed from the address bar after reading
 - [x] NUL bytes in report, admin reason and key name inputs are a 422
+- [x] Docs for the review fixes (9a4b408)
 
 ---
 

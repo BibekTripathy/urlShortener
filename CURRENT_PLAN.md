@@ -136,7 +136,7 @@ M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5
 - **Frontend:** edit dialog and a delete confirm, on the dashboard and stats page.
 - **Tests:** non-owner gets 404 or 403; an edit applies to the next redirect (cache invalidated); a deleted link returns 410 even on a cache hit; validation.
 
-## M5 — Custom domains (next)
+## M5 — Custom domains
 
 - `domains(id, hostname unique, owner_id, verified_at, verification_token, created_at)`. The primary `BASE_URL` host is seeded as the default row.
   - `links.domain_id` becomes NOT NULL, and uniqueness moves to `(domain_id, code)`. This needs a data migration.
@@ -169,11 +169,25 @@ Branch `feat/m8-accounts-api-abuse`. A shared foundation lands first (data model
 `access.py`, `email.py`, `crypto.py`, stub routers, no-op observability hooks), so the feature
 agents then work in separate files against fixed seams.
 
+**Status:** implementation and verification complete on `feat/m8-accounts-api-abuse` (head `af35214`). Test counts at `af35214`: backend 1011 passed and 2 skipped (1013), frontend 198, redirector (Go) 50, CLI (Go) 53, all green; ruff, oxlint, tsc and go vet clean. Next: a PR into `dev`, then the merge to `dev`. Production promotion is manual and is the owner's decision.
+
+**Known limitations**
+
+- Open: CLI `--domain` takes a numeric domain id, which the web UI does not show.
+- Open: the preview Disable plus cache test.
+- Open: the docker compose Prometheus scrape check. The Docker image build can't reach PyPI in the dev sandbox; GitHub CI runs the docker smoke test.
+- Trade-off: the forgot-password per-email budget can be exhausted by anyone (mail-bomb guard).
+- Trade-off: a session issued in the same second as a password change survives it.
+- Trade-off: MAX_ACTIVE_API_KEYS can be exceeded by a few concurrent creates.
+- Trade-off: `/metrics` and `/healthz` answer on custom domains (Docker; `/metrics` needs the token).
+- Trade-off: NUL isn't checked in path parameters.
+- Trade-off: a runaway API key also drains its owner's browser rate budget.
+
 ### M8 foundation
 Migration `0007` (additive, PostgreSQL-checked), settings, `access.py` / `email.py` / `crypto.py`, auth routes moved to `routes_auth.py`, stub routers, disabled links folded into the cache flag, observability hooks placed, nginx `/metrics` and request ID, docs skeleton. Behaviour of every existing flow is unchanged.
 
 ### M8 A account security
-Email through Resend (console fallback), verification links that POST from the SPA, password reset and change with global logout (`password_changed_at` vs the JWT `iat`), TOTP 2FA with hashed recovery codes, a signed `shrt_mfa` cookie for the two-step login, a replay guard on the last accepted step, and the frontend pages plus Settings → Security. Account flags reach the SPA through `GET /auth/me` only; register and login keep their M7 response shape.
+Done. Email through Resend (console fallback), verification links that POST from the SPA, password reset and change with global logout (`password_changed_at` vs the JWT `iat`), TOTP 2FA with hashed recovery codes, a signed `shrt_mfa` cookie for the two-step login, a replay guard on the last accepted step, and the frontend pages plus Settings → Security. Account flags reach the SPA through `GET /auth/me` only; register and login keep their M7 response shape.
 
 ### M8 B API keys
 Done. `shrt_<prefix>_<secret>` keys (SHA-256 at rest, shown once) with scopes `links:read`,
@@ -189,16 +203,42 @@ Done. `cli/` (own Go module, binary `shrt`): `auth login|logout`, `create`, `lis
 `## Command-line tool (C)`.
 
 ### M8 D reports and moderation
-Public `POST /api/v1/reports` (always 202, honeypot, HMAC'd network bucket, per-day dedupe by unique constraint, per-bucket limiter), admin queue under `/api/v1/admin` gated on `is_admin` and 2FA, disable / enable through `links.disabled_*` with an immediate cache rewrite and an owner email, the "disabled by a moderator" 403 page and the report links, and the SPA Report page, admin queue and badge. Logic in `moderation.py`; routes stay thin.
+Done. Public `POST /api/v1/reports` (always 202, honeypot, HMAC'd network bucket, per-day dedupe by unique constraint, per-bucket limiter), admin queue under `/api/v1/admin` gated on `is_admin` and 2FA, disable / enable through `links.disabled_*` with an immediate cache rewrite and an owner email, the "disabled by a moderator" 403 page and the report links, and the SPA Report page, admin queue and badge. Logic in `moderation.py`; routes stay thin.
 
 ### M8 E logs and metrics
 Done: JSON access log with request IDs and a redaction filter plus a flow test that fails on
 any leaked secret; Prometheus `/metrics` (counters and histograms, token-protected, Docker only,
 multiprocess across the 4 workers); the Go redirector forwards and logs the same request ID.
-Open: the orchestrator adds the flows of A, B and D to the redaction test's `FLOWS` list after
-merging them (one line each).
+The redaction test's `FLOWS` list covers the A, B and D flows (1509146).
 
 ### M8 bug fixes
 BF1: the flaky test of 2026-12-02 was an environment leak, not timing: tests that build `Settings(...)` directly also read the shell (`DATABASE_URL_UNPOOLED`, `VERCEL_URL`, `VERCEL=1`) and `.env`. An autouse conftest fixture now strips them (regression test `test_hermetic_env.py`), and `scripts/run_tests.sh` runs `pytest -rf` so any future failure names itself.
 
 `MemoryRateLimiter` now prunes empty keys, sweeps expired ones and caps the table with LRU eviction; `RedisRateLimiter` is an exact sliding window (Lua on a sorted set, prefix `rl2:`) so a client can't double its budget across a window boundary. Rollout: during a deploy old and new code count separately for one window.
+
+BF4: checklist clean-up.
+
+### M8 integration fixes
+- 4e1a3ca: the frontend `mockApi` defaults `GET /api/v1/keys` to an empty list.
+- 0c788da: the moderation tests opt out of the verified-email gate.
+- 113f398: the stale bearer test uses the real verification policy.
+- 79ac36c: the api.ts comment says 403, not 410.
+- 5287f8b: `Retry-After` on every API 429.
+- 1509146: the log-redaction test covers the A/B/D flows.
+
+### M8 bug hunt
+- f837612: an unverified registrant of an ADMIN_EMAILS address isn't promoted.
+- 37f0c0b: the Go redirector no longer sends X-Request-ID twice on proxied responses.
+- 715e55d: non-ASCII digits as a 2FA code no longer cause a 500.
+- 13846da: change-password retires outstanding reset links.
+- 620ad57: the CLI warns before sending the API key over plain http.
+
+### M8 review fixes
+- 012408e: admin rights decided live from ADMIN_EMAILS, never from users.is_admin; no startup sync.
+- 61c1e99: API key calls also spend the owner's rate-limit bucket.
+- ed91760: hide_parameters plus scrubbing `[parameters: ...]` from logs.
+- 0ab676b: a login in flight doesn't survive a concurrent password reset.
+- 11a0c38: the cache entry after an owner edit is built from a fresh read.
+- f603f38: NUL bytes in free-text inputs give 422.
+- f966bbe: the SPA strips single-use tokens from the address bar.
+- 9a4b408: docs for these.
