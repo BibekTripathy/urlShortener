@@ -95,3 +95,28 @@ async def test_two_keys_together_cannot_exceed_the_user_limit(tmp_path):
             codes.append(r.status_code)
         assert codes == [201, 201, 429, 429, 429, 429]
         assert "Retry-After" in r.headers
+
+
+# --- F5: SQL parameters must not reach the logs ------------------------------------------
+
+async def test_db_errors_do_not_carry_bound_parameters(tmp_path):
+    """SQLAlchemy appends `[parameters: (...)]` to DB error messages: emails, token hashes."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    async with make_client(make_settings(tmp_path)) as c:
+        await register(c, "dup@example.com")
+        async with c.app.state.db.sessionmaker() as s:
+            s.add(User(email="dup@example.com", password_hash="SECRET-HASH-VALUE"))
+            with pytest.raises(IntegrityError) as e:
+                await s.commit()
+    assert "dup@example.com" not in str(e.value)
+    assert "SECRET-HASH-VALUE" not in str(e.value)
+
+
+def test_log_scrubber_strips_a_parameters_section():
+    from app.logs import scrub_text
+
+    text = "boom [SQL: INSERT INTO users VALUES (?)]\n[parameters: ('a@b.c', 'hash')]\n(Background)"
+    out = scrub_text(text)
+    assert "a@b.c" not in out and "hash" not in out and "(Background)" in out
