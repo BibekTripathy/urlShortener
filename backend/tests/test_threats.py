@@ -602,7 +602,9 @@ async def test_flagged_redirect_serves_inert_disabled_page(tc):
     assert "default-src 'none'" in r.headers["content-security-policy"]
     body = r.text
     assert "Link disabled" in body and "reported as malicious by URLhaus" in body
-    assert "evil.example" not in body and "payload" not in body and "href" not in body
+    assert "evil.example" not in body and "payload" not in body
+    # The one link on the page is "report this link", on BASE_URL (M8 D); never the target.
+    assert body.count("href=") == 1 and 'href="http://sho.rt/app/report?url=' in body
     # The cached entry says "flagged" too, and a cache hit serves the same page.
     assert (await tc.app.state.cache.get(link_key("sho.rt", "trap1"))).flagged is True
     assert (await tc.get("/trap1")).status_code == 403

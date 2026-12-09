@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from test_domains import FakeResolver, add_domain, verified_domain
 
-from app import vercel_domains
+from app import logs, vercel_domains
 from app.models import Domain
 
 TOKEN = "vercel-test-token-DO-NOT-LOG-4f2a"
@@ -618,6 +618,10 @@ async def test_backfill_dry_run_output(tmp_path, capsys):
         await login_as(c)
         c.app.state.resolver = dns = FakeResolver()
         await verified_domain(c, dns, HOST)
+    capsys.readouterr()
+    # The real CLI is its own process and has no JSON log handler on stdout; here create_app
+    # (above) installed one for the rest of the process.
+    logs.reset_logging()
     fake = FakeVercel({("GET", DOMAIN_PATH): (200, project_domain(False, [CHALLENGE]))})
     await vercel_domains.run_backfill(settings, True, transport=httpx.MockTransport(fake))
     out = capsys.readouterr().out.splitlines()

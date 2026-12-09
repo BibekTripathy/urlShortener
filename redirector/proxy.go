@@ -34,10 +34,22 @@ func newAPIProxy(api *url.URL, log *slog.Logger) *httputil.ReverseProxy {
 			if proto := pr.In.Header.Get("X-Forwarded-Proto"); proto != "" {
 				pr.Out.Header.Set("X-Forwarded-Proto", proto)
 			}
+			// The request ID (set by ServeHTTP, already validated) follows the request to the
+			// API, which logs and echoes the same one.
+			if rid := pr.In.Header.Get(requestIDHeader); rid != "" {
+				pr.Out.Header.Set(requestIDHeader, rid)
+			}
 		},
 		Transport: newAPITransport(),
+		// ServeHTTP already put the request ID on the response; the API echoes the same value
+		// and ReverseProxy would APPEND it, so the client would see the header twice.
+		ModifyResponse: func(resp *http.Response) error {
+			resp.Header.Del(requestIDHeader)
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			log.Error("proxy to API failed", "method", r.Method, "path", r.URL.Path, "err", err)
+			log.Error("proxy to API failed", "method", r.Method, "path", r.URL.Path, "err", err,
+				"request_id", r.Header.Get(requestIDHeader))
 			w.WriteHeader(http.StatusBadGateway)
 		},
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelError),

@@ -16,6 +16,9 @@ export interface Link {
   /** The target is on a threat feed: redirects show a "link disabled" page. */
   flagged: boolean
   flag_reason: string | null
+  /** An admin took the link down (abuse report): redirects answer 403 with the moderation page. */
+  disabled: boolean
+  disabled_reason: string | null
 }
 
 export interface LinkPage {
@@ -27,6 +30,11 @@ export interface User {
   id: number
   email: string
   created_at: string
+  email_verified: boolean
+  totp_enabled: boolean
+  is_admin: boolean
+  /** The server requires a verified email before creating links. */
+  verification_required: boolean
 }
 
 export interface CreateLinkInput {
@@ -96,7 +104,7 @@ function errorMessage(status: number, body: { detail?: unknown } | null): string
       : `Request failed (${status})`
 }
 
-async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { redirectOn401 = true, ...init } = opts
   const method = (init.method ?? 'GET').toUpperCase()
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) }
@@ -113,14 +121,33 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   return body as T
 }
 
+/** What register / login / the MFA step return: just the identity. The account flags
+ *  (verified, 2FA, admin) come only from `me()`, which the auth provider calls afterwards. */
+export interface BasicUser {
+  id: number
+  email: string
+  created_at: string
+}
+
+/** Login step one for an account with 2FA: no session yet, finish with `loginMfa`. */
+export interface MfaRequired {
+  mfa_required: true
+}
+
 export const register = (input: Credentials) =>
-  request<User>('/api/v1/auth/register', {
+  request<BasicUser>('/api/v1/auth/register', {
     method: 'POST', body: JSON.stringify(input), redirectOn401: false,
   })
 
 export const login = (input: Credentials) =>
-  request<User>('/api/v1/auth/login', {
+  request<BasicUser | MfaRequired>('/api/v1/auth/login', {
     method: 'POST', body: JSON.stringify(input), redirectOn401: false,
+  })
+
+/** Login step two: a 6-digit authenticator code or a recovery code. */
+export const loginMfa = (code: string) =>
+  request<BasicUser>('/api/v1/auth/login/mfa', {
+    method: 'POST', body: JSON.stringify({ code }), redirectOn401: false,
   })
 
 export const logout = () =>

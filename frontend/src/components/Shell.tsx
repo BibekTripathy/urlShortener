@@ -2,12 +2,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../useAuth'
 import { ThemeSwitch } from './ThemeSwitch'
+import VerifyBanner from './VerifyBanner'
 
 const NAV = [
   { to: '/app/dashboard', label: 'Links', owns: (p: string) => p === '/app/dashboard' || p.startsWith('/app/links/') },
   { to: '/app/bulk', label: 'Bulk', owns: (p: string) => p === '/app/bulk' },
   { to: '/app/domains', label: 'Domains', owns: (p: string) => p === '/app/domains' },
+  { to: '/app/settings', label: 'Settings', owns: (p: string) => p === '/app/settings' },
 ]
+// Admins only; the API enforces the role, this just hides a dead link.
+const ADMIN_NAV = { to: '/app/admin/reports', label: 'Admin', owns: (p: string) => p.startsWith('/app/admin/') }
 
 // Page chrome. Logged in: sidebar (top bar with a menu button below 768px). Logged out:
 // a slim public top bar. The <main> element sits at the same position in both layouts so
@@ -64,7 +68,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <aside id="sidebar" className={menuOpen ? 'sidebar open' : 'sidebar'}>
           <Link to="/app/dashboard" className="brand">shrt</Link>
           <nav aria-label="Main" className="sidenav">
-            {NAV.map((n) => (
+            {(user.is_admin ? [...NAV, ADMIN_NAV] : NAV).map((n) => (
               <Link key={n.to} to={n.to} aria-current={n.owns(pathname) ? 'page' : undefined}
                 onClick={() => setMenuOpen(false)}>{n.label}</Link>
             ))}
@@ -78,7 +82,10 @@ export function Shell({ children }: { children: ReactNode }) {
         </aside>
       ) : null}
 
-      <main className="content">{children}</main>
+      <main className="content">
+        {user ? <VerifyBanner /> : null}
+        {children}
+      </main>
 
       {user ? null : <footer className="pubfoot"><a href="/docs">API</a></footer>}
     </div>

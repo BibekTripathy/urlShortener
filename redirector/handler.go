@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -44,6 +46,13 @@ func newRedirector(rdb redis.Cmdable, api http.Handler, redisTimeout time.Durati
 // requests itself (301 for "//x", "/a/../b"), and every request that is not ours must
 // reach Python exactly as nginx sent it.
 func (s *redirector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// One request ID per request, from here on: the same value goes to the API (the proxy
+	// copies the headers), into this response, and into every warn / error line below. The
+	// header is rewritten in place, so an invalid inbound value never travels any further.
+	rid := requestID(r)
+	r.Header.Set(requestIDHeader, rid)
+	w.Header().Set(requestIDHeader, rid)
+
 	if r.URL.Path == "/healthz" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 		// Liveness of this process only. Not Redis or the API: without them we still work
 		// (we proxy, or nginx/the API report their own errors), and failing the health
@@ -73,7 +82,7 @@ func (s *redirector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := recordClick(ctx, s.rdb, newClickEvent(*link.ID, r, now)); err != nil {
 		// Losing one analytics event is better than failing (or delaying) a redirect.
 		if n, ok := s.writeErrors.allow(now); ok {
-			s.log.Warn("click write failed; redirect served anyway", "err", err, "link_id", *link.ID, "suppressed", n)
+			s.log.Warn("click write failed; redirect served anyway", "err", err, "link_id", *link.ID, "suppressed", n, "request_id", rid)
 		}
 	}
 
@@ -109,7 +118,7 @@ func (s *redirector) lookup(r *http.Request) (cachedLink, bool) {
 	if err != nil {
 		if !errors.Is(err, redis.Nil) { // redis.Nil is a plain cache miss
 			if n, ok := s.readErrors.allow(s.now()); ok {
-				s.log.Warn("redis read failed; proxying to the API", "err", err, "suppressed", n)
+				s.log.Warn("redis read failed; proxying to the API", "err", err, "suppressed", n, "request_id", r.Header.Get(requestIDHeader))
 			}
 		}
 		return cachedLink{}, false
@@ -119,6 +128,35 @@ func (s *redirector) lookup(r *http.Request) (cachedLink, bool) {
 		return cachedLink{}, false
 	}
 	return link, true
+}
+
+const requestIDHeader = "X-Request-ID"
+
+// validRequestID mirrors backend/app/logs.py REQUEST_ID_RE and frontend/nginx.conf,
+// ^[A-Za-z0-9._-]{8,64}$, without a regex. testdata/request_id_vectors.json pins all three.
+// The set is narrow because the ID is echoed in a header and written into log lines.
+func validRequestID(id string) bool {
+	if len(id) < 8 || len(id) > 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if !(('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// requestID is the inbound X-Request-ID when it is valid (nginx already replaced a bad one,
+// but this port may be reached directly), else 16 random bytes as hex.
+func requestID(r *http.Request) string {
+	if id := r.Header.Get(requestIDHeader); validRequestID(id) {
+		return id
+	}
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read does not fail on supported platforms
+	return hex.EncodeToString(b[:])
 }
 
 // isShortCode mirrors schemas.ALIAS_RE, ^[A-Za-z0-9_-]{3,32}$, without a regex.

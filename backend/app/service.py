@@ -150,6 +150,8 @@ async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
         # the UPDATE, and the new, checked URL would stay flagged.
         flag_modified(link, "flagged_at")
         flag_modified(link, "flag_reason")
+        # `disabled_at` / `disabled_reason` are deliberately NOT touched: a moderator's
+        # decision is about the short link, so an owner can't undo it by editing the URL.
     for field in ("url", "expires_at", "max_clicks"):
         if field in changes:
             setattr(link, field, changes[field])
@@ -161,14 +163,21 @@ async def update_link(s: AsyncSession, link: Link, changes: dict) -> Link:
 
 
 def cache_entry(link: Link) -> CachedLink:
-    """What the redirect cache stores for a link (one place, so every writer agrees)."""
+    """What the redirect cache stores for a link (one place, so every writer agrees).
+
+    `flagged` is true for a threat flag AND for a moderator's disable. They have separate
+    columns (the daily rescan mirrors the feeds and would clear a flag it did not set), but
+    the same cache bit: `f` means "not a plain link, hand it to Python" for the Go
+    redirector, and Python then reads the database to pick the right page. No new key was
+    added, so the Go reader needs no change (README "M8 rollout notes" has the caveat for
+    old code sharing the cache)."""
     if link.deleted_at is not None:
         return TOMBSTONE
     return CachedLink(
         link.url,
         link.expires_at,
         link.id,
-        flagged=link.flagged_at is not None,
+        flagged=link.flagged_at is not None or link.disabled_at is not None,
         protected=link.password_hash is not None,
         limited=link.max_clicks is not None,
     )

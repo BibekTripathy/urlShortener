@@ -5,13 +5,14 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-08 03:43 UTC_
+_Last run: 2026-12-09 08:43 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 684 | 682 | 0 | 43.19s | ✅ pass |
-| Frontend (vitest) | 136 | 136 | 0 | 9.52s | ✅ pass |
-| Redirector (go test) | 43 | 43 | 0 | 0.11s | ✅ pass |
+| Backend (pytest) | 1013 | 1011 | 0 | 113.29s | ✅ pass |
+| Frontend (vitest) | 198 | 198 | 0 | 15.96s | ✅ pass |
+| Redirector (go test) | 50 | 50 | 0 | 0.13s | ✅ pass |
+| CLI (go test) | 53 | 53 | 0 | 0.07s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -68,7 +69,7 @@ browser ──► nginx (web)
                                              (cache hit: answers the 302 itself)
 ```
 
-- **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the Go redirector as a short code (Vercel: straight to the API); exact locations keep `/healthz`, `/docs`, `/redoc` and `/openapi.json` on the API. nginx sets `X-Forwarded-For` to the TCP peer (`$remote_addr`), never appending a client-supplied value, so clients can't choose the IP the per-IP rate limits see; the redirector appends its own peer and the API (uvicorn) takes the leftmost entry. All frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
+- **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the Go redirector as a short code (Vercel: straight to the API); exact locations keep `/healthz`, `/metrics`, `/docs`, `/redoc` and `/openapi.json` on the API (`metrics` is a reserved alias like `docs`; nginx also forwards a valid client `X-Request-ID`, else its own `$request_id`, to the API and the redirector). nginx sets `X-Forwarded-For` to the TCP peer (`$remote_addr`), never appending a client-supplied value, so clients can't choose the IP the per-IP rate limits see; the redirector appends its own peer and the API (uvicorn) takes the leftmost entry. All frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/`, unknown pages show a "not found" page). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
 
 - **Backend** (`backend/`): Python 3.14, FastAPI, SQLAlchemy 2 async, Postgres / SQLite, Redis / in-memory LRU cache.
 - **Frontend** (`frontend/`): Vite, React 19, TypeScript, plain CSS with the Catppuccin Latte/Mocha palettes (follows system theme).
@@ -81,35 +82,68 @@ in the cookie `shrt_session` (httpOnly, `SameSite=Lax`, `Path=/`, `Secure` unles
 `COOKIE_SECURE=false`). **CSRF:** every cookie-authenticated `POST`/`PATCH`/`PUT`/`DELETE`
 must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 
+(M8) The link endpoints (`/api/v1/links…`) also accept an **API key**: `Authorization: Bearer shrt_…`
+holding the route's scope (`links:read`, `links:write` or `stats:read`, shown per row below). A key needs
+no CSRF header, because nothing attaches it to a request on its own. Everything else (accounts, keys,
+domains, admin) is cookie-only and answers `401` to a key. Where email verification is required,
+creating links (single or bulk), domains and API keys needs a verified email (`403` "verify your email
+address to create links, domains or API keys"); reading, editing and deleting stay open. Details:
+[Accounts and security](#accounts-and-security).
+
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `POST` | `/api/v1/auth/register` | – | body `{email, password}` (8–128 chars) → `201` user + session cookie · `409` email taken |
 | `POST` | `/api/v1/auth/login` | – | body `{email, password}` → `200` user + cookie · `401` "invalid email or password" (same for unknown email) |
 | `POST` | `/api/v1/auth/logout` | cookie | `204`, clears the cookie |
-| `GET` | `/api/v1/auth/me` | cookie | current user · `401` if not logged in |
-| `POST` | `/api/v1/links` | cookie + CSRF | body `{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}` → `201` link owned by you. `password` 4–128 chars (stored as an Argon2 hash; links report only `has_password`), `max_clicks` 1–1,000,000. `422` if the URL is on a threat feed (see [Malicious-URL scanning](#malicious-url-scanning)). `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host, plus `has_password`, `max_clicks`, `uses`, `flagged` and `flag_reason` |
-| `GET` | `/api/v1/links?limit=20&offset=0` | cookie | `{items, total}`: your links, newest first, `limit` ≤ 100 |
-| `POST` | `/api/v1/links/bulk` | cookie + CSRF | body `{items: [{url, alias?, expires_in_days?, domain_id?}, …]}` with 1–100 items (else `422`) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
-| `GET` | `/api/v1/links/export.csv` | cookie | CSV download (`Content-Disposition: attachment`) of all your non-deleted links: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
-| `GET` | `/api/v1/links/{code}` | cookie | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
-| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF | body `{url?, expires_at?, password?, max_clicks?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create, and a URL change counts against the same per-user budget as create (`429`), since it costs a threat lookup; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
-| `DELETE` | `/api/v1/links/{code}` | cookie + CSRF | soft delete → `204`; `404` unless you own it. See below |
-| `GET` | `/api/v1/links/{code}/stats?days=7` | cookie | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
-| `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` |
+| `GET` | `/api/v1/auth/me` | cookie | current user (`id`, `email`, `created_at`, and (M8) the account state `email_verified`, `totp_enabled`, `is_admin`, `verification_required`; register and login keep returning just `id`, `email`, `created_at`) · `401` if not logged in |
+| `POST` | `/api/v1/links` | cookie + CSRF, or Bearer `links:write` | body `{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}` → `201` link owned by you. `password` 4–128 chars (stored as an Argon2 hash; links report only `has_password`), `max_clicks` 1–1,000,000. `422` if the URL is on a threat feed (see [Malicious-URL scanning](#malicious-url-scanning)). `403` if the email is unverified and verification is required. `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host, plus `has_password`, `max_clicks`, `uses`, `flagged`, `flag_reason`, and (M8) `disabled` / `disabled_reason` (a moderator disabled it; `flagged` stays threat-feed-only) |
+| `GET` | `/api/v1/links?limit=20&offset=0` | cookie, or Bearer `links:read` | `{items, total}`: your links, newest first, `limit` ≤ 100 |
+| `POST` | `/api/v1/links/bulk` | cookie + CSRF, or Bearer `links:write` | body `{items: [{url, alias?, expires_in_days?, domain_id?}, …]}` with 1–100 items (else `422`; `403` if the email is unverified and verification is required) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
+| `GET` | `/api/v1/links/export.csv` | cookie, or Bearer `links:read` | CSV download (`Content-Disposition: attachment`) of all your non-deleted links: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
+| `GET` | `/api/v1/links/{code}` | cookie, or Bearer `links:read` | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
+| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF, or Bearer `links:write` | body `{url?, expires_at?, password?, max_clicks?}` (at least one) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create, and a URL change counts against the same per-user budget as create (`429`), since it costs a threat lookup; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
+| `DELETE` | `/api/v1/links/{code}` | cookie + CSRF, or Bearer `links:write` | soft delete → `204`; `404` unless you own it. See below |
+| `GET` | `/api/v1/links/{code}/stats?days=7` | cookie, or Bearer `stats:read` | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
+| `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie, or Bearer `links:read` | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` |
 | `GET` | `/api/v1/domains` | cookie | `{primary: {id, hostname}, items: [...]}`: your custom domains with their DNS records (`txt_name`, `txt_value`, `cname_target`) and `verified` |
-| `POST` | `/api/v1/domains` | cookie + CSRF | body `{hostname}` → `201` unverified domain with its verification token · `422` invalid hostname · `409` already registered |
+| `POST` | `/api/v1/domains` | cookie + CSRF | body `{hostname}` → `201` unverified domain with its verification token · `403` unverified email (where required) · `422` invalid hostname · `409` already registered |
 | `POST` | `/api/v1/domains/{id}/verify` | cookie + CSRF | checks DNS → `200` verified domain · `422` with what is missing (on Vercel also the TXT record Vercel itself asks for) · `409` the name is on another Vercel project · `502` Vercel API unreachable or refused · `404` unless you own it. See [Deploy on Vercel](#deploy-on-vercel) |
 | `DELETE` | `/api/v1/domains/{id}?delete_links=false` | cookie + CSRF | `204` · `409` while it still has links, unless `delete_links=true` (then its links and their clicks are deleted permanently) |
 | `GET` | `/api/v1/domains/allowed?domain=` | public | `200` if the host is the primary host or a verified custom domain, else `404` (for Caddy on-demand TLS) |
-| `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired, deleted or out of uses · `403` "link disabled" page if the target is flagged · password-protected links answer `200` with an unlock form · link-preview bots get a neutral `200` page on max-clicks links (no use spent). Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
-| `POST` | `/{code}` | public | unlock a password-protected link: `application/x-www-form-urlencoded` `password=…` (≤ 4 KB) → `303` + `no-store` to the target (spends a use if the link also has `max_clicks`; keep `?src=` on the URL to tag the click) · `401` wrong password, `400` empty, `429` too many attempts per IP + link (`Retry-After: 60`), each with the form again · `404` / `410` as for `GET` (`410` also when used up) · `403` flagged · `405` the link has no password · `413` body over 4 KB · `415` other content type. See [Password-protected and limited links](#password-protected-and-limited-links) |
+| `GET` | `/{code}` | public | `302` to target · `404` unknown (or unknown / unverified host) · `410` expired, deleted or out of uses · `403` "link disabled" page if the link is flagged by a threat feed or disabled by a moderator (the page links to the [report form](#abuse-reports-and-moderation-d)) · password-protected links answer `200` with an unlock form · link-preview bots get a neutral `200` page on max-clicks links (no use spent). Resolved by `Host` header + code. Optional `?src=` tag (e.g. `?src=newsletter`) is recorded as the click's source |
+| `POST` | `/{code}` | public | unlock a password-protected link: `application/x-www-form-urlencoded` `password=…` (≤ 4 KB) → `303` + `no-store` to the target (spends a use if the link also has `max_clicks`; keep `?src=` on the URL to tag the click) · `401` wrong password, `400` empty, `429` too many attempts per IP + link (`Retry-After: 60`), each with the form again · `404` / `410` as for `GET` (`410` also when used up) · `403` flagged by a threat feed or disabled by a moderator · `405` the link has no password · `413` body over 4 KB · `415` other content type. See [Password-protected and limited links](#password-protected-and-limited-links) |
 | `GET` | `/api/v1/internal/threats/refresh` | `Authorization: Bearer $CRON_SECRET` | refresh the threat feed and rescan all links (Vercel Cron, daily) → `200` `{feed_rows, scanned, flagged, unflagged, errors, partial}` · `401` wrong or missing token · `404` while `CRON_SECRET` is unset. See [Malicious-URL scanning](#malicious-url-scanning) |
 | `GET` | `/healthz` | public | liveness |
+| `POST` | `/api/v1/auth/login/mfa` | `shrt_mfa` cookie | body `{code}` (6-digit TOTP or recovery code) → `200` user + session cookie · `401` "invalid code" or "login expired, start again" · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/verify-email` | – | body `{token}` → `200 {"verified": true}` · `400` invalid, used or expired link · POST only. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/resend-verification` | cookie + CSRF | `202` always · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/forgot-password` | – | body `{email}` → `202` always (no account probing) · `422` malformed address · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/reset-password` | – | body `{token, password}` → `204`, signs out every session · `400` invalid, used or expired link. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/change-password` | cookie + CSRF | body `{current_password, new_password}` → `200` user + fresh cookie · `403` wrong current password · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/2fa/setup` | cookie + CSRF | `200` secret, `otpauth_uri`, QR · `409` already on. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/2fa/enable` | cookie + CSRF | body `{code}` → `200` ten recovery codes (shown once) · `400` bad code · `409` · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/2fa/disable` | cookie + CSRF | body `{password, code}` → `204` · `403` wrong password or code · `409` off · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/keys` | cookie + CSRF | body `{name, scopes, expires_in_days?}` → `201` with the key, shown once · `403` unverified email · `409` 25 active keys · `422` · `429`. See [API keys](#api-keys-b) |
+| `GET` | `/api/v1/keys` | cookie | `200` your keys (prefix, scopes, dates; never the key) |
+| `DELETE` | `/api/v1/keys/{id}` | cookie + CSRF | `204` (idempotent revoke) · `404` unless it is yours |
+| `POST` | `/api/v1/reports` | – | body `{short_url, category, details?, reporter_email?, website?}` → `202` for every well-formed request · `422` schema errors only · `429`. See [Abuse reports and moderation](#abuse-reports-and-moderation-d) |
+| `GET` | `/api/v1/admin/reports?status=&limit=&cursor=` | admin (cookie + CSRF + 2FA) | `200` reports grouped by link · `403`. See [Abuse reports and moderation](#abuse-reports-and-moderation-d) |
+| `GET` | `/api/v1/admin/reports/{host}/{code}` | admin (cookie + CSRF + 2FA) | `200` one link's reports · `403` |
+| `POST` | `/api/v1/admin/reports/dismiss` | admin (cookie + CSRF + 2FA) | body `{host, code}` → `200 {updated}` · `403` |
+| `POST` | `/api/v1/admin/links/{id}/disable` | admin (cookie + CSRF + 2FA) | body `{reason}` → `200` · `404` · `403` |
+| `POST` | `/api/v1/admin/links/{id}/enable` | admin (cookie + CSRF + 2FA) | `200` · `404` · `403` |
+| `GET` | `/metrics` | Bearer `$METRICS_TOKEN` | Prometheus text · `401` wrong token. Docker only: not registered on Vercel or without `METRICS_TOKEN` (`404`). See [Metrics](#metrics-metrics-docker-only) |
 
 Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF header, `409` alias/email taken,
-`422` invalid input, `429` rate limited. Emails are stored stripped and lower-cased; passwords are hashed
+`422` invalid input, `429` rate limited. API keys (M8): a revoked, expired, unknown or tampered key is `401`
+(one message for all four, plus `WWW-Authenticate: Bearer`), a key without the route's scope is `403`, and
+sending a key **and** a session cookie together is `400` ("send either a session cookie or an API key, not
+both": it would be ambiguous which identity and rate budget apply). `403` also means "verify your email
+address to create links, domains or API keys" when verification is required, or an admin-only route. Free-text
+fields (API key names, report URLs and details, admin dismiss / disable fields) containing a NUL byte (`\x00`) are a `422`: PostgreSQL text columns refuse it, so it is rejected
+up front instead of surfacing as a `500`. Emails are stored stripped and lower-cased; passwords are hashed
 with Argon2. Links created before accounts existed (v0.1) have no owner: they still redirect, but no one can
-view or manage them. Login and register are rate-limited per IP **and** per email.
+view or manage them. Login and register are rate-limited per IP **and** per email. Every API `429` carries a `Retry-After` header (whole seconds: the limiter's window, 60 for most limits, 3600 for the email and report limits).
 
 ### Click analytics
 
@@ -315,7 +349,7 @@ create or with `PATCH` (`null` removes either), from **More options** in the cre
 dialog (keep / change / remove a password; empty max clicks = unlimited). The dashboard and stats page
 show a lock badge and "3/5 uses" (red once used up). All of it lives in `backend/app/protect.py`.
 
-**Order on `GET /{code}`** (`redirect.py`): unknown `404`, deleted/expired `410` → flagged `403` (even
+**Order on `GET /{code}`** (`redirect.py`): unknown `404`, deleted/expired `410` → flagged or moderator-disabled `403` (even
 with the right password: the target itself is the danger) → password → limit → plain `302`. The
 cache entry only says *that* a link is protected (`p`) or limited (`m`); the hash and the remaining
 uses are only in the database, so these links are never answered from the cache alone (the Go
@@ -335,7 +369,7 @@ would block the `303` to the (external) target. A `GET` spends nothing: no use, 
    (no `python-multipart` dependency for one field). At most 4 KB (`413`): a larger
    `Content-Length` is refused before reading, and the body stream is counted as it arrives and
    abandoned at the cap, so a chunked or lying request can't make the server buffer more.
-2. The link is resolved exactly like `GET` (`404` / `410`); flagged → `403`; no password → `405`
+2. The link is resolved exactly like `GET` (`404` / `410`); flagged or disabled → `403`; no password → `405`
    with `Allow: GET` (`POST` only means "unlock"; `GET` stays the one way into other links).
 3. An empty password re-renders the form with `400`, without charging the rate limit or running
    Argon2 (it can never be right: passwords have 4–128 characters).
@@ -430,6 +464,643 @@ follow), and refuses to start if the new host is registered as someone's custom 
 **TLS.** With Caddy in front, use on-demand TLS and ask the API before issuing a certificate:
 `on_demand_tls { ask http://api:8000/api/v1/domains/allowed }`, and route custom hosts straight to the
 API (all their paths are redirects).
+
+## Accounts and security
+
+**Security at a glance** (each point links to the details):
+
+- **Passwords and sessions:** Argon2 hashes; the session is an httpOnly JWT cookie, and a password change or reset signs out every other device ([sessions](#verification-passwords-and-2fa-a)).
+- **One-time tokens:** verify and reset tokens are random, stored only as a SHA-256 hash, single use and short-lived; the SPA removes them from the address bar after reading them ([tokens](#verification-passwords-and-2fa-a)).
+- **2FA:** TOTP with a replay guard, ASCII-digit codes only, ten single-use recovery codes, and a signed short-lived cookie between the two login steps ([2FA](#verification-passwords-and-2fa-a)).
+- **API keys:** hashed, only a prefix is shown afterwards, scoped, usable on the link endpoints only and managed with the browser session only ([API keys](#api-keys-b)).
+- **CSRF:** a custom header on every cookie-authenticated mutation; Bearer keys need none (below).
+- **Admin rights:** decided live from the current `ADMIN_EMAILS`, plus a verified email and 2FA (below).
+- **Abuse reports:** no raw IPs stored, details never logged ([reports](#abuse-reports-and-moderation-d)).
+- **Logs:** secrets are redacted and SQL parameters are hidden ([logs](#what-is-never-logged), below).
+- **Rate limits:** every `429` carries `Retry-After` ([rate limiting](#rate-limiting-bf23)). **Input:** NUL bytes in free text are a `422`.
+- **CLI:** warns before sending a key over plain `http` to a non-loopback host ([CLI](#command-line-tool-c)).
+
+(M8) One module answers "who is calling and what may they do": `backend/app/access.py`.
+Every route asks it for a `Principal` (the user, plus the API key when one was used):
+
+| Dependency | Accepts | Used by |
+|---|---|---|
+| `RequireUser` | session cookie only (never reads `Authorization`) | account, keys, domains, admin routes |
+| `RequireVerifiedUser` | cookie + the email-verification policy | creating domains and API keys |
+| `require_link_scope(scope, verified=)` | cookie, and (with API keys) a Bearer key holding the scope | the link endpoints (`links:read`, `links:write`, `stats:read`) |
+
+The session cookie is protected against CSRF by the custom header on every mutating method;
+an API key has no ambient credential to forge, so it needs no header, but it can only reach
+the link endpoints. A session issued before the user's last password change or reset is
+rejected (`users.password_changed_at` against the JWT `iat`, compared at second resolution so
+the cookie re-issued by the change itself survives). One `SECRET_KEY` feeds several purposes
+through HKDF (`backend/app/crypto.py`): TOTP secrets at rest, the 2FA-pending cookie and the
+report IP hash each get their own derived key, so a leak or misuse of one is not the others.
+
+Admin rights come from the CURRENT `ADMIN_EMAILS`, decided on every request (`admins.is_admin`):
+the address (case-insensitive) must be listed and, where email verification is required, verified;
+the admin area additionally requires two-factor authentication on the admin's own account. Removing
+an address revokes access on the very next request. Nothing is synced into `users.is_admin` any
+more (a cold start writes nothing to `users`; the column is legacy and never trusted), because
+preview and production share one database and may have different `ADMIN_EMAILS`. **Set
+`ADMIN_EMAILS` the same in Preview and Production**, or the SPA's admin link and the API will
+differ between them.
+
+The free-text fields that reach the database without another strict format check (API key names,
+report URLs and details, the admin dismiss / disable fields) are checked for NUL bytes and
+answered with a `422`: PostgreSQL text columns refuse `\x00` (the driver raises, i.e. a `500`), SQLite
+accepts it, so the check keeps both databases behaving the same.
+
+Database errors are not allowed to leak bound values into logs: the engine is created with
+`hide_parameters=True` (SQLAlchemy would otherwise append `[parameters: (...)]`, i.e. emails and
+hashes), and the log scrubber also drops any `[parameters: ...]` section.
+
+### Email (A)
+
+Mail goes through one small interface, `backend/app/email.py`:
+
+- **`ResendSender`** POSTs to the Resend HTTP API with the app's shared `httpx` client. It is
+  used only when both `RESEND_API_KEY` and `EMAIL_FROM` are set.
+- **`ConsoleSender`** is the fallback (dev, tests, Docker without a key). It logs one line per
+  message (kind, recipient domain, subject) and **never the body**, because bodies hold working
+  verify and reset links. `LOG_EMAIL_BODIES=true` (local development only) logs them.
+- Every send runs **after the response** (`BackgroundTasks`), and a failure is logged with the
+  exception type only, then swallowed. A mail outage therefore never changes a response, and
+  the response time never depends on whether a mail was sent (no account probing).
+- Links in mails are built from `BASE_URL`, never from the request's `Host` header (that header
+  is attacker-controlled). Every dynamic value is HTML-escaped; each mail has a plain-text
+  part as well.
+- Message kinds (`email.KINDS`, also a bounded metric label): `verify`, `reset`,
+  `password_changed`, `2fa_enabled`, `2fa_disabled` (account security) and `link_disabled`
+  (moderation). The wording lives in `backend/app/account_emails.py`.
+
+### Verification, passwords and 2FA (A)
+
+All under `/api/v1/auth`. "cookie + CSRF" means a session cookie and the
+`X-Requested-With: XMLHttpRequest` header. Request and response models are in `schemas.py`
+(banner `M8 A`).
+
+| Method | Path | Auth | Request, response |
+|---|---|---|---|
+| `POST` | `/register` | none | `{email, password}` → `201` `{id, email, created_at}` + session cookie; also emails a verification link |
+| `POST` | `/login` | none | `{email, password}` → `200` identity + `shrt_session`, **or** `200 {"mfa_required": true}` + `shrt_mfa` cookie (no session yet) when 2FA is on · `401` (same message for a wrong password and an unknown email) · `429`. Unverified users can log in |
+| `POST` | `/login/mfa` | `shrt_mfa` cookie | `{code}` (6-digit TOTP or a recovery code) → `200` identity + `shrt_session` · `401 invalid code` · `401 login expired, start again` (no, expired or superseded pending cookie) · `429` |
+| `POST` | `/verify-email` | none | `{token}` → `200 {"verified": true}` · `400 invalid or expired link` (identical for unknown, used and expired). **POST only**: a `GET` is `405` and does not consume the token |
+| `POST` | `/resend-verification` | cookie + CSRF | `202 {}` always (also when already verified) · `429` (per user and per IP) |
+| `POST` | `/forgot-password` | none | `{email}` → `202 {}` always · `422` only for a malformed address · `429` (per IP and per email) |
+| `POST` | `/reset-password` | none | `{token, password}` → `204` · `400 invalid or expired link` · logs out every session, does not log in |
+| `POST` | `/change-password` | cookie + CSRF | `{current_password, new_password}` → `200` identity + a fresh session cookie · `403 current password is incorrect` (403, not 401: the SPA signs out on any 401) · `429` |
+| `POST` | `/2fa/setup` | cookie + CSRF | → `200 {secret, otpauth_uri, qr_data_uri}` (SVG data URI) · `409` if 2FA is already on. 2FA stays **off** until `/2fa/enable`; calling it again replaces the pending secret |
+| `POST` | `/2fa/enable` | cookie + CSRF | `{code}` → `200 {recovery_codes: [10 strings]}` (shown once) · `400 invalid code` · `409` · `429` |
+| `POST` | `/2fa/disable` | cookie + CSRF | `{password, code}` (TOTP or recovery code) → `204` · `403 password or code is incorrect` · `409` if off · `429` |
+
+`GET /api/v1/auth/me` returns `email_verified`, `totp_enabled`, `is_admin` and
+`verification_required`; register and login keep returning only `{id, email, created_at}`, and
+the SPA reads the flags from `/me` after every sign-in.
+
+**Verification.** A verification link is emailed on register (and by "resend"). It opens the
+SPA page `/app/verify-email?token=...`, which `POST`s the token. The link must not be a `GET` on
+the API: mail scanners and link previews prefetch links and would use the token up before the
+user clicks. Unverified users can log in, read, edit and delete, but get `403 verify your email
+address to create links, domains or API keys` when creating links (single or bulk), domains or
+API keys. `NULL` `email_verified_at` means unverified, with no special case for old accounts
+(the migration backfilled everyone who existed). Enforcement is on only when a real sender is
+configured (or `REQUIRE_VERIFIED_EMAIL=true`), so a deployment that cannot send mail never
+locks anyone out; the app logs a startup warning in that case.
+
+**Tokens (`tokens.py`).** 32 random bytes (`secrets.token_urlsafe(32)`), only the **SHA-256**
+is stored, single use via one atomic `UPDATE ... WHERE used_at IS NULL AND expires_at > now`
+(two simultaneous clicks cannot both win), a newer token retires the older ones, and a reset also
+retires the user's other outstanding reset links. So does **changing your password**: a reset link
+requested before the change cannot be used after it. Verify links live 24 hours, reset links 30 minutes. The
+SPA reads `?token=` once and then removes it from the address bar (`useUrlToken`, a history `replace`), so
+the token does not stay in browser history or leak through a `Referer` header. **SHA-256 here, Argon2 for passwords:** Argon2 is slow on
+purpose to make guessing a *low-entropy* secret expensive. A 256-bit random token cannot be
+guessed at any speed, so a slow hash would only add latency to every click. The same reasoning
+covers recovery codes (64 random bits each, single use, attempt-limited) and API keys.
+
+**Sessions and password changes.** The session cookie is a JWT with an `iat`. Reset and change
+set `users.password_changed_at`; `access.session_principal` rejects any cookie issued before it,
+which logs out every other device. `iat` has one-second resolution, so the comparison uses the
+floor of the change time: the cookie re-issued by the very request that changed the password
+carries the same second and survives. Reset does not log the user in and does not skip 2FA. A
+"password changed" notice is emailed in both cases. A half-finished 2FA login is cancelled if the
+password changes between its two steps, and a password login that is still *in flight* when a reset
+lands is refused too: Argon2 is slow, so `login` re-reads the stored hash after verifying and
+answers `401` (same as a wrong password) if it moved, otherwise the cookie it issued would carry an
+`iat` at or after `password_changed_at` and survive the reset.
+
+**Enumeration policy.** Nothing reveals whether an address has an account. `forgot-password`
+always answers `202` with an identical body; the lookup, token insert and mail all happen in a
+background task, so even the response *time* is independent of the answer, and the rate-limit
+buckets (per IP and per email) are charged for every call. Verify and reset use one message for
+unknown, used and expired tokens. Login hides an unknown email behind a dummy Argon2 verify
+(M7), and a wrong password never reveals whether 2FA is on.
+
+**2FA (`totp.py`).** Standard TOTP (RFC 6238, `pyotp`): 30-second steps, 6 digits, the previous
+and next step accepted for clock drift. A code must be ASCII digits (a non-ASCII digit such as `٣` used to crash the
+comparison with a `500`; it is now just an invalid code). Enrolment is *confirm-before-enable*: `setup` stores the
+secret but 2FA turns on only after a valid code, so a lost or mis-scanned QR cannot lock the
+user out. Login is two steps: the password step returns `{mfa_required: true}` and a signed
+`shrt_mfa` cookie (HS256 JWT, 5 minutes, `HttpOnly`, `SameSite=Lax`, scoped to
+`/api/v1/auth/login`, signed with a key derived for that purpose, so a session cookie can never
+stand in for it or vice versa). The second step takes a TOTP or a recovery code; both steps are
+rate limited per IP and per user. Turning 2FA off needs the password **and** a code, so a stolen
+session cookie alone cannot remove it. Notice emails go out when it is turned on and off.
+
+- *Replay guard.* An accepted code stays valid for about 90 seconds, so one that was
+  shoulder-surfed or logged could be reused. The last accepted time step is stored per user
+  (`totp_last_step`) and only a **larger** step is accepted, through one atomic
+  `UPDATE ... WHERE totp_last_step IS NULL OR totp_last_step < :step`, so even two simultaneous
+  submissions of the same code succeed at most once. The code that confirms enrolment is
+  recorded the same way.
+- *Recovery codes.* 10 codes (`xxxx-xxxx-xxxx-xxxx`, 64 random bits each), shown once, stored as
+  SHA-256 of the normalised code, each spent by an atomic `UPDATE ... WHERE used_at IS NULL`.
+- *Secret at rest and `SECRET_KEY` rotation.* The seed is Fernet-encrypted with a key derived
+  from `SECRET_KEY` by HKDF (`crypto.py`). If `SECRET_KEY` changes, every session and `shrt_mfa`
+  cookie stops verifying (everyone logs in again), and stored seeds can no longer be
+  decrypted: TOTP codes are then **rejected** (fail closed, with a log line), never treated as
+  "no 2FA". Recovery codes are hashed without `SECRET_KEY` and keep working, so a user can log
+  in with one, turn 2FA off and set it up again. Plan a rotation as "everyone re-enrols 2FA".
+
+### API keys (B)
+
+Scripts and the CLI authenticate with an API key instead of the browser session cookie.
+
+**Format:** `shrt_<prefix>_<secret>`, e.g. `shrt_9f3a1c2e_Zk3b...` (43 URL-safe chars). `prefix` is 8
+random hex characters (not secret; the Settings page shows it so you can tell keys apart), `secret` is
+32 random bytes (256 bits). The server stores only the prefix and `SHA-256(full key)`; the full key is
+returned **once**, by `POST /api/v1/keys`, and cannot be recovered. SHA-256 is enough here because a
+256-bit random key cannot be guessed at any hash speed, so a leaked table is useless; passwords have
+low entropy and need a slow salted hash (Argon2). A fast hash also keeps the per-request lookup cheap
+(`WHERE key_hash = ?` on a unique index).
+
+**Scopes** (a key has one or more; keys never get account, domain, key or admin access):
+
+| Scope | Endpoints |
+|---|---|
+| `links:read` | `GET /api/v1/links`, `GET /api/v1/links/{code}`, `GET /api/v1/links/export.csv`, `GET /api/v1/links/{code}/qr` |
+| `links:write` | `POST /api/v1/links`, `POST /api/v1/links/bulk`, `PATCH /api/v1/links/{code}`, `DELETE /api/v1/links/{code}` |
+| `stats:read` | `GET /api/v1/links/{code}/stats` |
+
+**Using a key:** send `Authorization: Bearer shrt_...`. No CSRF header is needed (nothing attaches an
+API key to a request on its own). Rules:
+
+| Situation | Answer |
+|---|---|
+| Unknown, malformed, revoked or expired key | `401` + `WWW-Authenticate: Bearer` (one message for all, so a guesser learns nothing) |
+| Key lacks the endpoint's scope | `403 {"detail": "API key lacks the links:write scope"}` |
+| Session cookie **and** Bearer header together | `400 send either a session cookie or an API key, not both` |
+| Another scheme (`Basic ...`) | ignored; the cookie decides |
+| Any non-link route (`/api/v1/keys`, `/domains`, `/auth/*`, admin) with a key | `401` (those routes never read `Authorization`) |
+| Owner not email-verified, creating links | `403` as for a cookie session |
+
+A key call is charged to **two** buckets: the key's own (`key:<id>`) **and** its owner's user bucket
+(`user:<id>`), each with the `RATE_LIMIT_PER_MINUTE` limit. The key bucket throttles a runaway key by
+itself; the user bucket means several keys, or keys plus the browser, never add up to more than one
+user's budget (nor to more Safe Browsing quota spend). `last_used_at` is written
+at most once per minute per key (a conditional `UPDATE`), so busy keys do not turn reads into writes.
+Revocation applies on the next request (keys are never cached).
+
+**Managing keys (cookie session + CSRF header only; `/docs` shows the lock on link routes only):**
+
+| Method, path | Body | Response |
+|---|---|---|
+| `POST /api/v1/keys` | `{name: 1-100 chars, scopes: [..non-empty..], expires_in_days: 1-365 or null}` | `201 {id, name, prefix, scopes, created_at, last_used_at, expires_at, revoked_at, key}`; `403` unverified, `409` at 25 active keys, `422` bad scope or name, `429` rate limit |
+| `GET /api/v1/keys` | none | `200 [{id, name, prefix, scopes, created_at, last_used_at, expires_at, revoked_at}]`, newest first, revoked keys included, never the key or hash |
+| `DELETE /api/v1/keys/{id}` | none | `204` (idempotent revoke); `404` if it is not yours |
+
+```bash
+curl -s https://sho.rt/api/v1/links \
+  -H "Authorization: Bearer shrt_9f3a1c2e_YOUR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/some/long/path"}'
+# -> 201 {"code": "aB3xYz9", "short_url": "https://sho.rt/aB3xYz9", ...}
+```
+
+**CORS note:** `Authorization` is deliberately **not** in the CORS `allow_headers`. A browser on
+another origin therefore cannot send a key (the preflight fails), which is by design: keys are for
+servers, scripts and the CLI, not for web pages, where a key in JavaScript would be readable by any
+XSS. The first-party UI uses the cookie.
+
+## Abuse reports and moderation (D)
+
+Anyone can report a short link; only an admin can act on a report.
+
+| Method | Path | Auth | Result |
+|---|---|---|---|
+| `POST` | `/api/v1/reports` | public (no cookie, no CSRF header) | `{short_url, category: phishing\|malware\|spam\|illegal\|other, details?: ≤1000, reporter_email?, website?}` → `202 {}` for every well-formed request · `422` schema errors only · `429` rate limited |
+| `GET` | `/api/v1/admin/reports?status=open\|dismissed\|actioned&limit&cursor` | admin + 2FA | `200 {groups: [{host, code, link_id, short_url, url_host, owner_email, count, categories, first_at, last_at, disabled, sample_details}], next_cursor}`, grouped by link, newest activity first |
+| `GET` | `/api/v1/admin/reports/{host}/{code}` | admin + 2FA | `200 {reports: [...], link: {...} \| null}` |
+| `POST` | `/api/v1/admin/reports/dismiss` | admin + 2FA | `{host, code}` → `200 {updated}` |
+| `POST` | `/api/v1/admin/links/{id}/disable` | admin + 2FA | `{reason: 1..255}` → `200 {link_id, disabled_at}` · `404` · idempotent (keeps the first timestamp and reason, no second email) |
+| `POST` | `/api/v1/admin/links/{id}/enable` | admin + 2FA | `200 {link_id}` · `404` |
+
+Admin endpoints are cookie-only (an API key gets `401`), need the CSRF header on `POST`, and answer
+`403 "admin only"` or `403 "admin access requires two-factor authentication"`.
+
+- **Always 202.** The endpoint never says whether the code exists, was already reported, or was dropped, so
+  it cannot be used to probe for links. Dropped silently: a filled honeypot, a URL that is not `http(s)`
+  with a single path segment, and any host that is not ours (the primary host, its aliases or a verified
+  custom domain). Reports about unknown codes are kept with `link_id` NULL so moderators still see abuse
+  aimed at typos and deleted links. Only a malformed body (bad category, details over 1000) gets `422`.
+- **Honeypot.** The form has a hidden `website` input (`aria-hidden`, off-screen, `tabIndex -1`). People
+  never fill it; form-filling bots do, and their report is discarded with the usual 202.
+- **Privacy: no raw IPs.** The limiter and the dedupe use `protect.ip_bucket` (IPv4 address, IPv6 `/64`).
+  Only `HMAC-SHA256(key derived from SECRET_KEY for "report-ip-v1", bucket)` is stored in `reports.ip_hash`:
+  enough to say "this network already reported this link today", useless for identifying anyone without the
+  server secret. The optional reporter email is stored as given and shown only to admins.
+- **Dedupe.** `UNIQUE (host, code, ip_hash, report_day)` decides, not a check-then-insert, so concurrent
+  duplicates are safe: the loser's `IntegrityError` is caught and it still gets 202. Different links, or the
+  same link on another day, are separate reports.
+- **Rate limit.** `REPORT_RATE_LIMIT_PER_HOUR` (default 10) per network bucket, charged on every call
+  including dropped ones.
+- **Admins and the 2FA gate.** Admin rights are decided live from the current `ADMIN_EMAILS` (listed, and
+  verified where verification is required), never from the stored `users.is_admin`: removing an address
+  revokes access on the next request. Admin endpoints also require `totp_enabled_at`, because an admin
+  session can take down anyone's links and a stolen password alone must not be enough. A first admin
+  enables 2FA in Settings (no email needed), then uses the queue; the page links to Settings when it gets
+  the 2FA `403`. Set `ADMIN_EMAILS` identically in Preview and Production (they share one database).
+- **Disabling.** Sets `links.disabled_at` / `disabled_reason`, not `flagged_at`: the daily threat rescan
+  mirrors the feeds and would clear a flag it did not set (a test pins that it neither sets nor clears
+  `disabled_at`). Open reports of the link become `actioned`. Visitors get the 403 "disabled by a moderator"
+  page (no reason shown); the owner gets an email with the reason and "contact the operator to appeal"
+  (HTML-escaped, sent in the background, a failed send never changes the response). Editing the URL never
+  clears a disable and owners have no endpoint to re-enable. Owners see a "Disabled by moderator" badge.
+- **Cache.** The disabled state is folded into the cache entry's existing flagged bit (`f`), so the Go
+  redirector needs no change. Disable and enable rewrite the entry immediately with `set`
+  (`resolve.cache_link`), so a live redirect flips to the 403 page at once with both the Redis and the
+  in-process cache. See the [M8 rollout notes](#m8-rollout-notes) for the caveat while production still runs
+  M7 code, and `reserve_use` / unlock, which re-check `disabled_at` in SQL instead of trusting the cache.
+- **Report links.** The 403 page and the password page link to `{BASE_URL}/app/report?url=<short url>`,
+  built from `BASE_URL` and not the request host, because the SPA is not served on custom domains.
+## Logs and metrics (E)
+
+Code: `backend/app/logs.py` (formatter, redaction), `observability.py` (middleware, hooks),
+`metrics.py` (Prometheus). Tests: `test_logging.py`, `test_request_id.py`, `test_metrics.py`,
+and the Go side in `redirector/handler_test.go`.
+
+### Logs
+
+Logs are JSON, one object per line, on stdout (Docker's log driver and Vercel's log drain both
+read that; `LOG_LEVEL` sets the level of our own loggers, third-party libraries stay at
+WARNING). Every request writes exactly one access line, from a pure-ASGI middleware (not
+`BaseHTTPMiddleware`, which runs the app in a second task and breaks `BackgroundTasks`, which
+the click write and the emails use).
+
+```json
+{"ts":"2026-12-08T10:15:02.113Z","level":"INFO","logger":"shrt.access","msg":"request","request_id":"3f2a9c...","method":"GET","route":"/{code}","code":"promo","status":302,"duration_ms":1.84,"outcome":"hit"}
+```
+
+| Field | Meaning |
+|---|---|
+| `ts`, `level`, `logger`, `msg` | UTC timestamp (ms), level, logger name, message |
+| `request_id` | see below; also on every other log line written during the request |
+| `method`, `route` | HTTP method and the route **template** (`/api/v1/links/{code}`, `unmatched` for no route), never the raw path |
+| `code` | the short code, on redirect requests only (it is in every short URL, so not a secret) |
+| `status`, `duration_ms` | response status and wall time (a status of 500 if the app raised) |
+| `user_id`, `api_key_id` | who made the request, when authenticated (omitted otherwise) |
+| `outcome` | redirect requests only: `hit` (served from the cache), `miss` (DB fallback), `404`, `410`, `403` (flagged or disabled), `unlock` (password accepted) |
+
+`/healthz` and `/metrics` lines are DEBUG so probes do not drown the log; 5xx lines are ERROR.
+Exceptions add `exc_type` and `exc` (the traceback text: no local variables).
+
+### Request IDs
+
+Order: `x-vercel-id` (only when running on Vercel, where the edge sets it), else a valid
+incoming `X-Request-ID`, else a generated one (`uuid4().hex`). Valid means
+`^[A-Za-z0-9._-]{8,64}$`: the ID goes into a response header and every log line, so anything
+else (spaces, quotes, newlines, long values) is replaced, which stops log injection. The same
+pattern is used by nginx (`frontend/nginx.conf` replaces a bad client value with its own
+`$request_id`), by Python and by Go, and `testdata/request_id_vectors.json` pins the three
+together (the same trick as the other shared vectors). The ID is echoed in the `X-Request-ID`
+response header, and a 5xx body is `{"detail": "internal server error", "request_id": "..."}`
+(also for an `HTTPException` with a 5xx status): a user can quote the ID and you can grep the
+log for it. The exception text goes to the log, never to the client.
+
+The Go redirector uses the same rules, forwards the ID to the API and puts it on the 302s it
+serves itself, and adds `request_id` to its existing warn / error lines ("click write failed",
+"redis read failed", "proxy to API failed"). It deliberately has no per-request log line (that
+would add cost to the hot path), so one ID finds a request in nginx, the redirector's problem
+lines and Python's access line.
+
+### What is never logged
+
+Passwords, tokens (email verification / reset, API keys), cookies, `Authorization` headers,
+query strings and full destination URLs (a URL is logged as its host, `logs.log_host`). Two
+lines of defence:
+
+1. **By construction.** The access line has a fixed list of fields and never sees headers,
+   bodies or query strings; the app logs ids, hosts and error *types*.
+2. **A filter on the output handler** (`RedactingFilter`) masks the *values* of keys named like
+   `password`, `token`, `secret`, `authorization`, `cookie`, `api_key`, `key_hash`, `code_hash`
+   (`api_key_id` is an integer id and stays), and scrubs secret-shaped text in messages and
+   tracebacks: API keys (`shrt_<8 hex>_<secret>`), `Bearer ...`, JWTs, `token=...` /
+   `password=...` pairs, and any `http(s)://` URL down to its host.
+
+`tests/test_logging.py::test_no_secret_reaches_the_logs` drives real flows (register, login,
+creating a link with a password, unlock, redirect, an `Authorization` header on a rejected
+request, emails through the console and a recording sender) with every `shrt` / `app` log
+level at DEBUG, and fails if any password, token, cookie, header value, API key or destination
+path / query appears in a captured record or in the JSON output. It looks at the *original*
+records, so it catches the app logging a secret even though the handler would mask it. A
+negative control logs a key on purpose and checks that the same assertion fails. Adding a flow
+is one entry in its `FLOWS` list.
+
+Do not raise the **root** logger (or `sqlalchemy.engine`) to DEBUG on production data: SQLAlchemy /
+aiosqlite then log every statement with its bound parameters, which are not redacted by
+construction. The default leaves them at WARNING.
+
+### Metrics (`/metrics`, Docker only)
+
+Enabled only when `METRICS_TOKEN` is set. Requests need `Authorization: Bearer <token>`
+(compared with `hmac.compare_digest`; 401 otherwise). Without the token the route does not
+exist, and it never appears in the OpenAPI schema. nginx forwards `/metrics` to the API, so
+scrape the `api` service directly on the compose network and do not rely on the public path.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `shrt_http_request_duration_seconds` | histogram | `method`, `route` (template), `status_class` |
+| `shrt_redirects_total` | counter | `outcome`: hit, miss, 404, 410, 403, unlock |
+| `shrt_cache_lookups_total` | counter | `result`: hit, miss |
+| `shrt_click_flush_batch_size`, `shrt_click_flush_lag_seconds` | histograms | none |
+| `shrt_threat_scan_total` | counter | `result`: runs, partial, scanned, flagged, unflagged, errors |
+| `shrt_email_send_failures_total` | counter | `kind` (the fixed email kinds) |
+| `shrt_rate_limit_rejections_total` | counter | `limiter`: links, auth, email, report |
+
+Only counters and histograms: a gauge does not add up across workers without extra
+configuration, a sum of per-worker counters does. Ratios and quantiles are PromQL, for example
+the cache hit ratio
+`rate(shrt_cache_lookups_total{result="hit"}[5m]) / rate(shrt_cache_lookups_total[5m])` and
+`histogram_quantile(0.95, sum by (le, route) (rate(shrt_http_request_duration_seconds_bucket[5m])))`.
+Label values are bounded (route templates, a method clamped to the known set, fixed enums),
+never a raw path or user input.
+
+**Why Vercel relies on logs.** Vercel runs many short-lived instances: a counter lives in one
+of them, is reset whenever it is discarded, and a scrape would hit a random one. Per-instance
+counters are meaningless there, so `/metrics` is never registered on Vercel (the app logs one
+INFO line saying so). The access lines carry the same information (route, status, duration,
+outcome) and are collected by Vercel's log drain: count and aggregate those instead.
+
+**Multiprocess mode (Docker).** The 4 uvicorn workers are separate processes, so each would
+have its own counters. `prometheus_client` multiprocess mode makes each worker write its own
+files into `PROMETHEUS_MULTIPROC_DIR` (`/tmp/prometheus`, set in `backend/Dockerfile`), and
+`/metrics` merges them. Three caveats:
+
+- The variable must be set **before** `prometheus_client` is first imported (it picks the
+  storage then), which is why the Dockerfile sets it as `ENV`. The metric objects are only
+  created when `METRICS_TOKEN` is set, so a deployment without it creates no files.
+- The container start command first deletes and recreates the directory: files from the
+  previous run (a `docker restart` keeps `/tmp`) would otherwise be added to the new counters.
+- uvicorn has no hook for a dead worker (gunicorn has `child_exit`), so the files of a
+  restarted worker are not marked dead. That is safe because only counters and histograms are
+  used: their totals must keep including the dead worker's counts.
+
+Compose scrape example (Prometheus in the same compose project; put the token in a file):
+
+```yaml
+# prometheus.yml
+scrape_configs:
+  - job_name: shrt-api
+    metrics_path: /metrics
+    authorization: { type: Bearer, credentials_file: /etc/prometheus/metrics_token }
+    static_configs:
+      - targets: ["api:8000"]
+```
+
+Checked with a real `uvicorn --workers 4` and `PROMETHEUS_MULTIPROC_DIR` set: 50 requests
+spread over the 4 workers came back as one set of totals in a single `/metrics` response (4
+counter and 4 histogram files). In the automated tests two real OS processes write into a
+temporary directory and the merged totals are checked.
+
+## Rate limiting (BF23)
+
+- **Per key and per user:** a call made with an API key must pass both the key's own bucket and its owner's user bucket, so several keys never multiply a user's budget (and Safe Browsing quota spend); a runaway key is still throttled on its own.
+- **`Retry-After`:** every API `429` carries it, in whole seconds (the limiter's window: 60 for most, 3600 for the email and report limits). The CLI prints it.
+- **Which limiter protects what:** `RATE_LIMIT_PER_MINUTE` (per user: create, bulk, edit, delete) and `LOGIN_RATE_LIMIT_PER_MINUTE` (login/register per IP and per email, and unlock attempts per client network and link; the hourly email/report limits use the same classes with a 3600 s window). All use a 60 s sliding window unless stated.
+- **Redis (production, Vercel):** `RedisRateLimiter` is an exact sliding window: one sorted set per key under `rl2:<key>`, updated by one atomic Lua script that uses Redis' own `TIME`. A client can no longer get about twice the limit by straddling a window boundary. Rejected calls are not recorded.
+- **No Redis (dev, single process):** `MemoryRateLimiter` keeps state per process and is bounded: empty keys are deleted, a sweep drops expired keys every 1024 calls, and above `max_keys` (100 000) the least recently used key is evicted. Keys are attacker-chosen (IPs, emails), so unbounded state would be a memory DoS. Trade-off: during a flood of distinct keys a quiet, limited client can be evicted and get a fresh budget.
+- **Rollout note (`rl2:` prefix):** M7 code writes `rl:<key>:<n>` counters; M8 writes `rl2:<key>`. During a deploy (or while preview and production share Redis) the two versions count separately, so for one window a client may get both budgets. The old keys expire on their own.
+- Tests that run the Redis limiter need `lupa` (dev dependency) so fakeredis can run Lua.
+
+## Command-line tool (C)
+
+`shrt` is a single static binary (Go, module `cli/`) for scripts and terminals. It talks to the
+public API with an [API key](#api-keys-b) (`Authorization: Bearer`), never with the browser cookie,
+so it sends no CSRF header and keeps no session.
+
+**Install.** Download the archive for your platform from the GitHub release tagged `cli/vX.Y.Z`
+(linux, darwin, windows; amd64, arm64), check it against `SHA256SUMS`, and put `shrt` on your PATH.
+Or build from source: `cd cli && go build -o shrt .` (Go 1.24+). The release workflow
+(`.github/workflows/cli-release.yml`) runs on a pushed `cli/v*` tag, tests, cross-compiles with
+`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=X.Y.Z"`, and publishes the
+archives plus `SHA256SUMS` with a fixed plain release note.
+
+**Log in.** Create a key in Settings -> API keys (it needs `links:read` at least: `auth login`
+verifies the key with `GET /api/v1/links?limit=1`; `links:write` for create/edit/delete/bulk,
+`stats:read` for stats). Then:
+
+```bash
+shrt auth login --base-url https://sho.rt     # hidden prompt, nothing is echoed
+pass show shrt | shrt auth login               # or pipe the key on stdin (CI, password managers)
+```
+
+The key is **never** accepted as an argument or flag: argv ends up in shell history and in `ps`
+output. If the base URL is plain `http://` to a host that is not loopback (`localhost`, `127.0.0.1`,
+`::1`), every command prints `warning: sending the API key to <host> over plain HTTP; use an https://
+base URL` to stderr first, because the key would cross the network readable. It only warns (a local
+setup behind a trusted network is legitimate) and never prints the key. An invalid key is not saved. `shrt auth logout` removes the key from the config file (the
+key stays valid on the server until you revoke it in Settings).
+
+**Commands.**
+
+| Command | What it does | API call |
+|---|---|---|
+| `auth login` / `auth logout` | save / forget the key | `GET /links?limit=1` (verify) |
+| `create URL [--alias A] [--expires-in DAYS] [--max-clicks N] [--domain ID] [--password-stdin]` | shorten a URL | `POST /links` |
+| `list [--limit N] [--offset N]` | your links, newest first | `GET /links` |
+| `info CODE` | one link | `GET /links/{code}` |
+| `edit CODE [--url U] [--expires-at RFC3339 \| --no-expiry] [--max-clicks N \| --no-max-clicks] [--password-stdin \| --remove-password]` | change a link (only the named fields are sent; `--no-*` send an explicit `null`) | `PATCH /links/{code}` |
+| `delete CODE` | delete a link (no prompt: it is a scripting tool) | `DELETE /links/{code}` |
+| `stats CODE [--days 7\|30\|90]` | human clicks, by day, referrers, devices, browsers, OS, sources | `GET /links/{code}/stats` |
+| `qr CODE --out FILE [--size N] [--format svg\|png]` | write the QR code (format from the extension by default; `--out -` for stdout) | `GET /links/{code}/qr` |
+| `bulk FILE.csv` | create many links | `POST /links/bulk` (batches of 100) |
+| `export [--out FILE]` | all your links as CSV (stdout by default, also with `--json`) | `GET /links/export.csv` |
+| `version`, `help` | | |
+
+Every link command also takes `--domain ID` (sent as `?domain_id=`), needed only when the same code
+exists on several of your domains (the API answers 409 otherwise); `create --domain` and `bulk`'s
+`domain_id` column choose the domain of a new link. Flags may come before or after the arguments.
+
+```bash
+shrt create https://example.com/some/long/path --alias launch --expires-in 30
+# code        launch
+# short url   https://sho.rt/launch
+# ...
+printf '%s\n' "$PASSWORD" | shrt create https://example.com/private --password-stdin --max-clicks 1
+shrt list --limit 5
+shrt --json info launch | jq .clicks
+shrt stats launch --days 30
+shrt qr launch --out launch.png --size 512
+shrt export --out links.csv
+```
+
+**Bulk CSV.** A header row is required; columns (any order): `url` (required), `alias`,
+`expires_in_days`, `max_clicks`, `domain_id`, `password`. Empty cells are omitted. A bad row (no URL,
+non-numeric or non-positive number, too many fields) is reported with its line number and skipped
+locally; the good rows are still sent, and a row the server rejects (taken alias, 422) is reported
+the same way. `bulk` exits 6 if any row failed. Example: `url,alias,max_clicks` /
+`https://a.example,a-one,5`.
+
+**`--domain` takes the numeric domain id.** A key cannot call `/domains` (keys never get domain
+access), so the CLI cannot resolve a hostname to an id. Ways to find an id: `shrt list --json` /
+`shrt info CODE --json` print `domain_id` and `domain` for every link you already have on that
+domain, and the primary domain is the one in your existing links. **Known limitation:** the web UI
+does not display domain ids anywhere (its Domains page shows hostnames and DNS records only, and the
+Bulk page picks by hostname), so a custom domain with no links yet has no easy way to learn its id
+from the UI; call `GET /api/v1/domains` with a browser session (the id is in each item) or create
+the first link in the UI.
+
+**Output.** Tables and `key: value` blocks by default. With `--json` stdout is the server's own JSON
+object (new API fields appear without a CLI release; `bulk` prints a per-line report) and errors are
+a JSON object on stderr: `{"error": {"detail": "...", "status": 404, "exit_code": 4}}`
+(`retry_after` too on a 429). Results go to stdout, messages and errors to stderr, so
+`shrt ... | jq` is safe.
+
+**Exit codes.**
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | generic: network failure, 5xx, unexpected response |
+| 2 | usage: bad flag or argument, no base URL (caught before any request) |
+| 3 | auth: 401/403 from the server, or no key configured |
+| 4 | not found (404) |
+| 5 | rate limited (429); `Retry-After` is printed when the server sends it |
+| 6 | validation: 400, 409, 422, or any `bulk` row failed |
+
+**Config.** `$XDG_CONFIG_HOME/shrt/config.json` (else the OS default: `~/.config/shrt/` on Linux,
+`%AppData%\shrt\` on Windows), file mode `0600` in a `0700` directory, written atomically (a
+temp file created `0600`, then renamed). Contents: `{"api_key": "...", "base_url": "..."}`.
+Precedence: `--base-url` > `SHRT_BASE_URL` > file, and `SHRT_API_KEY` > file. The key is never
+printed; anything key-shaped in an error message is masked to `shrt_<prefix>_***`.
+
+**Dependencies, and why not cobra.** The module uses the standard library (`flag` with one
+`FlagSet` per subcommand and a small dispatcher) plus **one** extra package,
+`golang.org/x/term`, solely to read the key from a terminal without echo. Reading a hidden
+password is the one thing the standard library cannot do portably (it needs `termios` on Unix and
+console modes on Windows), and `x/term` is the Go team's own, tiny, widely audited package for
+exactly that (it pulls in `x/sys`). Cobra would add a framework and a tree of transitive
+dependencies to supply what about a dozen commands with a handful of flags need from `flag`:
+parsing, per-command help and usage errors. A smaller dependency set also means a smaller
+supply-chain surface for a tool that holds a credential. The cost is that we parse flags
+interleaved with positionals ourselves (a 20-line helper, `parseArgs`), and there are no shell
+completions.
+
+**Tests.** `cd cli && go vet ./... && go test ./...` runs about 50 tests against an `httptest`
+server with a private config directory and environment: method, path, `Authorization: Bearer`, the
+absence of cookie and CSRF headers, request body shapes, table vs `--json` output, the exit code for
+each status, config modes and env overrides, the key being read only from stdin or the prompt,
+`--password-stdin`, bulk parsing (BOM, quotes, bad rows, 100-row batches), and `qr`/`export` writing
+files. CI runs them in the `cli` job and `scripts/run_tests.sh` writes `results/cli-go-test.json`.
+
+## M8 rollout notes
+
+Read this before promoting M8 to production, especially when a preview and production share a
+database and Redis (the Vercel setup in this repo). The order below is the order to work in.
+
+**1. Merging to `dev` migrates the shared database.** Merging builds a preview, and the Vercel
+build step (`python -m app.vercel_build`) runs `alembic upgrade head` (revision `0007`) on the
+Neon database. Preview and production **share** that database, so production is running M7 code
+against the M8 schema from that moment until M8 is promoted. This is safe because `0007` is
+**additive only**: it adds six nullable / defaulted `users` columns, two nullable `links` columns
+and four new tables (`api_keys`, `user_tokens`, `recovery_codes`, `reports`). Nothing is dropped
+or renamed, and `users.is_admin` has a server default, so the M7 release that is still serving
+traffic keeps inserting users and links unchanged. On PostgreSQL the ALTERs run under
+`SET LOCAL lock_timeout = '3s'`: if a long transaction holds `users` or `links`, the build fails
+fast instead of queueing every request behind the ALTER; just retry the deploy. It backfills
+`email_verified_at = created_at` for every existing user (one `UPDATE`; on a very large `users`
+table batch it by hand first). Rolling the code back to M7 is safe (it ignores every new column
+and table); downgrading the schema is for development only.
+
+**2. Set the environment variables before promoting.**
+- **Vercel (Project Settings, Environment Variables):** `RESEND_API_KEY` and `EMAIL_FROM`, and
+  `ADMIN_EMAILS`, with **the same values in Preview and Production** (admin rights are decided
+  live from the current value, and the two share a database). Optionally `REQUIRE_VERIFIED_EMAIL`
+  (force the rule on or off) and the limits (`RATE_LIMIT_PER_MINUTE`, `LOGIN_RATE_LIMIT_PER_MINUTE`,
+  `EMAIL_RATE_LIMIT_PER_HOUR`, `REPORT_RATE_LIMIT_PER_HOUR`).
+- **Docker only:** `METRICS_TOKEN` (and the same variables through `.env`; compose already forwards
+  them). Nothing is needed on Vercel: `/metrics` is never registered there (per-instance counters
+  are meaningless; use the structured logs), and the path matches the short-code rewrite and
+  answers `404`.
+- **If they are unset:** without `RESEND_API_KEY` **and** `EMAIL_FROM` the console sender only
+  logs one line per message and verification is not enforced, so nobody is locked out (and nobody
+  gets a reset email). Without `ADMIN_EMAILS` there is no admin. Admins must enable 2FA in Settings
+  before the admin area opens (that needs no email).
+
+**3. Verify the sending domain in Resend** (otherwise Resend refuses `EMAIL_FROM`). In the Resend
+dashboard add your domain, then create the DNS records it lists at your DNS provider (Cloudflare
+here). Copy each value exactly from the dashboard; they are generated per domain:
+- the **SPF** `TXT` record and the **MX** record, both on the sending subdomain Resend shows
+  (usually `send`, i.e. `send.<your domain>`);
+- the **DKIM** `TXT` record at `resend._domainkey`;
+- optionally a **DMARC** `TXT` record at `_dmarc` (your own policy; it is not required to verify).
+
+In Cloudflare set the proxy status of these records to **off (DNS only, grey cloud)**: proxying
+would hide the real records from the check (and MX/TXT cannot be proxied anyway). Then press
+*Verify* in Resend and wait until the domain shows as verified; use an `EMAIL_FROM` address on that
+domain, e.g. `Shrt <no-reply@example.com>`.
+
+**4. Until M8 is promoted, production still runs M7 code** against the migrated database, which
+knows nothing about moderation, 2FA or session invalidation:
+- M7 never reads `links.disabled_at`. On a cache miss it re-reads the link and fills the
+  entry with `f=0`, and its cache refresh after a preview or rescan writes `f` from
+  `flagged_at` only. So a link **disabled through a preview is still redirected by production**
+  until promotion, and entries M7 refills stay `f=0` until the TTL (`CACHE_TTL_SECONDS`) or the
+  next M8 write.
+- **The `l2:` cache caveat (owner edits through the OLD code).** An owner edit of a moderated
+  link through the old production code rewrites the `l2:` entry with `f=0`, which un-disables it
+  in the cache. After promotion, **re-run *Disable*** on such links (idempotent: it rewrites the
+  entry with `set`), or delete the `l2:*` keys; a stale entry otherwise lasts up to one TTL.
+  M8 never relies on the cache alone for a safety decision: `reserve_use` and the password unlock
+  re-read the row and check `disabled_at` in SQL.
+- M7 ignores `totp_*` and `password_changed_at`: a 2FA-protected account can be logged into
+  with the password alone, and a password change does not log out other sessions there.
+- So **do not moderate from a preview, enable 2FA, or rely on "change password logs me out"
+  against production data before promoting.**
+- **`rl2:` rate-limit keys.** M7 writes `rl:<key>:<n>` counters, M8 writes `rl2:<key>`. While both
+  versions run against one Redis (the switch), they count separately, so for **one window**
+  (about a minute) a client can have both budgets. The old keys expire on their own.
+
+The cache value keeps its shape `{u,e,id,f,p,m}`: a disabled link sets the same `f` bit as a
+threat flag (separate columns, so the rescan cannot undo a moderator), and the Go redirector,
+which proxies every `f` entry to Python, is unchanged.
+
+**5. Optional backfill for users created by M7 between the migration and the promotion.** They
+have `email_verified_at NULL`, which means unverified, with no special case. It only matters once
+verification is required (a real mail sender is configured): they see the banner and can use
+"resend". With no sender nothing is required, so nobody is locked out. If you trust them, mark
+them verified:
+`UPDATE users SET email_verified_at = created_at WHERE email_verified_at IS NULL AND
+created_at < '<promotion time>';` (not run automatically: it is a trust decision, and it is
+documented here, not executed by any code).
+
+**6. Accepted trade-offs.**
+- **Forgot-password budget (F7).** Anyone can use up an address's forgot-password budget (5 per
+  hour). That is the deliberate cost of the mail-bomb guard.
+
+**7. The alias `metrics` is now reserved** (nginx routes `/metrics` to the API like `/docs`).
+An existing link with that code would be unreachable in the Docker deployment. Check first:
+`SELECT 1 FROM links WHERE code = 'metrics';`
+
+**8. `SECRET_KEY` rotation** now has more consequences: all sessions and 2FA-pending cookies
+stop verifying, stored TOTP secrets can no longer be decrypted (2FA then fails closed; a user
+can sign in with a recovery code, which is hashed independently, and turn 2FA off and on
+again) and the per-day report de-duplication restarts.
+
+**9. CORS is unchanged on purpose:** `allow_headers` lists only `Content-Type` and
+`X-Requested-With`, so a browser on another origin cannot send `Authorization`. API keys are
+for the CLI and servers, not for browser JavaScript.
 
 ## Using the app
 
@@ -544,6 +1215,9 @@ Top-level rewrites reproduce the nginx routing; the first match wins:
 | `SAFE_BROWSING_API_KEY` | optional | Google Safe Browsing v4 Lookup API (non-commercial use only) |
 | `VERCEL_API_TOKEN` | for custom domains | access token for the account/team that owns the project (it can manage the project's domains); switches on auto-attach, see below. `VERCEL_PROJECT_ID` is set by Vercel automatically |
 | `VERCEL_TEAM_ID` | team-owned project | `team_…`, sent as `?teamId=`; without it verification fails with `502` |
+| `RESEND_API_KEY` | for email (M8) | real email for verification, reset and notices; without it the console sender is used and verification is not required. See [M8 rollout notes](#m8-rollout-notes) and the [config table](#configuration-backend-env-vars) |
+| `EMAIL_FROM` | with `RESEND_API_KEY` | an address on your Resend-verified domain, e.g. `Shrt <no-reply@example.com>`. See [M8 rollout notes](#m8-rollout-notes) |
+| `ADMIN_EMAILS` | for moderation (M8) | comma-separated; set it the **same** in Preview and Production. See [M8 rollout notes](#m8-rollout-notes) |
 
 What changes automatically when `VERCEL` is set (each can be overridden with its env var):
 
@@ -661,18 +1335,21 @@ branch.
 | `BASE_URL` | `http://localhost:8000` | used to build `short_url`; its host is the primary domain (redirects only resolve on it and on verified custom domains) |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list of explicit origins (`*` rejected: credentials are allowed) |
 | `CODE_LENGTH` | `7` | base62 → 3.5×10¹² codes |
-| `RATE_LIMIT_PER_MINUTE` | `30` | link creations per user (shared across workers via Redis) |
-| `SECRET_KEY` | random (dev only, logs a warning) | signs session JWTs; **required** by docker compose. Set the same value on every worker |
+| `MAX_URL_LENGTH` | `2048` | longest accepted target URL |
+| `CACHE_TTL_SECONDS` | `3600` | link cache entry lifetime (also bounds how long another instance can serve a stale entry) |
+| `CACHE_MAX_ITEMS` | `10000` | size of the in-process LRU cache (used without `REDIS_URL`) |
+| `RATE_LIMIT_PER_MINUTE` | `30` | per user: link create / bulk / edit and domain and key creation (shared across workers via Redis). API-key calls are charged to the key's bucket **and** the owner's, so the total per user stays within this budget |
+| `SECRET_KEY` | random (dev only, logs a warning) | signs session JWTs and (via HKDF) encrypts TOTP seeds, signs the 2FA-pending cookie and keys the report IP hash; **required** by docker compose. Set the same value on every worker and every deployment sharing the database |
 | `SESSION_DAYS` | `7` | session cookie / JWT lifetime |
 | `COOKIE_SECURE` | `true` | `Secure` flag on the session cookie; set `false` only for plain-HTTP dev on a non-localhost host |
-| `LOGIN_RATE_LIMIT_PER_MINUTE` | `10` | login and register attempts, per IP and per email |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | `10` | login, register, 2FA and change-password attempts (per IP and per email / user), and password-unlock attempts |
 | `AUTO_CREATE_TABLES` | `true` (`false` on Vercel) | `create_all` on startup (dev/tests); `false` in Docker, where migrations run instead |
 | `RUN_MIGRATIONS_ON_STARTUP` | `true` (`false` on Vercel) | whether `python -m app.init_db` (the Docker entrypoint) migrates; `--force` overrides |
 | `CLICK_MODE` | `buffered` (`direct` on Vercel) | `direct`: each redirect writes its click after the response |
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |
 | `CUSTOM_DOMAIN_TARGET` | `BASE_URL` host | the host custom domains must CNAME to (`cname.vercel-dns.com` on Vercel) |
 | `DNS_TIMEOUT_SECONDS` | `5` | per-lookup timeout for domain verification |
-| `HTTP_TIMEOUT_SECONDS` | `10` | outbound HTTP (threat feeds, Safe Browsing, Vercel API) |
+| `HTTP_TIMEOUT_SECONDS` | `10` | outbound HTTP (threat feeds, Safe Browsing, Vercel API, Resend) |
 | `URLHAUS_AUTH_KEY` | – | abuse.ch Auth-Key; without it the URLhaus feed is skipped |
 | `URLHAUS_FEED_URL` | `https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/urls_recent.txt` | plain-text URL list; `{auth_key}` is replaced by the key; must be `https` (redirects too) |
 | `SAFE_BROWSING_API_KEY` | – | Google Safe Browsing v4 Lookup API; unset = not used |
@@ -681,3 +1358,14 @@ branch.
 | `VERCEL_API_TOKEN` | – | attach verified custom domains to the Vercel project (with `VERCEL_PROJECT_ID`); never logged |
 | `VERCEL_PROJECT_ID` | set by Vercel | the project to attach domains to (`prj_…`); set it by hand only for the backfill CLI |
 | `VERCEL_TEAM_ID` | – | for team-owned projects (`?teamId=`) |
+| `RESEND_API_KEY` | – | Resend API key. With `EMAIL_FROM` it turns real email on (verification, password reset, notices); without either, a console sender logs one line per message (kind, recipient domain, subject) and nothing is delivered. Never logged |
+| `EMAIL_FROM` | – | From address, e.g. `Shrt <no-reply@example.com>`. A key without it logs a warning and falls back to the console sender |
+| `REQUIRE_VERIFIED_EMAIL` | auto | unset: verification is required only when a real sender is configured (so a deployment that cannot send mail never locks users out). `true` / `false` forces it |
+| `LOG_EMAIL_BODIES` | `false` | development only: the console sender then logs full message text, including working verify / reset links |
+| `EMAIL_RATE_LIMIT_PER_HOUR` | `5` | forgot-password and resend-verification, per IP and per email / user |
+| `REPORT_RATE_LIMIT_PER_HOUR` | `10` | public abuse reports per client network |
+| `ADMIN_EMAILS` | – | comma-separated, case-insensitive. Admin rights are decided **live on every request** from the current value (`backend/app/admins.py`): the address must be listed, verified where verification is required, and the admin area also needs 2FA. Nothing is written to `users.is_admin` any more, so removing an address revokes access at once. Set it the same in Preview and Production (they share one database) |
+| `METRICS_TOKEN` | – | set to expose Prometheus `/metrics` behind `Authorization: Bearer <token>`; never registered on Vercel |
+| `LOG_LEVEL` | `INFO` | log level of the structured JSON logs |
+| `TOTP_ISSUER` | `urlShortener` | the label an authenticator app shows for the account |
+| `VERCEL`, `VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL` | set by Vercel | read-only system variables: they switch on the serverless defaults above and let preview hosts serve the primary domain's redirects. Do not set them yourself |

@@ -170,10 +170,17 @@ counted). 261 backend and 80 frontend tests passing; ruff, oxlint and build clea
 
 ## Vercel — intermittent backend failure (verification run, 2026-12-02)
 
-- Test: unknown — one full `pytest -q` run after commit ccadb45 reported `1 failed, 260 passed`; the run only printed the summary line, so the test name was not captured.
-- Error: not captured.
-- Root cause: not found. 13 further full-suite runs and 25 runs of the timing-sensitive files (test_vercel, test_clicks, test_analytics, test_edit_delete) all passed. Likely a timing-dependent test (click flush / background task).
-- Status: UNRESOLVED (flaky, rare). Next time it appears, capture with `pytest -rf`.
+- Test: unknown at the time. One full `pytest -q` run after commit ccadb45 reported `1 failed, 260 passed`; only the summary line was printed, so the name was lost.
+- Root cause (found in M8 bug fix 1, by reproduction): environment leak. The run happened during the Vercel verification (local `vercel build`, temporary PostgreSQL), when the shell exported Vercel/Neon variables. Several tests build `Settings(...)` directly (not through `make_settings`), and `Settings` also reads the process environment and `.env`, so:
+  - `DATABASE_URL_UNPOOLED` (or `POSTGRES_URL_NON_POOLING`) set -> `tests/test_vercel.py::test_migration_url_prefers_unpooled` fails (`assert 'postgres://u...localhost:5432/x' == 'postgres://n...'`), exactly 1 failure, rest green;
+  - `VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL` set -> `test_vercel.py::test_vercel_env_vars` fails, exactly 1 failure;
+  - `VERCEL=1` (or `CLICK_MODE`, `AUTO_CREATE_TABLES`...) set -> 60 failed + 245 errors (no tables created, direct click mode).
+  Not leaking (full suite green): `DATABASE_URL`, `REDIS_URL`, `BASE_URL`, `SECRET_KEY`.
+- Ruled out: UTC midnight (the failing run was ~18:00 UTC, 23:30 IST); click flush / background tasks (ASGITransport waits for them); timing: on a clean environment 52 targeted runs (8 timing-sensitive files, 4 in parallel), 20 full-suite runs and, after the fix, 10 full-suite runs pinned to one core with 3 CPU burners were all green. Reproduced only through the environment (one full run per variable set: `DATABASE_URL_UNPOOLED` 1 failed, `VERCEL_URL`+`VERCEL_PROJECT_PRODUCTION_URL` 1 failed, `VERCEL=1` or `CLICK_MODE`/`AUTO_CREATE_TABLES` 60 failed + 245 errors; `DATABASE_URL`, `REDIS_URL`, `BASE_URL`, `SECRET_KEY` harmless).
+- Fix: `tests/conftest.py` autouse fixture `_hermetic_settings_env` removes every Settings variable (and the Vercel/Neon aliases) from the environment and disables `.env` for each test. Regression test `tests/test_hermetic_env.py` exports the hostile variables and checks `Settings()` ignores them.
+- After the fix: with all of those variables plus a `backend/.env` (VERCEL=1, CODE_LENGTH=3) present, the full suite passes (742 tests); 10 stressed runs green.
+- Instrumentation: `scripts/run_tests.sh` now passes `-rf`, so a failure names its test even if only the summary is kept.
+- Status: RESOLVED (M8 bug fix 1); was not a timing flake.
 
 ## UI redesign — sidebar layout, dashboard stats
 
@@ -472,3 +479,336 @@ Test failures while adding the regression tests (`tests/test_m7_review_fixes.py`
     tombstone, the flagged entry) instead of deleting the key; that is the fix for finding 1.
   - Fix: assert the cached entry IS the new state, which is a stronger check than "gone".
     The other host's key staying untouched is still asserted.
+
+## M8: CHECKLIST clean-up
+
+Bug fix 4: stale items in CHECKLIST.md after PR #1 merged into `dev` (`51a7bef`). Checked each
+against the code and DEVLOG; no code changed.
+- `/apple` check (M7 C): ticked, verified in the compose smoke (`/apple` → 404 JSON from the API).
+- `optional_user` (M1a): does not exist; only `current_user` is in `main.py`. Wording corrected.
+- "PR into `dev`": ticked, merged as PR #1.
+- Email: Google SMTP → Resend, marked (M8). VPS and Caddy stay open.
+
+## M8 foundation — migration 0007, access.py, email, hooks
+
+Spec: `plan.md` section (a). Everything the feature agents need exists, with behaviour of the
+existing flows unchanged.
+
+Decisions:
+- The account flags are on `MeOut` (`/auth/me`), not `UserOut` (plan A.6 changed). See "Failures".
+- `click_flush` is called once, from `clicks.write_batch` (after the commit), not also from
+  `write_click`: `write_click` is a batch of one and calls `write_batch`, so a second call
+  would count every direct-mode click twice.
+- `verification.py` imports `Principal` only under `TYPE_CHECKING` (access.py imports it).
+- A blank `LOG_EMAIL_BODIES` (compose `${X:-}`) means off; the compose default is `false`.
+- Migration proven on PostgreSQL 16 in a throwaway cluster (0005 → 0006 → 0007 with users
+  present: backfill equal to `created_at`, M7-style INSERTs succeed with NULL
+  `email_verified_at`, model/migration diff `[]`, downgrade to 0006 and upgrade back).
+- nginx: `map` is legal because the file is installed as `conf.d/default.conf`, which nginx
+  includes inside `http {}`. `nginx -t` passes on `nginx:1.29-alpine` (the image the web
+  Dockerfile uses) and a live run shows a valid client `X-Request-ID` forwarded unchanged
+  and an invalid or missing one replaced.
+
+Failures (recorded before fixing):
+- `tests/test_migrations.py::test_init_db_stamps_head_for_current_dev_db` failed after the
+  `init_db` change with `no such column: email_verified_at` from 0007's backfill.
+  - Root cause: expected drift. The test's fake `users` table had only `id`, which is now an
+    M7 shape (no sentinel), so `migrate` correctly stamped `0006` and ran 0007 against a
+    table that was not real.
+  - Fix: give the fake `users` the `email_verified_at` column (what a current M8 create_all
+    DB has), and add the M7 case as its own test.
+- `tests/test_auth.py::test_register_ok_sets_cookie_and_normalizes_email` failed with the new
+  `UserOut` fields (`email_verified`, `totp_enabled`, `is_admin`, `verification_required`).
+  - Root cause: the test pins the exact key set of the register response
+    (`{"id","email","created_at"}`).
+  - Fix: `UserOut` keeps its M7 shape for register and login (backward compatibility). The
+    four account flags moved to `MeOut(UserOut)`, returned by `GET /auth/me` (`schemas.me_out`),
+    which the SPA already calls on load. test_auth.py is untouched.
+- Frontend foundation: `src/App.test.tsx` "sidebar shell" failed after the Settings nav link
+  was added.
+  - Root cause: the test pins the nav to exactly Links, Bulk and Domains (labels and hrefs).
+  - Fix: the expected lists now include Settings. The Admin link is covered separately in
+    `src/M8Routes.test.tsx`: it shows only for admins.
+
+## M8 A — account security
+
+### Failure 1: `test_concurrent_submissions_of_one_code_succeed_once`
+
+- Error: `sqlite3.OperationalError: database is locked` on the replay-guard
+  `UPDATE users SET totp_last_step=? ... WHERE totp_last_step IS NULL OR totp_last_step < ?`.
+- Root cause: a test bug, not a production bug. Each concurrent attempt first did
+  `s.get(User, 1)` and then the UPDATE in the SAME SQLite transaction. SQLite refuses to
+  upgrade a read transaction to a write one while another writer is active (it answers
+  SQLITE_BUSY immediately to avoid a deadlock). Production code runs the UPDATE as the first
+  statement of its transaction, and Postgres row locks would simply serialise the writers.
+- Fix: load the user once, outside the race, and give every attempt a fresh session whose first
+  statement is the guarded UPDATE.
+
+### Failure 2 (merge, lead): 4 tests in `SecuritySection.test.tsx` after merging A onto B
+
+- Tests: change password → "checks the new password locally", "shows a wrong current password
+  without logging out"; two-factor → "keeps 2FA off and shows the error on a wrong code", "shows
+  a wrong password or code on disable". Each passed on A's branch alone.
+- Error: `Found multiple elements with the role "alert"`, plus `unmocked request: GET /api/v1/keys`.
+- Root cause: an interaction between the two branches, not a bug in either. A's tests render the
+  whole `/app/settings` page; after the merge that page also mounts B's `ApiKeysSection`, which
+  loads `GET /api/v1/keys`. The tests did not mock that call, so the keys section showed its own
+  error alert next to the one the test was checking.
+- Fix: `mockApi` answers `GET /api/v1/keys` with an empty list by default (like the existing
+  `/auth/me` default), so any test that renders the Settings page gets a quiet keys section.
+  Tests that care about keys still override it.
+
+### Notes (no failures)
+
+- `ensure_verified` has one fixed message ("verify your email address to create links, domains
+  or API keys") instead of one per call site: its signature carries no action and `access.py`
+  (not owned by A) calls it.
+- `UserOut` keeps its M7 shape; the SPA reads the account flags from `/me` after login, register
+  and the MFA step (`auth.tsx`). `useAuth.ts` (the context type) changed with it: `login` now
+  resolves to `null` when a second step is needed, and `refresh` / `loginMfa` were added.
+- The forgot-password background task catches and logs its own failures instead of reusing
+  `email.send_in_background`: it needs a database session and the send in one task.
+
+## M8 B
+
+### Failure 1: first Bearer request crashed with `TypeError: can't compare offset-naive and offset-aware datetimes`
+
+- **Symptom:** every Bearer request that wrote `last_used_at` raised inside `require_link_scope`
+  (11 backend tests failed).
+- **Root cause:** `session.execute(update(ApiKey).where(... last_used_at <= cutoff))` is an
+  ORM-enabled UPDATE, whose default `synchronize_session="auto"` first tries to evaluate the
+  WHERE clause in Python against the `ApiKey` already loaded in the session. SQLite returns
+  that row's datetimes naive, while `cutoff` is aware, so the Python-side comparison blows up.
+  The SQL itself was fine.
+- **Fix:** `.execution_options(synchronize_session=False)`. The in-memory object is not read
+  again after the write, and the database performs the comparison (that is the point of the
+  conditional UPDATE).
+
+### Failure 2 (test bug): second user could not create the shared fixture link
+
+- **Symptom:** `409 alias already taken` in `setup()` of `test_bearer_auth.py` when two users
+  were created in one test.
+- **Root cause:** the helper gave every user the same alias `abc1234`; aliases are globally unique.
+- **Fix:** the helper takes the alias per user; the second user's link gets another code.
+  (Follow-on: `test_key_only_sees_its_owners_links` then expected 0 links for a user who now
+  has one; it asserts the list is exactly that user's own link instead.)
+
+### Failure 3 (merge, lead): `test_unverified_owner_cannot_create_links_with_a_key` after merging A
+
+- **Symptom:** `assert 403 == 201` on `POST /api/v1/keys`, the step that creates the key the
+  test then uses. Passed on B's branch alone.
+- **Root cause:** a stale assumption in the test, not a product bug. B wrote it while
+  `verification.ensure_verified` was still the foundation's no-op, and monkeypatched in a fake
+  policy for the link step only. A made the policy real, and key creation is itself a
+  `verified=True` route, so under `strict_client` an unverified user is now refused one step
+  earlier (correctly: "verify your email address to create links, domains or API keys").
+- **Fix:** the test uses A's real policy instead of the fake: verify the owner, create the key,
+  then clear `email_verified_at` and check the key is refused on `POST /links` with 403. That
+  still proves the point of the test: `verified=True` routes check the key's OWNER.
+
+## M8 C
+
+Both failures were found by the first `go test ./...` run of `cli/` and recorded here before fixing.
+
+### Failure 1: `auth login` with a rejected key lost the "key not saved" context
+
+- **Symptom:** `TestLoginDoesNotSaveAKeyTheServerRejects` expected `key not saved` in stderr, got
+  only `error: invalid or expired API key (HTTP 401)`.
+- **Root cause:** `login` wraps the API error (`fmt.Errorf("key not saved: %w", err)`), but
+  `fail()` used `errors.As` to dig out the `*APIError` and printed its `Detail`, throwing away
+  every wrapper's text. Any context added by a caller would have been dropped the same way.
+- **Fix:** `APIError.Error()` now returns just the detail, and `fail()` prints `err.Error()`
+  (masked); the status and Retry-After still come from `errors.As` for the `(HTTP n)` suffix
+  and the JSON fields.
+
+### Failure 2 (test bug): bulk chunking test saw empty request bodies
+
+- **Symptom:** `TestBulkChunksAtServerLimit`: exit 6, "250 row(s) failed", although the fake
+  server answered `ok` for every item it was sent.
+- **Root cause:** the test harness records each request with `io.ReadAll(r.Body)` before
+  calling the test's handler, so a handler that decodes the body (to answer once per item)
+  read an empty stream and returned zero results. Product code was fine.
+- **Fix:** the harness puts the bytes back (`r.Body = io.NopCloser(bytes.NewReader(body))`)
+  after recording them.
+
+## M8 D
+
+Public abuse reports and admin moderation. Logic lives in `moderation.py`; `routes_reports.py`
+and `routes_admin.py` are thin. Choices worth remembering:
+- `unlock_page` gained an optional `report_url` argument and its four call sites pass
+  `moderation.report_page_url(...)`, because the page has no settings or request of its own.
+- The 403 page and the unlock page use `BASE_URL` for the report link (the SPA is hidden on custom hosts).
+- `submit_report` closes its read transaction before the INSERT (see the SQLite failure below).
+- `test_threats.test_flagged_redirect_serves_inert_disabled_page` was adjusted for the new anchor.
+
+### Failure: `test_flagged_redirect_serves_inert_disabled_page` (test_threats.py)
+- **Root cause:** the test asserted `"href" not in body` to prove the 403 page offers no way
+  to the target. M8 D adds a "Report this link" anchor to that page (and to the unlock page),
+  so the page legitimately contains one `href`. The invariant the assertion protects ("no link
+  to the destination") is unchanged.
+- **Fix:** the test now asserts the only `href` is the report page on BASE_URL and that the
+  destination text still never appears.
+
+### Failure: `test_concurrent_duplicate_reports_store_one_row_and_both_get_202`
+- **Symptom:** `sqlite3.OperationalError: database is locked` from the report INSERT when
+  five identical reports arrive at once (SQLite only; PostgreSQL gives the unique violation
+  the code expects).
+- **Root cause:** `fix_sqlite_transactions` makes every session transaction an explicit
+  deferred `BEGIN`. `submit_report` first ran two SELECTs (host check, link lookup), which
+  took a SHARED lock, and then INSERTed. Two connections each holding SHARED and both trying
+  to upgrade to RESERVED is a deadlock, so SQLite returns SQLITE_BUSY immediately and the
+  busy timeout never applies. The dedupe constraint was never reached.
+- **Fix:** end the read-only transaction (`await s.rollback()`) after the lookups and before
+  the INSERT, so the write starts a fresh transaction that simply queues behind the other
+  writer; the loser then hits `uq_reports_dedupe`, is caught as `IntegrityError` and still
+  gets 202. Holding no read lock across a write is good practice on PostgreSQL too.
+
+### Failures while writing the D tests (test-side, no app bug)
+- `disable ... idempotent`: the first disable response serialised `disabled_at` as aware
+  (`...Z`), the second as the naive value SQLite returns. Root cause: the route returned the
+  raw attribute. Fix: both responses go through `models.as_utc`.
+- `disable ... redis cache`: the test grepped the raw JSON for `"f":0`; the cache writes
+  `false`/`true`. Root cause: wrong assumption in the test. Fix: parse the JSON.
+- Password-link tests got 404: alias `pw` is below the 3-character minimum, so the link was
+  never created. Fix: alias `pwl`.
+
+### Failure (merge, lead): 22 tests in `test_admin_moderation.py` after merging A and D
+
+- **Symptom:** every test using the `world` fixture failed in setup with
+  `403 "verify your email address to create links, domains or API keys"` on the owner's
+  `POST /api/v1/links`. Passed on D's branch alone.
+- **Root cause:** D was built on the foundation, where `ensure_verified` was a no-op. The fixture
+  passes a `RecordingSender`, so email counts as configured, and with `REQUIRE_VERIFIED_EMAIL`
+  unset A's real policy now requires a verified email before creating a link. The fixture's
+  users never verify. A test-setup mismatch, not a product bug: the gate is doing its job.
+- **Fix:** the `world` fixture and the four tests that build their own app pass
+  `require_verified_email=False` to `make_settings`. These tests are about moderation,
+  and the verification gate has its own tests in `test_email_verification.py`.
+
+## M8 E
+
+- `test_request_id.py::test_access_log_line_has_the_same_id` failed with `IndexError`: no
+  `shrt.access` record was captured.
+  - Root cause: the test asked for the line of `/healthz`, which is logged at DEBUG on purpose
+    (probes would drown the log), and `caplog.set_level(DEBUG)` lowers only the root logger.
+    The `shrt` logger keeps the app's `LOG_LEVEL` (INFO), so the DEBUG record never exists.
+    A test bug, not an app bug.
+  - Fix: the test requests an ordinary route (`/api/v1/auth/me`). The quiet-route behaviour
+    gets its own test in `test_logging.py`.
+- `test_logging.py::test_no_secret_reaches_the_logs[link_with_password_unlock_and_redirect]`
+  failed: the destination URL (`...?access=dest-secret-query-value`) was in the captured logs.
+  - Root cause: the test called `caplog.set_level(logging.DEBUG)` on the ROOT logger, which
+    also switches on `aiosqlite`'s DEBUG records. Those print every SQL statement with its
+    bound parameters, including the INSERT of the link's URL. Not app code: in production the
+    root logger stays at WARNING (`configure_logging` raises only the `shrt` and `app`
+    loggers), so these records are never emitted. The test, not the app, enabled them.
+  - Fix: the test lowers only `shrt` and `app` to DEBUG (every line the app itself can write).
+    `test_configure_logging_is_idempotent_and_sets_our_levels_only` pins that third-party
+    loggers keep the root's level. README notes that a deployment must not set the root (or
+    `sqlalchemy.engine`) to DEBUG on production data.
+- Full suite, two older tests failed once the hooks became real (both are tests of the
+  foundation stubs / of CLI output, outside E's own files):
+  - `test_m8_foundation.py::test_observability_stubs_are_harmless_no_ops` asserted
+    `observe_limiter(limiter, "links") is limiter`, true only while the hook was a stub.
+    Root cause: the hook now returns a counting wrapper. Fix: the test asserts the wrapper
+    delegates (`allow` and `limit`) instead of being the same object.
+  - `test_vercel_domains.py::test_backfill_dry_run_output` compares the whole of stdout with
+    the CLI's two report lines, and got JSON log lines too. Root cause: `create_app` (run by
+    the first half of the test) installs the JSON handler on the root logger, on stdout, and
+    it stays installed for the rest of the process. The real CLI is its own process, never
+    builds an app and so has no such handler, so this is test cross-talk, not a product bug.
+    (Logs stay on stdout on purpose: Vercel shows stderr lines as errors.) Fix: the test calls
+    `logs.reset_logging()` after leaving the client, before running the CLI function.
+
+Verification notes and decisions:
+- Multiprocess: `docker compose build api` fails in the agent sandbox (`uv sync` cannot reach
+  PyPI through the proxy), so the stack was not run. Instead a real `uvicorn app.main:app
+  --workers 4` ran with `PROMETHEUS_MULTIPROC_DIR` set and a token: 40 unknown-code requests
+  and 10 `/api/v1/auth/me` requests (spread over the workers) gave exactly 40 / 10 in one
+  `/metrics` response, with 4 counter and 4 histogram files in the directory. The Dockerfile
+  `CMD` is covered by a text test (clean the directory, then `init_db`, then uvicorn).
+- Logs go to stdout, not stderr: Vercel shows stderr lines as errors, and a CLI that prints a
+  report on stdout is only affected inside a test process (see above).
+- uvicorn's own traceback for an unhandled exception ("Exception in ASGI application") is
+  still written by uvicorn after our catch-all handler answered, with its plain format and
+  without redaction; our JSON line (with the request ID) is the one to use. Not changed:
+  silencing it would hide errors outside request handling.
+- Tests had to use `ASGITransport(raise_app_exceptions=False)` to observe the 500 response:
+  Starlette re-raises after the catch-all handler has answered, which is what makes uvicorn
+  log the traceback.
+
+## M8 bug fixes (BF1-BF3)
+
+- **BF1** Flaky backend test from 2026-12-02: environment leak, not timing. Tests that build `Settings(...)` directly also read the shell's variables and `.env`; a shell left over from the Vercel verification (`DATABASE_URL_UNPOOLED`, `VERCEL_URL`, `VERCEL=1`) broke them. Fix: autouse `_hermetic_settings_env` fixture in `tests/conftest.py`, regression test `tests/test_hermetic_env.py`, `-rf` in `scripts/run_tests.sh`. Details in the 2026-12-02 entry.
+- **BF2** `MemoryRateLimiter` never deleted keys (`defaultdict`, and even a rejected call created one), so every IP/email stayed forever. Fix: delete emptied keys, `.get` instead of indexing, sweep every 1024 calls, LRU cap `max_keys`.
+- **BF3** `RedisRateLimiter` used a fixed window (`INCR` per `time // window`), so `limit` hits at the end of one window plus `limit` at the start of the next passed (about 2x in one window-length span). Fix: Lua sorted-set sliding window on Redis `TIME`, new prefix `rl2:` so M7 code (still in production) never shares counters. `lupa` works with fakeredis, so no two-bucket fallback.
+- Test failure 1: the new 200k-key flood test hung (suite looked stuck).
+  - Root cause: on every new key at the cap I ran a full `_sweep`; with all keys still live that is O(max_keys) per call, so the flood was quadratic (and a real attacker could burn CPU the same way).
+  - Fix: at the cap only evict the LRU key (O(1)); the full sweep stays amortised on the call counter.
+- Test failure 2: `test_redis.py::test_app_with_redis` asserted `rl:login:email:...:*` exists.
+  - Root cause: expected drift, the key is now the sorted set `rl2:login:email:<email>`.
+  - Fix: assert that key exists.
+
+## M8 bug hunt
+
+- **Bug 1: ADMIN_EMAILS promotes an unverified registrant** (`tests/test_m8_bughunt.py::test_unverified_admin_email_is_not_promoted`, failed before the fix).
+  - Symptom: whoever registers an address listed in `ADMIN_EMAILS` first gets `is_admin=True` at once, without ever proving they own the mailbox. They can enrol their own 2FA and the real owner is locked out of the moderation queue (a password reset does not bypass 2FA).
+  - Root cause: `service.sync_admin_flag` and `sync_admins_at_startup` compared only the address string, never `email_verified_at`.
+  - Fix: when `ctx.verification_required` is on, an address counts as admin only once its `email_verified_at` is set (the next login or startup promotes it). Without a mail sender nothing can be verified, so behaviour there is unchanged.
+
+- **Bug 2: duplicate `X-Request-ID` on proxied responses** (`redirector/requestid_proxy_test.go::TestProxiedResponseCarriesOneRequestIDHeader`, failed before the fix).
+  - Symptom: a request the Go redirector proxies to Python came back with `X-Request-ID` twice (`id, id`). The existing tests used `Header().Get`, which only sees the first value, and their fake API never echoed the header.
+  - Root cause: `ServeHTTP` sets the header on the response, then `httputil.ReverseProxy` copies the API's response headers with `Add`, and Python echoes the same ID.
+  - Fix: a `ModifyResponse` on the proxy drops the API's copy (the value is identical by construction).
+
+- **Bug 3: a non-ASCII "code" makes the 2FA endpoints answer 500** (`tests/test_m8_bughunt.py::test_non_ascii_digits_are_not_a_totp_code`, failed before the fix).
+  - Symptom: sending six Arabic-Indic digits as the code to `/login/mfa`, `/2fa/enable` or `/2fa/disable` raised `TypeError: comparing strings with non-ASCII characters is not supported` (a 500 and an ERROR log line, instead of 401/400/403).
+  - Root cause: `_TOTP_RE = r"\d{6}"` on a `str` matches every Unicode decimal digit, and `hmac.compare_digest` refuses a non-ASCII `str`.
+  - Fix: `[0-9]{6}`. Such input now fails the shape check (and, in `check_second_factor`, is treated as a recovery-code attempt, which simply does not match).
+
+- **Bug 4: a password change leaves outstanding reset links alive** (`tests/test_m8_bughunt.py::test_change_password_kills_outstanding_reset_links`, failed before the fix: the old link still reset the password, 204).
+  - Symptom: user requests a reset, then changes the password (typically because they suspect the mailbox or account is compromised); the earlier reset email still works for up to an hour.
+  - Root cause: only `reset_password` called `tokens.retire_all(..., RESET)`; `change_password` stamped `password_changed_at` and nothing else.
+  - Fix: `change_password` retires the user's unused reset tokens in the same commit as the new hash.
+
+- **Bug 5: the CLI sends the API key over plain http without a word** (`cli/cleartext_test.go`, no warning before the fix).
+  - Symptom: `SHRT_BASE_URL=http://sho.example.com shrt list` (or a typo'd `--base-url`) sent `Authorization: Bearer shrt_...` in the clear, silently.
+  - Root cause: `normalizeBase` only checks that the scheme is http or https.
+  - Fix: `newClient` prints a one-line stderr warning when the base URL is `http://` and the host is not loopback (localhost, 127.0.0.0/8, ::1). Not an error: a deliberate internal http deployment still works; stdout/JSON are untouched.
+
+## M8 review fixes
+
+Findings of the independent review of M8. One commit per finding; tests are in
+`backend/tests/test_m8_review_fixes.py` unless noted.
+
+- **F2 + F11: admin rights came from a stored column that every cold start rewrote** (`test_removed_admin_is_refused_on_the_very_next_request`, `test_startup_with_other_admin_emails_changes_no_users_rows`, `test_unverified_listed_address_is_not_admin_when_verification_required`, `test_stored_is_admin_column_grants_nothing`; all failed before the fix).
+  - Symptom: (F2) Preview and production share one database but can have different `ADMIN_EMAILS`; a preview cold start ran `sync_admins_at_startup` and demoted or promoted PRODUCTION admins. (F11) `require_admin` read `users.is_admin`, so an admin removed from `ADMIN_EMAILS` kept access until their next login or a cold start.
+  - Root cause: the env var was copied into a shared column and the column was trusted for authorization.
+  - Fix: one helper `admins.is_admin(ctx, user)` decides from the CURRENT settings (email in `admin_emails`, case-insensitive; plus `email_verified_at` when verification is required, keeping f837612). `require_admin` and `/auth/me` use it. The lifespan sync and the login/register sync are removed; the column stays (additive-only migrations) but is never written or read for a decision.
+  - Existing tests that assumed the sync were updated, keeping their intent: `test_sync_admins_at_startup_is_authoritative_both_ways` (now asserts no write), `test_m8_bughunt::test_unverified_admin_email_is_not_promoted` (reads `/auth/me`), `test_logging` flow (admin via `ADMIN_EMAILS`).
+
+- **F4: per-key rate buckets multiplied a user's budget** (`test_two_keys_together_cannot_exceed_the_user_limit`, failed before the fix: alternating two keys got 6 of 6 creates through a limit of 4).
+  - Root cause: `Principal.rate_key` gave each API key its own `key:<id>` bucket and nothing charged the owner's `user:<id>` bucket, so N keys (up to 25) meant N times the create budget and N times the Safe Browsing quota spend.
+  - Fix: a Bearer call must pass BOTH the key's bucket and the owner's bucket (`Principal.rate_keys`, `ratelimit.allow_all`); the key is checked first so a runaway key is throttled without charging the owner. Same 429 messages and `Retry-After`.
+  - Test failures caused by the intended change: `test_user_budget_and_key_budget_are_separate` and `test_two_keys_of_one_user_have_separate_budgets` in `test_bearer_auth.py` asserted the old behaviour (a key keeps working once the user bucket is spent). Root cause: the old design is the bug. Fix: replaced by `test_key_calls_spend_the_owners_budget_too` (the second case is covered by `test_two_keys_together_cannot_exceed_the_user_limit`). Accepted trade-off: a key now shares the owner's bucket, so a runaway key can use up the browser session's budget too.
+  - Also updated: `test_m8_foundation.py::test_principal_rate_key_and_via_key` (now `..._rate_keys_...`), which asserted the single `rate_key` property that no longer exists.
+
+- **F5: SQL parameters could reach the logs** (`test_db_errors_do_not_carry_bound_parameters`, `test_log_scrubber_strips_a_parameters_section`; both failed before the fix).
+  - Root cause: an unexpected SQLAlchemy error message ends in `[parameters: (...)]` with the bound values (emails, password and token hashes, reporter emails), and the catch-all handler logs it with `exc_info`.
+  - Fix: `hide_parameters=True` on the engine (`db.make_engine`); and, as defence in depth, `logs.scrub_text` drops any `[parameters: ...]` section.
+
+- **F8: a login in flight survived a concurrent password reset** (`test_login_in_flight_does_not_survive_a_password_reset`, `test_mfa_step_is_not_issued_after_a_password_reset`; both failed before the fix: 200 and a cookie).
+  - Root cause: `login` loaded the user, verified the OLD password (Argon2, slow), then issued a cookie with `iat=now`, which is at or after `password_changed_at`, so a reset that landed during the verify did not invalidate it. The MFA cookie had the same gap.
+  - Fix: after a successful verify, re-read `password_hash` with a fresh column query (not the identity-mapped row); if it differs from the hash that was verified, answer exactly like a wrong password (401, same message), before any cookie is set.
+
+- **F9: a stale owner PATCH could un-disable a link in the cache** (`test_stale_owner_edit_does_not_undisable_the_cache_entry`, failed before the fix: `f=False` in the entry).
+  - Root cause: `edit` loaded the link, then (after threat checks and a possible Argon2 hash) committed and called `cache_link(link)` with the row it loaded earlier. An admin's disable in between is not in that object (the UPDATE only writes the changed columns), so the `l2:` entry was rewritten with `f=0` over the admin's `f=1`.
+  - Fix: `edit` refreshes the row after the commit and builds the cache entry (and the response) from it. The `l2:` JSON shape is unchanged.
+
+- **NUL bytes in free text** (`test_nul_in_a_public_report_is_a_422_not_a_500`, `test_nul_in_admin_and_key_text_is_a_422`; failed before the fix, on SQLite they were accepted).
+  - Root cause: Postgres text columns reject `\x00` (asyncpg raises, so a 500 on production), while SQLite stores it, so the tests never noticed. Affected inputs: the public report's `short_url`, `details` and `reporter_email`, the admin disable `reason`, the dismiss `host`/`code` (bound into a WHERE) and the API key `name`.
+  - Fix: one shared `schemas.NoNul` type (an `AfterValidator`), a 422 like every other schema error. Not covered by an automated Postgres test (the suite runs on SQLite); the test pins the schema-level rejection instead.
+
+- **F10: single-use tokens stayed in the browser URL** (vitest in `AccountPages.test.tsx`: `removes the token from the address bar once it has been read` for verify-email and `removes the token from the address bar but still sends it` for reset-password; both failed before the fix).
+  - Root cause: both pages read `?token=` with `useSearchParams` on every render and never cleaned the address bar, so the token sat in history and could leak through `Referer` on later navigations.
+  - Fix: a shared `useUrlToken` hook captures the token once into state, then replaces the URL without it (`setSearchParams(..., {replace: true})`). The API still receives the captured token.

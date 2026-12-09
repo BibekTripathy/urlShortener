@@ -1,13 +1,43 @@
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
+from .admins import is_admin
 from .auth import normalize_email
 
+if TYPE_CHECKING:
+    from .context import AppContext
+    from .models import User
+
+def _reject_nul(v: str) -> str:
+    # Postgres text columns refuse \x00 (a 500 from the driver), SQLite accepts it, so tests
+    # alone would never notice. Rejecting it here makes it an ordinary 422 for every free-text
+    # field that reaches the database.
+    if "\x00" in v:
+        raise ValueError("must not contain NUL characters")
+    return v
+
+
+NoNul = Annotated[str, AfterValidator(_reject_nul)]
+
+
 ALIAS_RE = re.compile(r"^[A-Za-z0-9_-]{3,32}$")
-RESERVED = {"api", "app", "docs", "redoc", "openapi.json", "healthz", "assets", "static", "favicon.ico"}
+# Codes that would collide with a service path. `metrics` has an exact nginx location
+# (like healthz / docs), so a link with that code would be unreachable in Docker.
+RESERVED = {
+    "api", "app", "docs", "redoc", "openapi.json", "healthz", "assets", "static",
+    "favicon.ico", "metrics",
+}
 
 # Link passwords are a light gate for a shared link, not account credentials, hence the
 # low minimum; the upper bound keeps Argon2 input (and the unlock form body) small.
@@ -108,6 +138,9 @@ class LinkOut(BaseModel):
     uses: int = 0  # redirects reserved against max_clicks
     flagged: bool = False  # target URL is on a threat feed: redirects are disabled
     flag_reason: str | None = None  # e.g. "URLhaus: malware_download"
+    # M8. A moderator disabled this link; owners cannot undo it. `flagged` stays threat-only.
+    disabled: bool = False
+    disabled_reason: str | None = None
 
 
 class LinkList(BaseModel):
@@ -165,9 +198,39 @@ class LoginIn(_Credentials):
 
 
 class UserOut(BaseModel):
+    """What register and login return. Its shape is a stable contract (tests pin the keys),
+    so account-state flags are NOT added here: they live on `MeOut` (GET /auth/me)."""
+
     id: int
     email: str
     created_at: datetime
+
+
+class MeOut(UserOut):
+    """GET /auth/me: the user plus account state, which the SPA reads on load.
+    `verification_required` is a deployment fact (is a real mail sender configured), so the
+    "verify your email" banner shows only where verification can happen."""
+
+    email_verified: bool = False
+    totp_enabled: bool = False
+    is_admin: bool = False
+    verification_required: bool = False
+
+
+def user_out(user: "User") -> UserOut:
+    return UserOut(id=user.id, email=user.email, created_at=user.created_at)
+
+
+def me_out(user: "User", ctx: "AppContext") -> MeOut:
+    return MeOut(
+        id=user.id,
+        email=user.email,
+        created_at=user.created_at,
+        email_verified=user.email_verified_at is not None,
+        totp_enabled=user.totp_enabled_at is not None,
+        is_admin=is_admin(ctx, user),
+        verification_required=ctx.verification_required,
+    )
 
 
 class DayCount(BaseModel):
@@ -221,3 +284,176 @@ class PrimaryDomain(BaseModel):
 class DomainList(BaseModel):
     primary: PrimaryDomain
     items: list[DomainOut]
+
+
+# Request/response models added by the M8 feature agents. One banner each, so parallel
+# branches append in their own region and merge without touching each other's lines.
+
+# ---- M8 A ----
+
+class MfaRequiredOut(BaseModel):
+    """Login step one for an account with 2FA: no session yet, finish at /auth/login/mfa."""
+
+    mfa_required: bool = True
+
+
+class MfaLoginIn(BaseModel):
+    code: str = Field(min_length=6, max_length=32)  # 6 digits, or a recovery code
+
+
+class VerifyEmailIn(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+
+
+class ForgotPasswordIn(_Credentials):
+    """Only the (normalised, validated) email."""
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class TotpSetupOut(BaseModel):
+    secret: str  # for manual entry when the QR cannot be scanned
+    otpauth_uri: str
+    qr_data_uri: str
+
+
+class TotpEnableIn(BaseModel):
+    code: str = Field(min_length=6, max_length=6)
+
+
+class TotpEnableOut(BaseModel):
+    recovery_codes: list[str]  # shown once
+
+
+class TotpDisableIn(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(min_length=6, max_length=32)  # TOTP or recovery code
+
+
+# ---- M8 B ----
+
+class ApiKeyCreate(BaseModel):
+    """Create-key body. `Literal` scopes make an unknown scope a 422 for free; the key never
+    gets more than the three link scopes (keys can't manage keys, domains or the account)."""
+
+    name: NoNul = Field(min_length=1, max_length=100)
+    scopes: list[Literal["links:read", "links:write", "stats:read"]] = Field(min_length=1)
+    expires_in_days: int | None = Field(default=None, ge=1, le=365)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name must not be blank")
+        return v
+
+
+class ApiKeyOut(BaseModel):
+    """A key as listed: never the secret or its hash, only the public prefix."""
+
+    id: int
+    name: str
+    prefix: str
+    scopes: list[str]
+    created_at: datetime
+    last_used_at: datetime | None
+    expires_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ApiKeyCreated(ApiKeyOut):
+    """The create response: the only time the full key is ever returned."""
+
+    key: str
+
+# ---- M8 D ----
+
+REPORT_CATEGORIES = ("phishing", "malware", "spam", "illegal", "other")
+REPORT_DETAILS_MAX = 1000
+DISABLE_REASON_MAX = 255
+
+
+class ReportIn(BaseModel):
+    """POST /reports. `website` is the honeypot: a hidden form field no human fills."""
+
+    short_url: NoNul = Field(max_length=2048)
+    category: str = Field(pattern=r"^(phishing|malware|spam|illegal|other)$")
+    details: NoNul = Field("", max_length=REPORT_DETAILS_MAX)
+    reporter_email: EmailStr | None = None
+    website: str = ""
+
+    @field_validator("reporter_email", mode="before")
+    @classmethod
+    def _blank_email_is_none(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
+
+class ReportGroupOut(BaseModel):
+    host: str
+    code: str
+    link_id: int | None
+    short_url: str
+    url_host: str | None  # destination host only: the full URL may itself be malicious
+    owner_email: str | None
+    count: int
+    categories: dict[str, int]
+    first_at: datetime
+    last_at: datetime
+    disabled: bool
+    sample_details: list[str]
+
+
+class ReportGroupsOut(BaseModel):
+    groups: list[ReportGroupOut]
+    next_cursor: str | None = None
+
+
+class ReportItemOut(BaseModel):
+    id: int
+    category: str
+    details: str
+    reporter_email: str | None
+    created_at: datetime
+    status: str
+
+
+class ReportLinkOut(BaseModel):
+    id: int
+    short_url: str
+    url: str
+    owner_email: str | None
+    disabled: bool
+    disabled_reason: str | None
+    disabled_at: datetime | None
+    flagged: bool
+
+
+class ReportDetailOut(BaseModel):
+    reports: list[ReportItemOut]
+    link: ReportLinkOut | None
+
+
+class DismissIn(BaseModel):
+    host: NoNul = Field(max_length=253)
+    code: NoNul = Field(max_length=32)
+
+
+class DisableIn(BaseModel):
+    reason: NoNul = Field(min_length=1, max_length=DISABLE_REASON_MAX)
+
+    @field_validator("reason")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("a reason is required")
+        return v

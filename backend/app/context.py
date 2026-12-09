@@ -12,16 +12,19 @@ One object per app (not module globals) keeps tests isolated: every test app has
 cache, buffer and HTTP client.
 """
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Annotated, Any
 
 import httpx
 from fastapi import BackgroundTasks, Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .cache import Cache
 from .clicks import ClickBuffer, ClickEvent, write_click
 from .config import Settings
 from .db import Database
+from .email import EmailSender
 from .ratelimit import Limiter
 
 
@@ -38,6 +41,12 @@ class AppContext:
     own_host: str  # the primary host (from BASE_URL)
     aliases: set[str]  # Vercel's *.vercel.app hosts serving the primary domain's links
     direct_clicks: bool  # CLICK_MODE=direct: write each click after the response
+    email: EmailSender  # verification / reset / notice mail (Resend, or a console logger)
+    # Whether unverified users are blocked from creating links, domains and keys. Auto: true
+    # only when `email.delivers` (see create_app); REQUIRE_VERIFIED_EMAIL forces it.
+    verification_required: bool
+    email_limiter: Limiter  # hourly budget for forgot-password / resend-verification
+    report_limiter: Limiter  # hourly budget for public abuse reports, per client network
     primary_domain_id: int | None = None  # set at startup (lifespan)
     primary_hosts: set[str] = field(init=False)
 
@@ -70,3 +79,13 @@ def get_ctx(request: Request) -> AppContext:
 
 
 Ctx = Annotated[AppContext, Depends(get_ctx)]
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """One database session per request. FastAPI caches a dependency within a request, so
+    every `Session` parameter (route and sub-dependencies alike) shares the same one."""
+    async with request.app.state.db.sessionmaker() as s:
+        yield s
+
+
+Session = Annotated[AsyncSession, Depends(get_session)]

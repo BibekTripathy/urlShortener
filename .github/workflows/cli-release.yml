@@ -1,0 +1,100 @@
+name: CLI release
+
+# Push a tag like `cli/v0.1.0` to publish the `shrt` binaries. The tag has the `cli/` prefix
+# because the repository holds other components (backend, redirector) and the Go convention
+# for a module in a subdirectory is `<dir>/vX.Y.Z`.
+on:
+  push:
+    tags: ['cli/v*']
+
+permissions:
+  contents: write # create the release and upload the assets; nothing else is granted
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goos: [linux, darwin, windows]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: Test before building
+        working-directory: cli
+        run: go test -count=1 ./...
+
+      - name: Build and archive
+        working-directory: cli
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          # Static binaries: no libc dependency, so one build runs on any distribution.
+          CGO_ENABLED: '0'
+        run: |
+          VER="${GITHUB_REF_NAME#cli/v}"
+          NAME="shrt_${VER}_${GOOS}_${GOARCH}"
+          mkdir -p "dist/$NAME"
+          EXT=""; [ "$GOOS" = windows ] && EXT=".exe"
+          # -trimpath drops build-machine paths; -s -w drop debug info; -X stamps `shrt version`.
+          go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "dist/$NAME/shrt${EXT}" .
+          cd dist
+          if [ "$GOOS" = windows ]; then
+            (cd "$NAME" && zip -q "../${NAME}.zip" "shrt${EXT}")
+          else
+            tar -czf "${NAME}.tar.gz" -C "$NAME" shrt
+          fi
+          rm -rf "$NAME"
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shrt-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            cli/dist/*.tar.gz
+            cli/dist/*.zip
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum *.tar.gz *.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VER="${TAG#cli/v}"
+          # A fixed note on purpose: version and verification steps only.
+          cat > notes.md <<EOF
+          shrt ${VER}, the command-line client for the URL shortener.
+
+          Download the archive for your platform (linux, darwin or windows; amd64 or arm64),
+          unpack it and put \`shrt\` on your PATH.
+
+          Verify the download with the checksum file:
+
+              sha256sum --check --ignore-missing SHA256SUMS
+
+          On macOS use \`shasum -a 256 --check --ignore-missing SHA256SUMS\`.
+
+          Run \`shrt help\` to get started.
+          EOF
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "shrt ${VER}" \
+            --notes-file notes.md

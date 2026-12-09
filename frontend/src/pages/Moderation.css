@@ -1,0 +1,16 @@
+/* M8 D: report form and admin queue. Colours come from the app's tokens (index.css). */
+
+/* Honeypot: off-screen rather than display:none, because some bots skip hidden inputs. It is
+   aria-hidden and tabIndex -1 in the markup, so people and screen readers never reach it. */
+.report .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.report textarea { resize: vertical; }
+
+.report-groups { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.report-groups .card { display: flex; flex-direction: column; gap: 8px; }
+.report-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.report-head strong { overflow-wrap: anywhere; }
+.report-groups .hint, .report-groups p { margin: 0; }
+.report-groups .actions { margin: 4px 0 0; flex-wrap: wrap; }
+.report-text { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--border); padding-left: 10px; }
+.report-detail ul { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.admin-reports > button.ghost { margin-top: 16px; }

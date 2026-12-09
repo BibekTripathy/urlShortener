@@ -54,7 +54,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 **nginx**
 - [x] Add `location = /app` with `try_files … /index.html` + `Cache-Control: no-cache`
 - [x] Add `location ^~ /app/` the same way (NOT bare `^~ /app` — would swallow `/apple`)
-- [ ] Manually check `/apple`-style short code still hits the API _(not run: no Docker daemon/nginx available locally; by nginx precedence `/apple` matches neither `= /app` nor `^~ /app/`, so it still falls to the short-code regex — verify on next `docker compose up`)_
+- [x] Manually check `/apple`-style short code still hits the API _(done in M7 C compose smoke: `/apple` → 404 JSON from the API; see DEVLOG "M7 C")_
 - [x] Finish: green checks, README, commit
 
 ---
@@ -77,7 +77,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Password hash/verify with Argon2 in a thread; length 8–128
 - [x] JWT encode/decode (HS256, `sub`, `exp`)
 - [x] Cookie helper: `shrt_session`, httpOnly, SameSite=Lax, Path=/, Secure per config
-- [x] `current_user` / `optional_user` dependencies
+- [x] `current_user` dependency (`backend/app/main.py`; no separate `optional_user` exists)
 - [x] CSRF check: cookie-auth mutating requests need `X-Requested-With: XMLHttpRequest` else 403
 
 **Endpoints**
@@ -288,11 +288,115 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] `./scripts/run_tests.sh` green: backend, frontend, redirector (go test)
 - [x] Docker compose smoke on the merged stack: Go fast path, password unlock and one-time links through the redirector, bot previews, cron endpoint off, clicks flushed, X-Forwarded-For spoofing closed; CI smoke extended with the password / one-time steps
 - [x] Independent review of the full diff vs `dev`: 10 findings. Each is fixed or documented, with regression tests in `backend/tests/test_m7_review_fixes.py` (see DEVLOG "M7 review")
-- [ ] PR into `dev` (not merged)
+- [x] PR into `dev` (merged as PR #1, merge commit `51a7bef`)
+
+---
+
+## M8 — Accounts, API keys, abuse reports, logs and metrics, CLI
+
+### M8 foundation
+- [x] Migration `0007`: users (verification, password change, admin, TOTP), links (`disabled_at` / `disabled_reason`), tables `api_keys`, `user_tokens`, `recovery_codes`, `reports`; additive only, `lock_timeout` on PostgreSQL, `has_table` guards, backfill `email_verified_at = created_at`
+- [x] `init_db`: `users.email_verified_at` is the sentinel (M7 create_all DB → stamp `0006`, then upgrade)
+- [x] Proven on real PostgreSQL 16: 0005 → 0006 → 0007 with data, backfill, M7-style INSERTs, model/migration diff `[]`, downgrade to 0006 and back
+- [x] Settings and constants for email, admins, metrics, TOTP issuer; compose passthroughs; blank (`${X:-}`) values mean unset
+- [x] `crypto.py` (HKDF subkeys, Fernet, HMAC), `email.py` (Resend / console senders, `build`, `send_in_background`; console never logs bodies)
+- [x] `access.py`: `Principal`, cookie session with CSRF, `iat` vs `password_changed_at` (second-resolution floor), `require_link_scope` (signature frozen for B), `RequireUser` / `RequireVerifiedUser`; `verification.ensure_verified` no-op contract
+- [x] `main.py`: auth routes moved to `routes_auth.py` unchanged; stub routers (`routes_account`, `routes_keys`, `routes_reports`, `routes_admin`); `cache_link` moved to `resolve.py`; `ADMIN_EMAILS` sync at startup, register and login
+- [x] Disabled links: folded into the cache `f` bit (JSON shape unchanged, Go untouched), checked in `reserve_use` and `unlock` SQL, `LinkOut.disabled`, URL edits keep it
+- [x] `observability.py` no-op hooks with every call site placed; `metrics` reserved alias; nginx `/metrics` location and `X-Request-ID` map (checked with `nginx -t` and a live request)
+- [x] Deps: `pyotp`, `cryptography`, `prometheus-client`, dev `lupa`
+- [x] Tests: `tests/test_m8_foundation.py`, migration tests, shared fixtures (`RecordingSender`, `mail`, `strict_client`)
+- [x] Docs skeleton: README sections, config table, "M8 rollout notes"
+
+### M8 A account security
+- [x] `tokens.py`: 32-byte tokens, SHA-256 only, atomic single use, 24 h verify / 30 min reset
+- [x] Email verification: link opens the SPA and POSTs the token (a GET never consumes it), rate-limited resend, `ensure_verified` on create link / bulk / domain (and keys, via B)
+- [x] Forgot / reset / change password: always-202 forgot with all work in a background task, per-IP and per-email limits, global logout via `password_changed_at`, fresh cookie on the current device, notice mails
+- [x] TOTP 2FA: confirm-before-enable, Fernet-encrypted seed, 10 hashed recovery codes, two-step login with the signed `shrt_mfa` cookie, replay guard, attempt limits, disable needs password + code, notice mails
+- [x] `SECRET_KEY` rotation documented and tested (TOTP fails closed, recovery codes still work)
+- [x] Frontend: verify-email, forgot / reset pages, banner with resend, login 2FA step, Settings → Security (change password, 2FA setup / recovery codes / turn off); `/me` supplies the account flags
+- [x] Tests: `test_email_verification.py`, `test_password_reset.py`, `test_totp.py`, `test_account_emails.py` and the page / banner / section tests
+- [x] Docs: README `Email (A)` and `Verification, passwords and 2FA (A)`
+
+### M8 B API keys
+- [x] `api_keys` lifecycle: `POST/GET/DELETE /api/v1/keys` (cookie + CSRF only), 25 active keys max, revoke is idempotent
+- [x] Key format `shrt_<prefix>_<secret>`, SHA-256 at rest, full key returned once
+- [x] `Authorization: Bearer` on link endpoints by scope (`links:read`, `links:write`, `stats:read`); no CSRF header needed
+- [x] 400 cookie + Bearer; 401 + `WWW-Authenticate: Bearer` for unknown/revoked/expired; 403 missing scope
+- [x] Keys never reach keys, domains, auth or admin (test iterates the OpenAPI schema)
+- [x] Per-key rate budget; `last_used_at` written at most once a minute
+- [x] OpenAPI `ApiKey` Bearer scheme on link routes only; QR `Vary` includes `Authorization`
+- [x] Settings -> API keys UI: create (name, scopes, expiry), copy-once dialog, revoke with confirmation
+- [x] Tests: backend `test_api_keys.py`, `test_bearer_auth.py`; frontend `ApiKeysSection.test.tsx`, `CreateKeyDialog.test.tsx`
+
+### M8 C CLI
+- [x] `cli/` Go module (`shrt`), stdlib `flag` + one dependency (`golang.org/x/term` for the hidden key prompt); justification in README
+- [x] Commands: `auth login|logout`, `create`, `list`, `info`, `edit`, `delete`, `stats`, `qr`, `bulk`, `export`, `version`
+- [x] Bearer key only (no cookie, no CSRF header); key read from a hidden prompt or stdin, never argv; verified before saving; masked in errors
+- [x] Config `$XDG_CONFIG_HOME/shrt/config.json` (0600 file, 0700 dir, atomic write); `SHRT_API_KEY` / `SHRT_BASE_URL` / `--base-url` override
+- [x] `--json` (stdout object, errors as JSON on stderr) and exit codes 0-6 (auth 3, not found 4, rate limit 5 + Retry-After, validation 6)
+- [x] Every API `429` (create, patch, domains, keys, auth, account, reports) carries `Retry-After` via `ratelimit.too_many_requests`, so the CLI can report it; `test_retry_after.py`
+- [x] `bulk` CSV: local row validation with line numbers, batches of 100, exit 6 on any failed row
+- [x] Tests against `httptest` (about 50); `cli` CI job; `scripts/run_tests.sh` writes `results/cli-go-test.json`, summarised in SUMMARY.md
+- [x] Release workflow on tags `cli/v*`: linux/darwin/windows x amd64/arm64, `SHA256SUMS`, fixed plain release note
+- [ ] Known limitation: `--domain` needs the numeric domain id, which the web UI does not show (keys cannot call `/domains`)
+
+### M8 D reports and moderation
+- [x] `POST /api/v1/reports`: always 202, honeypot, foreign hosts dropped, unknown codes kept with `link_id` NULL
+- [x] No raw IPs: `ip_hash` is an HMAC of the network bucket; per-day dedupe through the unique constraint (concurrent duplicates tested)
+- [x] Rate limit per network bucket (429)
+- [x] Admin API (`/api/v1/admin`): cookie-only, `is_admin` and 2FA required, grouped queue, detail, dismiss, disable (reason), enable
+- [x] Disable uses `disabled_at` / `disabled_reason`; the threat rescan neither sets nor clears it; URL edits keep it; owners cannot re-enable
+- [x] Redirect flips to the 403 page immediately (Redis and memory cache); disabled password and limited links stay refused
+- [x] 403 and unlock pages link to the report page on `BASE_URL` (also from custom hosts)
+- [x] Owner email (escaped, background, failures swallowed)
+- [x] Frontend: Report page, admin queue, "Disabled by moderator" badge
+- [ ] Manual: disable a link from a preview deployment and re-run Disable after promotion (cache caveat, README rollout notes)
+
+### M8 E logs and metrics
+- [x] JSON logs (`logs.py`): one object per line, `ts`/`level`/`logger`/`msg` plus fields, tracebacks without locals
+- [x] One access line per request from a pure-ASGI middleware (not `BaseHTTPMiddleware`): `request_id`, `method`, `route` template, `code`, `status`, `duration_ms`, `user_id`, `api_key_id`, `outcome` (hit / miss / 404 / 410 / 403 / unlock); healthz and metrics at DEBUG
+- [x] Request IDs: `x-vercel-id` on Vercel, else a valid `X-Request-ID`, else generated; echoed in the response and in 5xx bodies (catch-all and 5xx `HTTPException`)
+- [x] Redaction: handler filter masks secret-looking keys and shapes, URLs reduced to the host; `test_no_secret_reaches_the_logs` drives register, login, link with password, unlock, redirect, rejected Bearer header and emails, with a negative control
+- [x] Redaction test extended with the flows of A (verify, forgot, reset, change password, TOTP setup/enable/MFA/recovery login), B (create key, Bearer call, wrong and revoked key) and D (report, admin disable + owner email); no leak found
+- [x] `/metrics` (Prometheus, counters and histograms only): only with `METRICS_TOKEN`, never on Vercel, Bearer token via `hmac.compare_digest`, not in OpenAPI
+- [x] Multiprocess mode: `PROMETHEUS_MULTIPROC_DIR` set in the Dockerfile, directory emptied at container start; merged totals tested across two real processes
+- [x] Go redirector forwards the request ID to the API, sets it on its own 302s and `/healthz`, and logs it on warn / error lines; shared vectors with Python
+- [x] Checked with a real `uvicorn --workers 4`: one `/metrics` response with merged totals (see DEVLOG M8 E)
+- [ ] `docker compose build api` and a scrape of the compose stack: not possible in the agent sandbox (no network for `uv sync`); check once on a machine with network
+
+### M8 bug fixes
+- [x] BF1: flaky backend test (env leak into `Settings`; hermetic conftest fixture)
+- [x] BF2: `MemoryRateLimiter` memory is bounded (empty keys removed, sweep, LRU `max_keys`), tested with 200k keys
+- [x] BF3: `RedisRateLimiter` is an atomic sliding window (`rl2:` prefix, Lua), boundary-burst test passes
+
+### M8 integration fixes
+- [x] 4e1a3ca: frontend `mockApi` defaults `GET /api/v1/keys` to an empty list
+- [x] 0c788da: moderation tests opt out of the verified-email gate
+- [x] 113f398: stale bearer test uses the real verification policy
+- [x] 79ac36c: api.ts comment says 403, not 410
+
+### M8 bug hunt
+- [x] f837612: an unverified registrant of an ADMIN_EMAILS address isn't promoted
+- [x] 37f0c0b: Go redirector no longer sends X-Request-ID twice on proxied responses
+- [x] 715e55d: non-ASCII digits as a 2FA code no longer cause a 500
+- [x] 13846da: change-password retires outstanding reset links
+- [x] 620ad57: CLI warns before sending the API key over plain http
+
+### M8 review fixes
+- [x] F2 + F11: admin rights decided live from the current `ADMIN_EMAILS` (plus verified email); no startup sync, `users.is_admin` never trusted
+- [x] F4: API key calls pass both the key's and the owner's rate bucket
+- [x] F5: `hide_parameters=True` on the engine and `[parameters: ...]` scrubbed from logs
+- [x] F8: a login in flight cannot survive a concurrent password reset
+- [x] F9: the cache entry after an owner edit is built from a fresh read
+- [x] F10: reset / verify tokens are removed from the address bar after reading
+- [x] NUL bytes in report, admin reason and key name inputs are a 422
+- [x] Docs for the review fixes (9a4b408)
 
 ---
 
 ## After M6 — Deploy
-- [ ] VPS + docker compose
-- [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)
-- [ ] Google SMTP: email verification (`email_verified_at`) and password reset
+- [x] Vercel deploy (serverless API + SPA; Neon + Upstash), production at s.bibektripathy.com since M7
+- [ ] VPS + docker compose (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
+- [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`) (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
+- [x] Email via Resend (M8): email verification (`email_verified_at`) and password reset — code done in M8; live once RESEND_API_KEY and EMAIL_FROM are set on Vercel

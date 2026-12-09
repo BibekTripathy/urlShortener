@@ -1,0 +1,33 @@
+{
+ "_comment": "Request IDs: a valid one is kept (and forwarded) as it is, an invalid one is replaced by a fresh ID. The pattern is ^[A-Za-z0-9._-]{8,64}$, the same as frontend/nginx.conf. Checked against backend/app/logs.py (tests/test_request_id.py) and redirector/handler.go (go test). Strings are JSON-escaped. Go sends them as header values, and a header value cannot carry a raw newline, so those invalid vectors are only checked against the pattern function there.",
+ "valid": [
+  "abcdefgh",
+  "ABCDEFGH",
+  "01234567",
+  "a.b_c-d.e",
+  "req-12345678",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "0f8fad5bd9cb469fa16570867728950e",
+  "550e8400-e29b-41d4-a716-446655440000",
+  "._-._-._-",
+  "Trace.ID_01-x"
+ ],
+ "invalid": [
+  "",
+  "short",
+  "abcdefg",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "has space in it",
+  "tab\tinside_id",
+  "trailing-newline\n",
+  "quote\"quote123",
+  "semi;colon12345",
+  "slash/slash1234",
+  "colon:colon1234",
+  "unicode-éééééé",
+  "emoji-😀😀😀😀",
+  "<script>alert1</script>",
+  "a=b&c=d1234",
+  "pct%20encoded1"
+ ]
+}

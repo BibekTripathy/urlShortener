@@ -1,11 +1,29 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def as_utc(dt: datetime | None) -> datetime | None:
+    """SQLite returns naive datetimes; they are UTC."""
+    return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
 class Base(DeclarativeBase):
@@ -19,7 +37,33 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)  # stripped, lower
     password_hash: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    # Later (email verification): email_verified_at: DateTime | None
+
+    # --- M8: account security ---------------------------------------------------------
+    # All additive (nullable, or NOT NULL with a server default) because the M7 release keeps
+    # running against the migrated table until it is promoted: its INSERTs name none of these.
+    #
+    # NULL = unverified: the one rule, no special case by date (migration 0007 backfills
+    # existing users with `created_at`).
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Sessions issued before this moment are rejected (password change / reset logs out
+    # every other device). Compared with the JWT `iat` at second resolution.
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Legacy, informational only: admin rights are decided live by `admins.is_admin`; nothing
+    # writes or trusts this column (it stays because migrations are additive-only).
+    is_admin: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # Fernet token (crypto.encrypt_secret) of the TOTP seed. Pending until totp_enabled_at.
+    totp_secret_enc: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Last accepted 30 s TOTP step: a code can be used once (replay guard).
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class Domain(Base):
@@ -79,6 +123,13 @@ class Link(Base):
     flagged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     flag_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # --- M8: moderation ---------------------------------------------------------------
+    # A moderator's decision. Deliberately NOT `flagged_at`: the daily threat rescan mirrors
+    # the feeds and would clear a flag it did not set. Same cache bit though (see
+    # service.cache_entry), and owners cannot change either column.
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    disabled_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
 
 class Click(Base):
     """One redirect. No IP and no raw user agent: only coarse buckets (see useragent.py)."""
@@ -110,3 +161,91 @@ class ThreatUrl(Base):
     source: Mapped[str] = mapped_column(String(32))  # e.g. "urlhaus"
     threat: Mapped[str] = mapped_column(String(64))  # e.g. "malware_download"
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# --- M8 ---------------------------------------------------------------------------------
+TOKEN_KINDS = ("verify", "reset")
+REPORT_CATEGORIES = ("phishing", "malware", "spam", "illegal", "other")
+REPORT_STATUSES = ("open", "dismissed", "actioned")
+
+
+class ApiKey(Base):
+    """A bearer credential for the link endpoints. Only a SHA-256 of the key is stored (the
+    key has 256 bits of entropy, so there is nothing to brute-force); `prefix` is the
+    non-secret part shown in the UI so users can tell their keys apart."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    prefix: Mapped[str] = mapped_column(String(16))  # not unique, display only
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # lookup key
+    scopes: Mapped[str] = mapped_column(String(255))  # space-separated, sorted
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UserToken(Base):
+    """A single-use emailed token (kind `verify` or `reset`). Only its SHA-256 is stored."""
+
+    __tablename__ = "user_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecoveryCode(Base):
+    """One of a user's ten 2FA recovery codes, stored as a SHA-256 of the normalised code."""
+
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(64))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Report(Base):
+    """A public abuse report about a short link. No raw IP: `ip_hash` is a keyed hash of the
+    reporter's network bucket, used only for the once-per-day dedupe below."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        # Race-safe "one report per reporter per link per day": the insert itself decides.
+        UniqueConstraint("host", "code", "ip_hash", "report_day", name="uq_reports_dedupe"),
+        Index("ix_reports_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # NULL when the code is unknown or the link was deleted (the report is still kept).
+    link_id: Mapped[int | None] = mapped_column(
+        ForeignKey("links.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    host: Mapped[str] = mapped_column(String(253))
+    code: Mapped[str] = mapped_column(String(32))
+    category: Mapped[str] = mapped_column(String(16))
+    details: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    reporter_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    ip_hash: Mapped[str] = mapped_column(String(64))
+    report_day: Mapped[date] = mapped_column(Date)  # UTC day
+    status: Mapped[str] = mapped_column(String(16), default="open", server_default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

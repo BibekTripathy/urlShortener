@@ -24,7 +24,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import or_, update
 
-from . import auth, service, threats
+from . import auth, moderation, observability, service, threats
 from .cache import CachedLink, link_key
 from .clicks import SOURCE_RE, click_event
 from .context import AppContext, Ctx
@@ -58,6 +58,8 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 button { font: inherit; font-weight: 600; margin-top: 4px; padding: 10px 12px; border: 0;
   border-radius: 8px; color: var(--bg); background: var(--accent); cursor: pointer; }
 .error { margin: 0; color: var(--danger); font-size: 14px; }
+.report { margin: 16px 0 0; font-size: 14px; }
+a { color: var(--accent); }
 """
 
 
@@ -76,6 +78,7 @@ def unlock_page(
     src: str | None,
     error: str | None = None,
     extra_headers: dict[str, str] | None = None,
+    report_url: str | None = None,
 ) -> HTMLResponse:
     """The unlock form. Every interpolated value goes through esc(): the code is validated
     upstream and src matches SOURCE_RE, but escaping must not depend on that staying true.
@@ -97,6 +100,12 @@ def unlock_page(
         '<button type="submit">Unlock</button>'
         "</form>"
     )
+    if report_url:
+        # BASE_URL-based (see moderation.report_page_url): the SPA is not served on custom hosts.
+        body += (
+            f'<p class="report"><a href="{esc(report_url)}" rel="noopener">Report this link</a></p>'
+        )
+
     return html_page(
         status, "Password required", body, css=FORM_CSS, extra_headers=extra_headers
     )
@@ -144,8 +153,8 @@ def ip_bucket(ip: str) -> str:
 
 async def reserve_use(ctx: AppContext, link_id: int, *, unlocked: bool = False) -> str | None:
     """Spend one use of a max-clicks link. Returns its URL, or None when nothing is left
-    (or, since the visitor's cache entry was read, the link was deleted, flagged, expired,
-    lost its limit, or got a password while `unlocked` is False).
+    (or, since the visitor's cache entry was read, the link was deleted, flagged, disabled,
+    expired, lost its limit, or got a password while `unlocked` is False).
 
     Those extra conditions are a safety net: the caller decided from a cache entry, and the
     database is the truth. They cost nothing (same row, same statement), and a stale entry
@@ -173,6 +182,7 @@ async def reserve_use(ctx: AppContext, link_id: int, *, unlocked: bool = False) 
         Link.id == link_id,
         Link.deleted_at.is_(None),
         Link.flagged_at.is_(None),
+        Link.disabled_at.is_(None),  # a moderator's disable beats a stale cache entry too
         or_(Link.expires_at.is_(None), Link.expires_at > datetime.now(UTC)),
         Link.max_clicks.is_not(None),
         Link.uses < Link.max_clicks,
@@ -223,7 +233,9 @@ async def protected_response(
 ) -> Response:
     """GET /{code} on a password-protected link: the unlock form (200). Bots get the same
     form (they can't unlock, so they can't spend a use either)."""
-    return unlock_page(200, code, valid_src(request))
+    return unlock_page(
+        200, code, valid_src(request), report_url=moderation.report_page_url(ctx, request, code)
+    )
 
 
 async def limited_response(
@@ -237,8 +249,10 @@ async def limited_response(
         # Not cached as anything new: the entry stays `limited`, so every later visit
         # re-checks the database (one cheap UPDATE by primary key matching no row). Raising
         # max_clicks via PATCH revives the link; `uses` is never reset.
+        observability.redirect_outcome(request, "410")
         raise HTTPException(410, LIMIT_REACHED)
     await ctx.record_click(click_event(entry.link_id, request), background)
+    observability.redirect_outcome(request, "redirect")
     return redirect_to(url)
 
 
@@ -261,12 +275,13 @@ async def unlock(
         raise HTTPException(405, "this link has no password", headers={"Allow": "GET"})
 
     src = valid_src(request)
+    report = moderation.report_page_url(ctx, request, code)
     password = parse_qs(form).get("password", [""])[0]
     if not password:
         # 400, not 401: nothing was checked. Not charged to the limiter and no Argon2
         # work: an empty password can never be right (minimum 4 characters), so there is
         # nothing to guess. Usually just Enter on an empty field without browser checks.
-        return unlock_page(400, code, src, "Enter the password.")
+        return unlock_page(400, code, src, "Enter the password.", report_url=report)
 
     # Charge the limiter BEFORE verifying, so every guess counts, right or wrong: once the
     # budget (LOGIN_RATE_LIMIT_PER_MINUTE, 10 by default, shared with login: both throttle
@@ -277,7 +292,7 @@ async def unlock(
     if not await ctx.auth_limiter.allow(f"unlock:{bucket}:{entry.link_id}"):
         return unlock_page(
             429, code, src, "Too many attempts. Wait a minute and try again.",
-            {"Retry-After": str(RETRY_AFTER_SECONDS)},
+            {"Retry-After": str(RETRY_AFTER_SECONDS)}, report,
         )
 
     # The hash is only in the database (never cached). Read the row in its own short
@@ -290,10 +305,11 @@ async def unlock(
     if (
         link.deleted_at is not None
         or link.flagged_at is not None
+        or link.disabled_at is not None
         or link.password_hash is None
         or service.is_expired(link.expires_at)
     ):
-        # The cache entry was out of date: the link was deleted, flagged, expired or lost
+        # The cache entry was out of date: the link was deleted, flagged, disabled, expired or lost
         # its password after being cached (possible with the in-process cache of another
         # worker). Don't verify against, or redirect from, a state the database no longer
         # has: refresh the entry and send the visitor back to GET /{code}, which applies
@@ -303,8 +319,9 @@ async def unlock(
         return redirect_to(form_action(code, src), 303)
 
     if not await auth.verify_password(link.password_hash, password):
-        return unlock_page(401, code, src, "Wrong password. Try again.")
+        return unlock_page(401, code, src, "Wrong password. Try again.", report_url=report)
 
+    observability.redirect_outcome(request, "unlock")
     url = link.url
     if link.max_clicks is not None:
         # Password + limit: the use is spent here, on a successful unlock (a GET of the

@@ -19,7 +19,7 @@ Only case 5 can be answered from the cache alone, which is why the Go redirector
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import Response
 
-from . import protect, threats
+from . import observability, protect, threats
 from .clicks import click_event
 from .context import Ctx
 from .resolve import live_entry, redirect_to
@@ -37,4 +37,5 @@ async def redirect(code: str, request: Request, background: BackgroundTasks, ctx
     if entry.limited:
         return await protect.limited_response(ctx, request, background, entry)
     await ctx.record_click(click_event(entry.link_id, request), background)
+    observability.redirect_outcome(request, "redirect")
     return redirect_to(entry.url)

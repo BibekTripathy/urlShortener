@@ -31,6 +31,15 @@ services:
       URLHAUS_AUTH_KEY: ${URLHAUS_AUTH_KEY:-}
       SAFE_BROWSING_API_KEY: ${SAFE_BROWSING_API_KEY:-}
       THREAT_REFRESH_HOURS: ${THREAT_REFRESH_HOURS:-6}
+      # M8: all optional; empty = off / default. See README "Configuration" and "M8 rollout notes".
+      RESEND_API_KEY: ${RESEND_API_KEY:-}  # with EMAIL_FROM: real email (verification, reset)
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      REQUIRE_VERIFIED_EMAIL: ${REQUIRE_VERIFIED_EMAIL:-}  # empty = on only if email is sent
+      LOG_EMAIL_BODIES: ${LOG_EMAIL_BODIES:-false}  # dev only: logs working verify/reset links
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}  # comma-separated; needs 2FA to use the admin area
+      METRICS_TOKEN: ${METRICS_TOKEN:-}  # set to expose /metrics (Bearer token)
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TOTP_ISSUER: ${TOTP_ISSUER:-urlShortener}
       # The Go redirector appends clicks to the Redis buffer and the API's flusher writes them
       # to the database, so the buffered mode (the default outside Vercel) is required here.
       CLICK_MODE: buffered

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { callsTo, loggedIn, mockApi, renderAt, user } from './test/api-mock'
+import { basicUser, callsTo, loggedIn, mockApi, renderAt, signInFlow, user } from './test/api-mock'
 import { validateLogin, validateRegister } from './validation'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -81,7 +81,9 @@ describe('login page', () => {
   })
 
   it('logs in, redirects to the dashboard and updates the header', async () => {
-    const fetchMock = mockApi({ 'POST /api/v1/auth/login': [200, user], ...dashboardRoutes })
+    const fetchMock = mockApi({
+      ...signInFlow('POST /api/v1/auth/login', [200, basicUser]), ...dashboardRoutes,
+    })
     renderAt('/app/login')
     await userEvent.type(await screen.findByLabelText('Email'), '  me@example.com ')
     await userEvent.type(screen.getByLabelText('Password'), 'secret-pass')
@@ -125,7 +127,9 @@ describe('register page', () => {
   })
 
   it('registers and lands on the dashboard', async () => {
-    const fetchMock = mockApi({ 'POST /api/v1/auth/register': [201, user], ...dashboardRoutes })
+    const fetchMock = mockApi({
+      ...signInFlow('POST /api/v1/auth/register', [201, basicUser]), ...dashboardRoutes,
+    })
     renderAt('/app/register')
     await userEvent.type(await screen.findByLabelText('Email'), 'me@example.com')
     await userEvent.type(screen.getByLabelText('Password'), 'longenough')
