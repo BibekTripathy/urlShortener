@@ -400,3 +400,12 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] VPS + docker compose (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`) (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
 - [x] Email via Resend (M8): email verification (`email_verified_at`) and password reset — code done in M8; live once RESEND_API_KEY and EMAIL_FROM are set on Vercel
+
+## Resend delivery hardening (follow-up to M8)
+- [x] Retry with backoff on transient errors: network errors, timeouts, `429 rate_limit_exceeded`, `409 concurrent_idempotent_requests`, `500`/`502`/`503`/`504`; up to 3 attempts per email
+- [x] `retry-after` honoured when Resend sends it; every delay capped at 5 s, and a longer ask gives up
+- [x] One `Idempotency-Key` (`<kind>/<uuid4>`) per email, reused on every retry with the same body (Resend keeps keys 24 h)
+- [x] Non-retryable errors fail fast: `daily_quota_exceeded` / `monthly_quota_exceeded`, `invalid_idempotent_request`, `400`/`401`/`403`/`404`/`405`/`422`
+- [x] One WARNING per retry on `shrt.email` (no address, body, key or response); the final failure is logged and counted once as before
+- [x] Tests: retry classification, delay and cap, `retry-after` give-up, idempotency key reuse, log fields
+- [ ] Manual: after promotion, send one reset email from production and confirm it is delivered in the Resend log
