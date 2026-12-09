@@ -760,3 +760,8 @@ Verification notes and decisions:
   - Symptom: a request the Go redirector proxies to Python came back with `X-Request-ID` twice (`id, id`). The existing tests used `Header().Get`, which only sees the first value, and their fake API never echoed the header.
   - Root cause: `ServeHTTP` sets the header on the response, then `httputil.ReverseProxy` copies the API's response headers with `Add`, and Python echoes the same ID.
   - Fix: a `ModifyResponse` on the proxy drops the API's copy (the value is identical by construction).
+
+- **Bug 3: a non-ASCII "code" makes the 2FA endpoints answer 500** (`tests/test_m8_bughunt.py::test_non_ascii_digits_are_not_a_totp_code`, failed before the fix).
+  - Symptom: sending six Arabic-Indic digits as the code to `/login/mfa`, `/2fa/enable` or `/2fa/disable` raised `TypeError: comparing strings with non-ASCII characters is not supported` (a 500 and an ERROR log line, instead of 401/400/403).
+  - Root cause: `_TOTP_RE = r"\d{6}"` on a `str` matches every Unicode decimal digit, and `hmac.compare_digest` refuses a non-ASCII `str`.
+  - Fix: `[0-9]{6}`. Such input now fails the shape check (and, in `check_second_factor`, is treated as a recovery-code attempt, which simply does not match).
