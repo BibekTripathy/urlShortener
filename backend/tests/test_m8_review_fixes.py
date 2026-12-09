@@ -193,3 +193,35 @@ async def test_mfa_step_is_not_issued_after_a_password_reset(tmp_path, monkeypat
     r = await _login_racing_a_reset(tmp_path, monkeypatch, totp=True)
     assert r.status_code == 401
     assert "shrt_mfa" not in r.headers.get("set-cookie", "")
+
+
+# --- NUL bytes: Postgres text columns reject them, SQLite does not -----------------------
+
+NUL = "bad\x00byte"
+
+
+async def test_nul_in_a_public_report_is_a_422_not_a_500(client):
+    ok = {"short_url": "http://sho.rt/abc1234", "category": "spam"}
+    bad = {
+        "short_url": f"http://sho.rt/ab{NUL}",
+        "details": NUL,
+        "reporter_email": "a\x00@example.com",
+    }
+    for field, value in bad.items():
+        r = await client.post("/api/v1/reports", json={**ok, field: value})
+        assert r.status_code == 422, (field, r.status_code)
+    assert (await client.post("/api/v1/reports", json=ok)).status_code == 202
+
+
+async def test_nul_in_admin_and_key_text_is_a_422(tmp_path):
+    settings = make_settings(tmp_path, admin_emails=ADMIN, require_verified_email=False)
+    async with make_client(settings) as c:
+        h = auth_headers(await register(c, ADMIN))
+        await _make_2fa(c.app, ADMIN)
+        r = await c.post("/api/v1/keys", headers=h, json={"name": NUL, "scopes": ["links:read"]})
+        assert r.status_code == 422
+        r = await c.post("/api/v1/admin/links/1/disable", headers=h, json={"reason": NUL})
+        assert r.status_code == 422
+        r = await c.post("/api/v1/admin/reports/dismiss", headers=h,
+                         json={"host": "sho.rt", "code": f"a{NUL}"})
+        assert r.status_code == 422

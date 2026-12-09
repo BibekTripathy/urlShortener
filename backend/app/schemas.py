@@ -1,8 +1,16 @@
 import re
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from .admins import is_admin
 from .auth import normalize_email
@@ -10,6 +18,18 @@ from .auth import normalize_email
 if TYPE_CHECKING:
     from .context import AppContext
     from .models import User
+
+def _reject_nul(v: str) -> str:
+    # Postgres text columns refuse \x00 (a 500 from the driver), SQLite accepts it, so tests
+    # alone would never notice. Rejecting it here makes it an ordinary 422 for every free-text
+    # field that reaches the database.
+    if "\x00" in v:
+        raise ValueError("must not contain NUL characters")
+    return v
+
+
+NoNul = Annotated[str, AfterValidator(_reject_nul)]
+
 
 ALIAS_RE = re.compile(r"^[A-Za-z0-9_-]{3,32}$")
 # Codes that would collide with a service path. `metrics` has an exact nginx location
@@ -324,7 +344,7 @@ class ApiKeyCreate(BaseModel):
     """Create-key body. `Literal` scopes make an unknown scope a 422 for free; the key never
     gets more than the three link scopes (keys can't manage keys, domains or the account)."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: NoNul = Field(min_length=1, max_length=100)
     scopes: list[Literal["links:read", "links:write", "stats:read"]] = Field(min_length=1)
     expires_in_days: int | None = Field(default=None, ge=1, le=365)
 
@@ -365,9 +385,9 @@ DISABLE_REASON_MAX = 255
 class ReportIn(BaseModel):
     """POST /reports. `website` is the honeypot: a hidden form field no human fills."""
 
-    short_url: str = Field(max_length=2048)
+    short_url: NoNul = Field(max_length=2048)
     category: str = Field(pattern=r"^(phishing|malware|spam|illegal|other)$")
-    details: str = Field("", max_length=REPORT_DETAILS_MAX)
+    details: NoNul = Field("", max_length=REPORT_DETAILS_MAX)
     reporter_email: EmailStr | None = None
     website: str = ""
 
@@ -423,12 +443,12 @@ class ReportDetailOut(BaseModel):
 
 
 class DismissIn(BaseModel):
-    host: str = Field(max_length=253)
-    code: str = Field(max_length=32)
+    host: NoNul = Field(max_length=253)
+    code: NoNul = Field(max_length=32)
 
 
 class DisableIn(BaseModel):
-    reason: str = Field(min_length=1, max_length=DISABLE_REASON_MAX)
+    reason: NoNul = Field(min_length=1, max_length=DISABLE_REASON_MAX)
 
     @field_validator("reason")
     @classmethod

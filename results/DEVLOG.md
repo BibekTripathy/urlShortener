@@ -804,3 +804,7 @@ Findings of the independent review of M8. One commit per finding; tests are in
 - **F9: a stale owner PATCH could un-disable a link in the cache** (`test_stale_owner_edit_does_not_undisable_the_cache_entry`, failed before the fix: `f=False` in the entry).
   - Root cause: `edit` loaded the link, then (after threat checks and a possible Argon2 hash) committed and called `cache_link(link)` with the row it loaded earlier. An admin's disable in between is not in that object (the UPDATE only writes the changed columns), so the `l2:` entry was rewritten with `f=0` over the admin's `f=1`.
   - Fix: `edit` refreshes the row after the commit and builds the cache entry (and the response) from it. The `l2:` JSON shape is unchanged.
+
+- **NUL bytes in free text** (`test_nul_in_a_public_report_is_a_422_not_a_500`, `test_nul_in_admin_and_key_text_is_a_422`; failed before the fix, on SQLite they were accepted).
+  - Root cause: Postgres text columns reject `\x00` (asyncpg raises, so a 500 on production), while SQLite stores it, so the tests never noticed. Affected inputs: the public report's `short_url`, `details` and `reporter_email`, the admin disable `reason`, the dismiss `host`/`code` (bound into a WHERE) and the API key `name`.
+  - Fix: one shared `schemas.NoNul` type (an `AfterValidator`), a 422 like every other schema error. Not covered by an automated Postgres test (the suite runs on SQLite); the test pins the schema-level rejection instead.
