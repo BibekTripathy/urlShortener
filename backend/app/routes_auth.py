@@ -11,6 +11,7 @@ from .access import RequireUser, clear_session_cookie, set_session_cookie
 from .config import VERIFY_TOKEN_TTL_SECONDS
 from .context import Ctx, Session
 from .models import User, as_utc
+from .ratelimit import too_many_requests
 from .schemas import (
     LoginIn,
     MeOut,
@@ -30,7 +31,7 @@ async def check_auth_rate(ctx: Ctx, endpoint: str, request: Request, email: str)
     by_ip = await ctx.auth_limiter.allow(f"{endpoint}:ip:{ctx.client_ip(request)}")
     by_email = await ctx.auth_limiter.allow(f"{endpoint}:email:{email}")
     if not (by_ip and by_email):
-        raise HTTPException(429, "too many attempts, try again later")
+        raise too_many_requests(ctx.auth_limiter, "too many attempts, try again later")
 
 
 @router.post("/register", status_code=201, response_model=UserOut)
@@ -86,7 +87,7 @@ async def login_mfa(
     alone can do nothing but finish a login that still needs the second factor."""
     # Charge the per-IP bucket before looking at the cookie, so cookie-less probing is limited.
     if not await ctx.auth_limiter.allow(f"mfa:ip:{ctx.client_ip(request)}"):
-        raise HTTPException(429, "too many attempts, try again later")
+        raise too_many_requests(ctx.auth_limiter, "too many attempts, try again later")
     pending = totp.read_mfa_cookie(request, ctx.settings)
     user = await s.get(User, pending[0]) if pending else None
     changed = as_utc(user.password_changed_at) if user else None
@@ -97,7 +98,7 @@ async def login_mfa(
     ):
         raise HTTPException(401, "login expired, start again")
     if not await ctx.auth_limiter.allow(f"mfa:user:{user.id}"):
-        raise HTTPException(429, "too many attempts, try again later")
+        raise too_many_requests(ctx.auth_limiter, "too many attempts, try again later")
     if not await totp.check_second_factor(ctx.settings, s, user, body.code):
         raise HTTPException(401, "invalid code")
     totp.clear_mfa_cookie(response, ctx.settings)

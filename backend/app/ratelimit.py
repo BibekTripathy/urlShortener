@@ -1,14 +1,30 @@
 """Per-key rate limiting: Redis (shared across workers/instances) or in-process fallback."""
 
+import math
 import secrets
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from typing import Protocol
 
+from fastapi import HTTPException
+
 
 class Limiter(Protocol):
+    window: float  # seconds; read by `too_many_requests` for the Retry-After header
+
     async def allow(self, key: str) -> bool: ...
+
+
+def too_many_requests(limiter: Limiter, detail: str) -> HTTPException:
+    """The 429 every API rate limit raises, with a `Retry-After` header so clients (the Go
+    CLI, scripts) know how long to back off instead of guessing.
+
+    We send the full window: for a sliding window the true wait is "until the oldest hit
+    ages out", which is never longer than one window, so this is a safe upper bound that
+    needs no extra state or Redis round trip. (`.window` also reaches through the metrics
+    wrapper, see `observability._CountingLimiter.__getattr__`.)"""
+    return HTTPException(429, detail, headers={"Retry-After": str(math.ceil(limiter.window))})
 
 
 class MemoryRateLimiter:

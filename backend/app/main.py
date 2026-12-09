@@ -60,7 +60,7 @@ from .domains import (
     txt_name,
 )
 from .models import Domain, Link, as_utc
-from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter
+from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter, too_many_requests
 from .schemas import (
     BulkCreate,
     BulkError,
@@ -328,7 +328,7 @@ def create_app(
     @app.post("/api/v1/links", status_code=201, response_model=LinkOut)
     async def create(body: LinkCreate, principal: LinksCreate, s: Session) -> LinkOut:
         if not await limiter.allow(principal.rate_key):
-            raise HTTPException(429, "rate limit exceeded")
+            raise too_many_requests(limiter, "rate limit exceeded")
 
         async def work() -> LinkOut:
             link = await new_link(s, principal, body, await own_hosts(s))
@@ -487,7 +487,7 @@ def create_app(
             # A new target costs a threat lookup (Safe Browsing quota is per day), so URL
             # changes share the per-user budget with link creation.
             if not await limiter.allow(principal.rate_key):
-                raise HTTPException(429, "rate limit exceeded")
+                raise too_many_requests(limiter, "rate limit exceeded")
             await guard(check_url)(s, changes["url"])
             await guard(threats.check_target)(ctx, changes["url"])  # hook (feature A)
         link = await service.update_link(s, link, changes)
@@ -582,7 +582,7 @@ def create_app(
     ) -> DomainOut:
         # Same bucket as link creation on purpose (cookie sessions only, so always `user:`).
         if not await limiter.allow(f"user:{principal.user.id}"):
-            raise HTTPException(429, "rate limit exceeded")
+            raise too_many_requests(limiter, "rate limit exceeded")
         try:
             hostname = normalize_hostname(body.hostname, own_host)
         except DomainError as e:

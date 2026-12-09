@@ -12,6 +12,7 @@ from .access import RequireUser, RequireVerifiedUser
 from .config import MAX_ACTIVE_API_KEYS
 from .context import Ctx, Session
 from .models import ApiKey, as_utc, utcnow
+from .ratelimit import too_many_requests
 from .schemas import ApiKeyCreate, ApiKeyCreated, ApiKeyOut
 
 router = APIRouter(prefix="/api/v1/keys", tags=["keys"])
@@ -42,7 +43,7 @@ async def create_key(
     body: ApiKeyCreate, principal: RequireVerifiedUser, ctx: Ctx, s: Session
 ) -> ApiKeyCreated:
     if not await ctx.limiter.allow(f"user:{principal.user.id}"):
-        raise HTTPException(429, "rate limit exceeded")
+        raise too_many_requests(ctx.limiter, "rate limit exceeded")
     now = utcnow()
     active = await s.scalar(
         select(func.count()).select_from(ApiKey).where(

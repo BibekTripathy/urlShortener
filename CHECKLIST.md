@@ -335,6 +335,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Bearer key only (no cookie, no CSRF header); key read from a hidden prompt or stdin, never argv; verified before saving; masked in errors
 - [x] Config `$XDG_CONFIG_HOME/shrt/config.json` (0600 file, 0700 dir, atomic write); `SHRT_API_KEY` / `SHRT_BASE_URL` / `--base-url` override
 - [x] `--json` (stdout object, errors as JSON on stderr) and exit codes 0-6 (auth 3, not found 4, rate limit 5 + Retry-After, validation 6)
+- [x] Every API `429` (create, patch, domains, keys, auth, account, reports) carries `Retry-After` via `ratelimit.too_many_requests`, so the CLI can report it; `test_retry_after.py`
 - [x] `bulk` CSV: local row validation with line numbers, batches of 100, exit 6 on any failed row
 - [x] Tests against `httptest` (about 50); `cli` CI job; `scripts/run_tests.sh` writes `results/cli-go-test.json`, summarised in SUMMARY.md
 - [x] Release workflow on tags `cli/v*`: linux/darwin/windows x amd64/arm64, `SHA256SUMS`, fixed plain release note

@@ -110,7 +110,7 @@ must send `X-Requested-With: XMLHttpRequest`, otherwise `403`.
 Interactive docs at `/docs`. Errors: `401` not logged in, `403` missing CSRF header, `409` alias/email taken,
 `422` invalid input, `429` rate limited. Emails are stored stripped and lower-cased; passwords are hashed
 with Argon2. Links created before accounts existed (v0.1) have no owner: they still redirect, but no one can
-view or manage them. Login and register are rate-limited per IP **and** per email.
+view or manage them. Login and register are rate-limited per IP **and** per email. Every API `429` carries a `Retry-After` header (whole seconds: the limiter's window, 60 for most limits, 3600 for the email and report limits).
 
 ### Click analytics
 
