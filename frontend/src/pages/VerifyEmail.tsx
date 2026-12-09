@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { verifyEmail } from '../api-account'
 import { useAuth } from '../useAuth'
+import { useUrlToken } from '../useUrlToken'
 
 type Phase = 'working' | 'done' | 'failed'
 
 // The emailed link opens this page and the page POSTs the token. It is deliberately not a
 // GET to the API: mail scanners and link previews prefetch GET links and would use the token up.
 export default function VerifyEmail() {
-  const token = useSearchParams()[0].get('token')
+  const token = useUrlToken()
   const { refresh } = useAuth()
   const [phase, setPhase] = useState<Phase>(token ? 'working' : 'failed')
   const [message, setMessage] = useState(token ? '' : 'This link is missing its token.')

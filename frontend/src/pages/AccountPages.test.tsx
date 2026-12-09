@@ -1,7 +1,15 @@
-import { screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, useLocation } from 'react-router'
+import App from '../App'
 import { callsTo, mockApi, renderAt } from '../test/api-mock'
+
+// Shows the router's current query string, to prove the token leaves the address bar.
+const SearchProbe = () => <output data-testid="search">{useLocation().search}</output>
+const renderWithProbe = (path: string) => render(
+  <MemoryRouter initialEntries={[path]}><App /><SearchProbe /></MemoryRouter>,
+)
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -15,6 +23,16 @@ describe('verify email page', () => {
     expect(JSON.parse(calls[0][1]!.body as string)).toEqual({ token: 'abc123' })
     // The link never triggers a GET on the verify endpoint.
     expect(callsTo(fetchMock, 'GET /api/v1/auth/verify-email')).toHaveLength(0)
+  })
+
+  it('removes the token from the address bar once it has been read', async () => {
+    const fetchMock = mockApi({ 'POST /api/v1/auth/verify-email': [200, { verified: true }] })
+    renderWithProbe('/app/verify-email?token=abc123')
+    expect(await screen.findByText('Your email address is verified.')).toBeInTheDocument()
+    expect(screen.getByTestId('search')).toHaveTextContent('')
+    expect(screen.getByTestId('search').textContent).not.toContain('abc123')
+    expect(JSON.parse(callsTo(fetchMock, 'POST /api/v1/auth/verify-email')[0][1]!.body as string))
+      .toEqual({ token: 'abc123' })
   })
 
   it('shows the server message for a bad link', async () => {
@@ -85,6 +103,17 @@ describe('reset password page', () => {
     const fetchMock = mockApi({ 'POST /api/v1/auth/reset-password': [204, null] })
     renderAt('/app/reset-password?token=tok')
     await fill('a new password', 'a new password')
+    expect(await screen.findByRole('link', { name: /Log in with the new password/ })).toBeInTheDocument()
+    expect(JSON.parse(callsTo(fetchMock, 'POST /api/v1/auth/reset-password')[0][1]!.body as string))
+      .toEqual({ token: 'tok', password: 'a new password' })
+  })
+
+  it('removes the token from the address bar but still sends it', async () => {
+    const fetchMock = mockApi({ 'POST /api/v1/auth/reset-password': [204, null] })
+    renderWithProbe('/app/reset-password?token=tok')
+    await screen.findByLabelText('New password')
+    await waitFor(() => expect(screen.getByTestId('search').textContent).toBe(''))
+    await fill('a new password', 'a new password')  // the form still works without the query
     expect(await screen.findByRole('link', { name: /Log in with the new password/ })).toBeInTheDocument()
     expect(JSON.parse(callsTo(fetchMock, 'POST /api/v1/auth/reset-password')[0][1]!.body as string))
       .toEqual({ token: 'tok', password: 'a new password' })

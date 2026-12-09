@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { resetPassword } from '../api-account'
+import { useUrlToken } from '../useUrlToken'
 import { PASSWORD_MAX, PASSWORD_MIN } from '../validation'
 
 export default function ResetPassword() {
-  const token = useSearchParams()[0].get('token')
+  const token = useUrlToken()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [fieldError, setFieldError] = useState<string | undefined>()

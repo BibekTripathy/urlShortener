@@ -808,3 +808,7 @@ Findings of the independent review of M8. One commit per finding; tests are in
 - **NUL bytes in free text** (`test_nul_in_a_public_report_is_a_422_not_a_500`, `test_nul_in_admin_and_key_text_is_a_422`; failed before the fix, on SQLite they were accepted).
   - Root cause: Postgres text columns reject `\x00` (asyncpg raises, so a 500 on production), while SQLite stores it, so the tests never noticed. Affected inputs: the public report's `short_url`, `details` and `reporter_email`, the admin disable `reason`, the dismiss `host`/`code` (bound into a WHERE) and the API key `name`.
   - Fix: one shared `schemas.NoNul` type (an `AfterValidator`), a 422 like every other schema error. Not covered by an automated Postgres test (the suite runs on SQLite); the test pins the schema-level rejection instead.
+
+- **F10: single-use tokens stayed in the browser URL** (vitest in `AccountPages.test.tsx`: `removes the token from the address bar once it has been read` for verify-email and `removes the token from the address bar but still sends it` for reset-password; both failed before the fix).
+  - Root cause: both pages read `?token=` with `useSearchParams` on every render and never cleaned the address bar, so the token sat in history and could leak through `Referer` on later navigations.
+  - Fix: a shared `useUrlToken` hook captures the token once into state, then replaces the URL without it (`setSearchParams(..., {replace: true})`). The API still receives the captured token.
