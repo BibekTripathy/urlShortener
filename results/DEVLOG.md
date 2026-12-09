@@ -765,3 +765,8 @@ Verification notes and decisions:
   - Symptom: sending six Arabic-Indic digits as the code to `/login/mfa`, `/2fa/enable` or `/2fa/disable` raised `TypeError: comparing strings with non-ASCII characters is not supported` (a 500 and an ERROR log line, instead of 401/400/403).
   - Root cause: `_TOTP_RE = r"\d{6}"` on a `str` matches every Unicode decimal digit, and `hmac.compare_digest` refuses a non-ASCII `str`.
   - Fix: `[0-9]{6}`. Such input now fails the shape check (and, in `check_second_factor`, is treated as a recovery-code attempt, which simply does not match).
+
+- **Bug 4: a password change leaves outstanding reset links alive** (`tests/test_m8_bughunt.py::test_change_password_kills_outstanding_reset_links`, failed before the fix: the old link still reset the password, 204).
+  - Symptom: user requests a reset, then changes the password (typically because they suspect the mailbox or account is compromised); the earlier reset email still works for up to an hour.
+  - Root cause: only `reset_password` called `tokens.retire_all(..., RESET)`; `change_password` stamped `password_changed_at` and nothing else.
+  - Fix: `change_password` retires the user's unused reset tokens in the same commit as the new hash.

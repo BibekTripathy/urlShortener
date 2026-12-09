@@ -1,7 +1,7 @@
 """Regression tests for bugs found in the M8 bug hunt (one test per bug, see DEVLOG)."""
 
 import pyotp
-from conftest import PASSWORD, RecordingSender, make_client, make_settings, register
+from conftest import PASSWORD, RecordingSender, auth_headers, make_client, make_settings, register
 from sqlalchemy import select
 
 from app import totp
@@ -36,3 +36,20 @@ async def test_non_ascii_digits_are_not_a_totp_code():
     secret = pyotp.random_base32()
     arabic_indic = "\u0661\u0662\u0663\u0664\u0665\u0666"
     assert totp.matching_step(secret, arabic_indic) is None
+
+
+async def test_change_password_kills_outstanding_reset_links(strict_client, mail):
+    """A reset link sitting in an inbox must not outlive a password change: whoever has the
+    mailbox (the reason to change the password) could otherwise still take the account."""
+    token = await register(strict_client, "known@example.com")
+    await strict_client.post("/api/v1/auth/forgot-password", json={"email": "known@example.com"})
+    link_token = mail.token("reset")
+    r = await strict_client.post(
+        "/api/v1/auth/change-password", headers=auth_headers(token),
+        json={"current_password": PASSWORD, "new_password": "a brand new password"},
+    )
+    assert r.status_code == 200, r.text
+    r = await strict_client.post(
+        "/api/v1/auth/reset-password", json={"token": link_token, "password": "attacker chosen 1"}
+    )
+    assert r.status_code == 400
