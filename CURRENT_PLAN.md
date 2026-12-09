@@ -2,29 +2,24 @@
 
 ## Where things stand
 
-On GitHub: the **v0.1 prototype** (FastAPI API, React frontend, Docker/nginx deploy, 29 backend and 8 frontend tests passing).
+- **`dev` (GitHub):** M0a through M7 merged. M7 (security features and Go redirector) came in through PR #1, merge `51a7bef`.
+- **Production:** Vercel at s.bibektripathy.com, running M7. Promoted by hand; promotion is the owner's decision.
+- **`main`** (GitHub default branch): still the v0.1 prototype (`a27a176`). The owner manages it.
+- **`feat/m8-accounts-api-abuse`:** M8 complete (head `af35214`, plus the docs commit). Next: a PR into `dev`, then the merge to `dev`.
 
-Built in the cloud session but **never pushed** (GitHub returned 403), so it is **not in your repo**:
-
-| Step | What | Result there |
-|---|---|---|
-| M0a | Alembic migrations + `cache.delete()` | done, 34 backend tests ✅ |
-| M0b | react-router, UI pages under `/app/*`, nginx, `app` alias reserved | done, 37 backend + 11 frontend ✅ |
-| M1a | User accounts backend, login required to create links | done, 83 backend + 11 frontend ✅ |
-
-Redo these locally using the specs below; the "lessons" notes record the bugs hit the first time.
+**Deploys.** Merging to `dev` builds a Vercel preview, and that build runs the migrations on the shared database. Neon Postgres and Upstash Redis are shared by preview and production. Production is promoted by hand.
 
 ## Decisions (agreed)
 
 1. **Login required** to create links. So accounts come right after the foundations, since every link needs an owner. No manage tokens, no "claim anonymous links" endpoint. Old v0.1 links keep `owner_id = NULL`: they still redirect, but nobody can edit them.
 2. **No country/geo data** in analytics.
-3. **Email verification and password reset deferred.** They will use Resend later (M8). Leave room for `users.email_verified_at`.
+3. **Email verification and password reset deferred.** They will use Resend later (M8). Leave room for `users.email_verified_at`. Done in M8.
 4. **No unique-visitor tracking.** Totals and per-day counts only.
 5. **Deploy after all features are built.**
 
 ## Build order
 
-M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5 custom domains → M6 bulk
+M0a → M0b → M1a → M1b → M2 analytics → M3 QR → M4 edit/delete → M5 custom domains → M6 bulk → M7 security + Go redirector → M8 accounts, API keys, abuse reports, logs/metrics, CLI
 
 ## Process for every step
 

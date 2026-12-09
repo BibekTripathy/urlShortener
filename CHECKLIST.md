@@ -396,6 +396,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ---
 
 ## After M6 — Deploy
-- [ ] VPS + docker compose
-- [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`)
-- [ ] Email via Resend (M8): email verification (`email_verified_at`) and password reset
+- [x] Vercel deploy (serverless API + SPA; Neon + Upstash), production at s.bibektripathy.com since M7
+- [ ] VPS + docker compose (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
+- [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`) (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
+- [x] Email via Resend (M8): email verification (`email_verified_at`) and password reset — code done in M8; live once RESEND_API_KEY and EMAIL_FROM are set on Vercel
