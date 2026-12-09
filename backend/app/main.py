@@ -60,7 +60,13 @@ from .domains import (
     txt_name,
 )
 from .models import Domain, Link, as_utc
-from .ratelimit import Limiter, MemoryRateLimiter, RedisRateLimiter, too_many_requests
+from .ratelimit import (
+    Limiter,
+    MemoryRateLimiter,
+    RedisRateLimiter,
+    allow_all,
+    too_many_requests,
+)
 from .schemas import (
     BulkCreate,
     BulkError,
@@ -186,7 +192,6 @@ def create_app(
             db.sessionmaker, own_host
         )
         ctx.primary_domain_id = app.state.primary_domain_id
-        await service.sync_admins_at_startup(ctx)  # ADMIN_EMAILS is authoritative
         if not ctx.verification_required:
             log.warning(
                 "email verification is not enforced: no email sender is configured "
@@ -327,7 +332,7 @@ def create_app(
 
     @app.post("/api/v1/links", status_code=201, response_model=LinkOut)
     async def create(body: LinkCreate, principal: LinksCreate, s: Session) -> LinkOut:
-        if not await limiter.allow(principal.rate_key):
+        if not await allow_all(limiter, principal.rate_keys):
             raise too_many_requests(limiter, "rate limit exceeded")
 
         async def work() -> LinkOut:
@@ -358,7 +363,7 @@ def create_app(
                 err = BulkError(status=422, detail=validation_detail(e))
                 results[index] = BulkResult(index=index, ok=False, error=err)
                 continue
-            if limited or not await limiter.allow(principal.rate_key):
+            if limited or not await allow_all(limiter, principal.rate_keys):
                 limited = True
                 err = BulkError(status=429, detail="rate limit exceeded")
                 results[index] = BulkResult(index=index, ok=False, error=err)
@@ -486,11 +491,15 @@ def create_app(
         if "url" in changes:
             # A new target costs a threat lookup (Safe Browsing quota is per day), so URL
             # changes share the per-user budget with link creation.
-            if not await limiter.allow(principal.rate_key):
+            if not await allow_all(limiter, principal.rate_keys):
                 raise too_many_requests(limiter, "rate limit exceeded")
             await guard(check_url)(s, changes["url"])
             await guard(threats.check_target)(ctx, changes["url"])  # hook (feature A)
         link = await service.update_link(s, link, changes)
+        # The row was loaded before the threat check and the hash: an admin's disable (or a
+        # rescan flag) may have landed since, and the UPDATE above only wrote our own columns.
+        # Re-read so the cache entry cannot overwrite that decision with a stale `f=0`.
+        await s.refresh(link)
         await cache_link(link)  # after the commit, on that host's key
         return to_out(link, await clicks.pending(link.id))
 
@@ -581,7 +590,7 @@ def create_app(
         body: DomainCreate, principal: RequireVerifiedUser, s: Session
     ) -> DomainOut:
         # Same bucket as link creation on purpose (cookie sessions only, so always `user:`).
-        if not await limiter.allow(f"user:{principal.user.id}"):
+        if not await allow_all(limiter, principal.rate_keys):
             raise too_many_requests(limiter, "rate limit exceeded")
         try:
             hostname = normalize_hostname(body.hostname, own_host)

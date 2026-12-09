@@ -27,6 +27,15 @@ def too_many_requests(limiter: Limiter, detail: str) -> HTTPException:
     return HTTPException(429, detail, headers={"Retry-After": str(math.ceil(limiter.window))})
 
 
+async def allow_all(limiter: Limiter, keys: list[str]) -> bool:
+    """True only if every bucket in `keys` has room. Stops at the first refusal, so put the
+    narrowest bucket first: a throttled key then does not spend the owner's budget."""
+    for key in keys:
+        if not await limiter.allow(key):
+            return False
+    return True
+
+
 class MemoryRateLimiter:
     """Sliding window, per process. Used when Redis isn't configured.
 

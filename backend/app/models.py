@@ -52,7 +52,8 @@ class User(Base):
     password_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # Mirrors ADMIN_EMAILS (service.sync_admin_flag); `require_admin` reads this column.
+    # Legacy, informational only: admin rights are decided live by `admins.is_admin`; nothing
+    # writes or trusts this column (it stays because migrations are additive-only).
     is_admin: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )

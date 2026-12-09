@@ -370,6 +370,15 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] BF2: `MemoryRateLimiter` memory is bounded (empty keys removed, sweep, LRU `max_keys`), tested with 200k keys
 - [x] BF3: `RedisRateLimiter` is an atomic sliding window (`rl2:` prefix, Lua), boundary-burst test passes
 
+### M8 review fixes
+- [x] F2 + F11: admin rights decided live from the current `ADMIN_EMAILS` (plus verified email); no startup sync, `users.is_admin` never trusted
+- [x] F4: API key calls pass both the key's and the owner's rate bucket
+- [x] F5: `hide_parameters=True` on the engine and `[parameters: ...]` scrubbed from logs
+- [x] F8: a login in flight cannot survive a concurrent password reset
+- [x] F9: the cache entry after an owner edit is built from a fresh read
+- [x] F10: reset / verify tokens are removed from the address bar after reading
+- [x] NUL bytes in report, admin reason and key name inputs are a 422
+
 ---
 
 ## After M6 — Deploy

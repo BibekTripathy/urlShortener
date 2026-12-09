@@ -451,9 +451,18 @@ the cookie re-issued by the change itself survives). One `SECRET_KEY` feeds seve
 through HKDF (`backend/app/crypto.py`): TOTP secrets at rest, the 2FA-pending cookie and the
 report IP hash each get their own derived key, so a leak or misuse of one is not the others.
 
-`ADMIN_EMAILS` is authoritative in both directions: `users.is_admin` is synced from it at
-startup and at register / login, so removing an address demotes that user. The admin area
-additionally requires two-factor authentication on the admin's own account.
+Admin rights come from the CURRENT `ADMIN_EMAILS`, decided on every request (`admins.is_admin`):
+the address (case-insensitive) must be listed and, where email verification is required, verified;
+the admin area additionally requires two-factor authentication on the admin's own account. Removing
+an address revokes access on the very next request. Nothing is synced into `users.is_admin` any
+more (a cold start writes nothing to `users`; the column is legacy and never trusted), because
+preview and production share one database and may have different `ADMIN_EMAILS`. **Set
+`ADMIN_EMAILS` the same in Preview and Production**, or the SPA's admin link and the API will
+differ between them.
+
+Database errors are not allowed to leak bound values into logs: the engine is created with
+`hide_parameters=True` (SQLAlchemy would otherwise append `[parameters: (...)]`, i.e. emails and
+hashes), and the log scrubber also drops any `[parameters: ...]` section.
 
 ### Email (A)
 
@@ -646,11 +655,12 @@ Admin endpoints are cookie-only (an API key gets `401`), need the CSRF header on
   same link on another day, are separate reports.
 - **Rate limit.** `REPORT_RATE_LIMIT_PER_HOUR` (default 10) per network bucket, charged on every call
   including dropped ones.
-- **Admins and the 2FA gate.** `users.is_admin` is derived from `ADMIN_EMAILS` at startup and at every
-  login, in both directions: removing an address demotes that user (see the config table). Admin endpoints
-  also require `totp_enabled_at`, because an admin session can take down anyone's links and a stolen
-  password alone must not be enough. A first admin enables 2FA in Settings (no email needed), then uses the
-  queue; the page links to Settings when it gets the 2FA `403`.
+- **Admins and the 2FA gate.** Admin rights are decided live from the current `ADMIN_EMAILS` (listed, and
+  verified where verification is required), never from the stored `users.is_admin`: removing an address
+  revokes access on the next request. Admin endpoints also require `totp_enabled_at`, because an admin
+  session can take down anyone's links and a stolen password alone must not be enough. A first admin
+  enables 2FA in Settings (no email needed), then uses the queue; the page links to Settings when it gets
+  the 2FA `403`. Set `ADMIN_EMAILS` identically in Preview and Production (they share one database).
 - **Disabling.** Sets `links.disabled_at` / `disabled_reason`, not `flagged_at`: the daily threat rescan
   mirrors the feeds and would clear a flag it did not set (a test pins that it neither sets nor clears
   `disabled_at`). Open reports of the link become `actioned`. Visitors get the 403 "disabled by a moderator"
@@ -805,6 +815,7 @@ temporary directory and the merged totals are checked.
 
 ## Rate limiting (BF23)
 
+- **Per key and per user:** a call made with an API key must pass both the key's own bucket and its owner's user bucket, so several keys never multiply a user's budget (and Safe Browsing quota spend); a runaway key is still throttled on its own.
 - **Which limiter protects what:** `RATE_LIMIT_PER_MINUTE` (per user: create, bulk, edit, delete) and `LOGIN_RATE_LIMIT_PER_MINUTE` (login/register per IP and per email, and unlock attempts per client network and link; the hourly email/report limits use the same classes with a 3600 s window). All use a 60 s sliding window unless stated.
 - **Redis (production, Vercel):** `RedisRateLimiter` is an exact sliding window: one sorted set per key under `rl2:<key>`, updated by one atomic Lua script that uses Redis' own `TIME`. A client can no longer get about twice the limit by straddling a window boundary. Rejected calls are not recorded.
 - **No Redis (dev, single process):** `MemoryRateLimiter` keeps state per process and is bounded: empty keys are deleted, a sweep drops expired keys every 1024 calls, and above `max_keys` (100 000) the least recently used key is evicted. Keys are attacker-chosen (IPs, emails), so unbounded state would be a memory DoS. Trade-off: during a flood of distinct keys a quiet, limited client can be evicted and get a fresh budget.
@@ -964,6 +975,12 @@ promoted, production still runs M7 code against the migrated database:
 The cache value keeps its shape `{u,e,id,f,p,m}`: a disabled link sets the same `f` bit as a
 threat flag (separate columns, so the rescan cannot undo a moderator), and the Go redirector,
 which proxies every `f` entry to Python, is unchanged.
+
+- **Owner edits through the OLD code (F3).** Until M8 is promoted, an owner edit of a moderated
+  link through the old production code rewrites the `l2:` entry with `f=0` and un-disables it in
+  the cache. After promotion, re-run *Disable* on such links.
+- **Forgot-password budget (F7, accepted trade-off).** Anyone can use up an address's
+  forgot-password budget (5 per hour). That is the deliberate cost of the mail-bomb guard.
 
 **3. Users created by M7 between the migration and the promotion** have `email_verified_at
 NULL`, which means unverified, with no special case. It only matters once verification is

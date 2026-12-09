@@ -90,7 +90,9 @@ def make_engine(url: str, pgbouncer: bool | None = None, null_pool: bool = False
         kw["poolclass"] = NullPool  # serverless: no idle connections held per instance
     elif not url.startswith("sqlite"):
         kw["pool_pre_ping"] = True
-    return create_async_engine(url, **kw)
+    # hide_parameters: a DB error message would otherwise end in `[parameters: (...)]`, i.e. the
+    # bound emails and hashes, and the catch-all handler logs it.
+    return create_async_engine(url, hide_parameters=True, **kw)
 
 
 class Database:

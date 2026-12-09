@@ -1,8 +1,9 @@
 """Admin moderation: report triage, disabling and re-enabling links.
 
-Gate (`require_admin`): `users.is_admin` AND two-factor enabled, on top of `RequireUser`, so an
-API key (or any `Authorization` header) can never reach it and POSTs need the CSRF header.
-`is_admin` is derived from ADMIN_EMAILS at startup and login, so it can be revoked by config.
+Gate (`require_admin`): `admins.is_admin` (the CURRENT ADMIN_EMAILS, plus a verified mailbox
+where verification is on) AND two-factor enabled, on top of `RequireUser`, so an API key (or
+any `Authorization` header) can never reach it and POSTs need the CSRF header. Checked on every
+request, so removing an address revokes access at once.
 Two factors because an admin session can disable anyone's links: a stolen password alone must
 not be enough.
 """
@@ -11,7 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
-from . import moderation
+from . import admins, moderation
 from .access import Principal, RequireUser
 from .context import Ctx, Session
 from .models import as_utc
@@ -22,8 +23,8 @@ router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 NEEDS_2FA = "admin access requires two-factor authentication"
 
 
-async def require_admin(principal: RequireUser) -> Principal:
-    if not principal.user.is_admin:
+async def require_admin(principal: RequireUser, ctx: Ctx) -> Principal:
+    if not admins.is_admin(ctx, principal.user):
         raise HTTPException(403, "admin only")
     if principal.user.totp_enabled_at is None:
         raise HTTPException(403, NEEDS_2FA)

@@ -775,3 +775,40 @@ Verification notes and decisions:
   - Symptom: `SHRT_BASE_URL=http://sho.example.com shrt list` (or a typo'd `--base-url`) sent `Authorization: Bearer shrt_...` in the clear, silently.
   - Root cause: `normalizeBase` only checks that the scheme is http or https.
   - Fix: `newClient` prints a one-line stderr warning when the base URL is `http://` and the host is not loopback (localhost, 127.0.0.0/8, ::1). Not an error: a deliberate internal http deployment still works; stdout/JSON are untouched.
+
+## M8 review fixes
+
+Findings of the independent review of M8. One commit per finding; tests are in
+`backend/tests/test_m8_review_fixes.py` unless noted.
+
+- **F2 + F11: admin rights came from a stored column that every cold start rewrote** (`test_removed_admin_is_refused_on_the_very_next_request`, `test_startup_with_other_admin_emails_changes_no_users_rows`, `test_unverified_listed_address_is_not_admin_when_verification_required`, `test_stored_is_admin_column_grants_nothing`; all failed before the fix).
+  - Symptom: (F2) Preview and production share one database but can have different `ADMIN_EMAILS`; a preview cold start ran `sync_admins_at_startup` and demoted or promoted PRODUCTION admins. (F11) `require_admin` read `users.is_admin`, so an admin removed from `ADMIN_EMAILS` kept access until their next login or a cold start.
+  - Root cause: the env var was copied into a shared column and the column was trusted for authorization.
+  - Fix: one helper `admins.is_admin(ctx, user)` decides from the CURRENT settings (email in `admin_emails`, case-insensitive; plus `email_verified_at` when verification is required, keeping f837612). `require_admin` and `/auth/me` use it. The lifespan sync and the login/register sync are removed; the column stays (additive-only migrations) but is never written or read for a decision.
+  - Existing tests that assumed the sync were updated, keeping their intent: `test_sync_admins_at_startup_is_authoritative_both_ways` (now asserts no write), `test_m8_bughunt::test_unverified_admin_email_is_not_promoted` (reads `/auth/me`), `test_logging` flow (admin via `ADMIN_EMAILS`).
+
+- **F4: per-key rate buckets multiplied a user's budget** (`test_two_keys_together_cannot_exceed_the_user_limit`, failed before the fix: alternating two keys got 6 of 6 creates through a limit of 4).
+  - Root cause: `Principal.rate_key` gave each API key its own `key:<id>` bucket and nothing charged the owner's `user:<id>` bucket, so N keys (up to 25) meant N times the create budget and N times the Safe Browsing quota spend.
+  - Fix: a Bearer call must pass BOTH the key's bucket and the owner's bucket (`Principal.rate_keys`, `ratelimit.allow_all`); the key is checked first so a runaway key is throttled without charging the owner. Same 429 messages and `Retry-After`.
+  - Test failures caused by the intended change: `test_user_budget_and_key_budget_are_separate` and `test_two_keys_of_one_user_have_separate_budgets` in `test_bearer_auth.py` asserted the old behaviour (a key keeps working once the user bucket is spent). Root cause: the old design is the bug. Fix: replaced by `test_key_calls_spend_the_owners_budget_too` (the second case is covered by `test_two_keys_together_cannot_exceed_the_user_limit`). Accepted trade-off: a key now shares the owner's bucket, so a runaway key can use up the browser session's budget too.
+  - Also updated: `test_m8_foundation.py::test_principal_rate_key_and_via_key` (now `..._rate_keys_...`), which asserted the single `rate_key` property that no longer exists.
+
+- **F5: SQL parameters could reach the logs** (`test_db_errors_do_not_carry_bound_parameters`, `test_log_scrubber_strips_a_parameters_section`; both failed before the fix).
+  - Root cause: an unexpected SQLAlchemy error message ends in `[parameters: (...)]` with the bound values (emails, password and token hashes, reporter emails), and the catch-all handler logs it with `exc_info`.
+  - Fix: `hide_parameters=True` on the engine (`db.make_engine`); and, as defence in depth, `logs.scrub_text` drops any `[parameters: ...]` section.
+
+- **F8: a login in flight survived a concurrent password reset** (`test_login_in_flight_does_not_survive_a_password_reset`, `test_mfa_step_is_not_issued_after_a_password_reset`; both failed before the fix: 200 and a cookie).
+  - Root cause: `login` loaded the user, verified the OLD password (Argon2, slow), then issued a cookie with `iat=now`, which is at or after `password_changed_at`, so a reset that landed during the verify did not invalidate it. The MFA cookie had the same gap.
+  - Fix: after a successful verify, re-read `password_hash` with a fresh column query (not the identity-mapped row); if it differs from the hash that was verified, answer exactly like a wrong password (401, same message), before any cookie is set.
+
+- **F9: a stale owner PATCH could un-disable a link in the cache** (`test_stale_owner_edit_does_not_undisable_the_cache_entry`, failed before the fix: `f=False` in the entry).
+  - Root cause: `edit` loaded the link, then (after threat checks and a possible Argon2 hash) committed and called `cache_link(link)` with the row it loaded earlier. An admin's disable in between is not in that object (the UPDATE only writes the changed columns), so the `l2:` entry was rewritten with `f=0` over the admin's `f=1`.
+  - Fix: `edit` refreshes the row after the commit and builds the cache entry (and the response) from it. The `l2:` JSON shape is unchanged.
+
+- **NUL bytes in free text** (`test_nul_in_a_public_report_is_a_422_not_a_500`, `test_nul_in_admin_and_key_text_is_a_422`; failed before the fix, on SQLite they were accepted).
+  - Root cause: Postgres text columns reject `\x00` (asyncpg raises, so a 500 on production), while SQLite stores it, so the tests never noticed. Affected inputs: the public report's `short_url`, `details` and `reporter_email`, the admin disable `reason`, the dismiss `host`/`code` (bound into a WHERE) and the API key `name`.
+  - Fix: one shared `schemas.NoNul` type (an `AfterValidator`), a 422 like every other schema error. Not covered by an automated Postgres test (the suite runs on SQLite); the test pins the schema-level rejection instead.
+
+- **F10: single-use tokens stayed in the browser URL** (vitest in `AccountPages.test.tsx`: `removes the token from the address bar once it has been read` for verify-email and `removes the token from the address bar but still sends it` for reset-password; both failed before the fix).
+  - Root cause: both pages read `?token=` with `useSearchParams` on every render and never cleaned the address bar, so the token sat in history and could leak through `Referer` on later navigations.
+  - Fix: a shared `useUrlToken` hook captures the token once into state, then replaces the URL without it (`setSearchParams(..., {replace: true})`). The API still receives the captured token.

@@ -61,6 +61,9 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # token=..., password=..., key=... in a query string or a "k=v" log message
     (re.compile(r"(?i)\b((?:token|password|passwd|secret|api_?key|code)=)[^\s&\"']+"),
      r"\1[redacted]"),
+    # SQLAlchemy appends the bound values to DB errors; the engine hides them, this is the
+    # second line of defence for an error that bypassed it.
+    (re.compile(r"\[parameters: [^\n]*"), "[parameters: redacted]"),
     # A full URL is the destination (or carries a query): keep scheme and host only.
     (re.compile(r"(https?://[^\s/\"'<>?#]+)[^\s\"'<>]*"), r"\1/[redacted]"),
 )
