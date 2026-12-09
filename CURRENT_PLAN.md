@@ -199,6 +199,6 @@ Open: the orchestrator adds the flows of A, B and D to the redaction test's `FLO
 merging them (one line each).
 
 ### M8 bug fixes
-TODO(BF1): flaky test.
+BF1: the flaky test of 2026-12-02 was an environment leak, not timing: tests that build `Settings(...)` directly also read the shell (`DATABASE_URL_UNPOOLED`, `VERCEL_URL`, `VERCEL=1`) and `.env`. An autouse conftest fixture now strips them (regression test `test_hermetic_env.py`), and `scripts/run_tests.sh` runs `pytest -rf` so any future failure names itself.
 
 `MemoryRateLimiter` now prunes empty keys, sweeps expired ones and caps the table with LRU eviction; `RedisRateLimiter` is an exact sliding window (Lua on a sorted set, prefix `rl2:`) so a client can't double its budget across a window boundary. Rollout: during a deploy old and new code count separately for one window.

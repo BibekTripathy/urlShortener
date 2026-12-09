@@ -1,3 +1,4 @@
+import os
 import re
 from contextlib import asynccontextmanager
 
@@ -41,6 +42,25 @@ def make_settings(tmp_path, name="test.db", **overrides) -> Settings:
     }
     values.update(overrides)
     return Settings(**values)
+
+
+# Names the app (or its tooling) reads from the process environment besides the Settings
+# fields themselves: Vercel/Neon integrations export these into a developer's shell.
+_EXTRA_ENV = ("POSTGRES_URL_NON_POOLING", "POSTGRES_URL", "SKIP_BUILD_MIGRATIONS",
+              "MIGRATIONS_REQUIRED")
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_settings_env(monkeypatch):
+    """Settings() reads the process environment and `.env`; several tests build it directly,
+    so a shell that exported VERCEL=1, DATABASE_URL_UNPOOLED or VERCEL_URL (e.g. after a
+    local `vercel build`) made them fail, or the whole suite (no tables, direct clicks).
+    Strip all of it so the suite behaves the same on every machine. Tests that want an
+    env var set it themselves with monkeypatch afterwards."""
+    for name in (*(f.upper() for f in Settings.model_fields), *_EXTRA_ENV,
+                 *(k for k in os.environ if k.upper().startswith("VERCEL"))):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
 
 
 @pytest.fixture

@@ -365,7 +365,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] `docker compose build api` and a scrape of the compose stack: not possible in the agent sandbox (no network for `uv sync`); check once on a machine with network
 
 ### M8 bug fixes
-- [ ] BF1: flaky backend test
+- [x] BF1: flaky backend test (env leak into `Settings`; hermetic conftest fixture)
 - [x] BF2: `MemoryRateLimiter` memory is bounded (empty keys removed, sweep, LRU `max_keys`), tested with 200k keys
 - [x] BF3: `RedisRateLimiter` is an atomic sliding window (`rl2:` prefix, Lua), boundary-burst test passes
 

@@ -9,7 +9,7 @@ mkdir -p "$ROOT/results"
 cd "$ROOT/backend"
 [ -d .venv ] || uv venv -q .venv
 uv sync -q
-.venv/bin/pytest -q --junitxml="$ROOT/results/backend-junit.xml"; BE=$?
+.venv/bin/pytest -q -rf --junitxml="$ROOT/results/backend-junit.xml"; BE=$?
 
 cd "$ROOT/frontend"
 [ -d node_modules ] || npm ci --silent
