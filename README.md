@@ -1214,6 +1214,9 @@ Top-level rewrites reproduce the nginx routing; the first match wins:
 | `SAFE_BROWSING_API_KEY` | optional | Google Safe Browsing v4 Lookup API (non-commercial use only) |
 | `VERCEL_API_TOKEN` | for custom domains | access token for the account/team that owns the project (it can manage the project's domains); switches on auto-attach, see below. `VERCEL_PROJECT_ID` is set by Vercel automatically |
 | `VERCEL_TEAM_ID` | team-owned project | `team_…`, sent as `?teamId=`; without it verification fails with `502` |
+| `RESEND_API_KEY` | for email (M8) | real email for verification, reset and notices; without it the console sender is used and verification is not required. See [M8 rollout notes](#m8-rollout-notes) and the [config table](#configuration-backend-env-vars) |
+| `EMAIL_FROM` | with `RESEND_API_KEY` | an address on your Resend-verified domain, e.g. `Shrt <no-reply@example.com>`. See [M8 rollout notes](#m8-rollout-notes) |
+| `ADMIN_EMAILS` | for moderation (M8) | comma-separated; set it the **same** in Preview and Production. See [M8 rollout notes](#m8-rollout-notes) |
 
 What changes automatically when `VERCEL` is set (each can be overridden with its env var):
 
