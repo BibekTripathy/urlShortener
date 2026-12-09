@@ -812,3 +812,9 @@ Findings of the independent review of M8. One commit per finding; tests are in
 - **F10: single-use tokens stayed in the browser URL** (vitest in `AccountPages.test.tsx`: `removes the token from the address bar once it has been read` for verify-email and `removes the token from the address bar but still sends it` for reset-password; both failed before the fix).
   - Root cause: both pages read `?token=` with `useSearchParams` on every render and never cleaned the address bar, so the token sat in history and could leak through `Referer` on later navigations.
   - Fix: a shared `useUrlToken` hook captures the token once into state, then replaces the URL without it (`setSearchParams(..., {replace: true})`). The API still receives the captured token.
+
+## Resend retry
+
+- **15 new retry tests failed on the first run** (`test_email_retry.py`, plus `test_resend_sender_raises_on_http_error`: every case that ends in a final failure raised `RuntimeError: No active exception to reraise`).
+  - Root cause: `ResendSender.send` decided whether to retry after the `except` blocks had ended, then used a bare `raise`, which only works inside a handler (ruff PLE0704 flagged it too).
+  - Fix: the handlers store the exception in `error`, and `send` raises that after the decision.

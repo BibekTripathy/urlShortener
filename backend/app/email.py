@@ -10,8 +10,13 @@ default for "is email verification required" (config `REQUIRE_VERIFIED_EMAIL`): 
 verification when no mail can be sent would lock every new user out.
 """
 
+import asyncio
 import html
 import logging
+import math
+import random
+import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlencode
@@ -66,24 +71,108 @@ class ConsoleSender:
 
 
 class ResendSender:
-    """Sends through the Resend HTTP API, using the app's shared outbound client."""
+    """Sends through the Resend HTTP API, using the app's shared outbound client.
+
+    Transient failures are retried with jittered exponential backoff. Every `send()` call
+    makes one `Idempotency-Key` and reuses it (with a byte-identical body) on each retry, so
+    Resend delivers the email at most once even when a timeout hides a request that did go
+    through. A fresh key per call keeps two deliberate sends of the same message distinct.
+
+    Worst case, with the defaults: 3 attempts, each bounded by the client timeout
+    (HTTP_TIMEOUT_SECONDS, 10s), plus at most 0.5s + 1s of backoff = 31.5s. That has to fit
+    the serverless function's time limit, since this runs in a background task. A
+    `Retry-After` longer than `max_delay` is not waited for: the send fails instead."""
 
     delivers = True
 
-    def __init__(self, api_key: str, sender: str, http: httpx.AsyncClient) -> None:
+    # Statuses worth another try. A 429 or 409 is judged by the error name as well.
+    _RETRY_STATUS = frozenset({500, 502, 503, 504})
+    # Quota errors reset hours or days later; a reused key with another body never succeeds.
+    _FINAL_NAMES = frozenset({
+        "daily_quota_exceeded", "monthly_quota_exceeded", "invalid_idempotent_request",
+    })
+
+    def __init__(
+        self,
+        api_key: str,
+        sender: str,
+        http: httpx.AsyncClient,
+        *,
+        max_attempts: int = 3,
+        base_delay: float = 0.5,
+        max_delay: float = 5.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        rand: Callable[[], float] = random.random,  # injected so tests are deterministic
+    ) -> None:
         self._api_key, self._from, self._http = api_key, sender, http
+        self._max_attempts, self._base_delay, self._max_delay = max_attempts, base_delay, max_delay
+        self._sleep, self._rand = sleep, rand
 
     async def send(self, msg: Email) -> None:
         # Never log the key or the body: both are secrets in practice.
-        response = await self._http.post(
-            RESEND_URL,
-            headers={"Authorization": f"Bearer {self._api_key}"},
-            json={
-                "from": self._from, "to": [msg.to], "subject": msg.subject,
-                "html": msg.html, "text": msg.text,
-            },
-        )
-        response.raise_for_status()
+        key = f"{msg.kind}/{uuid.uuid4()}"
+        for attempt in range(1, self._max_attempts + 1):
+            try:
+                response = await self._http.post(
+                    RESEND_URL,
+                    headers={"Authorization": f"Bearer {self._api_key}", "Idempotency-Key": key},
+                    json={
+                        "from": self._from, "to": [msg.to], "subject": msg.subject,
+                        "html": msg.html, "text": msg.text,
+                    },
+                )
+                response.raise_for_status()
+                return
+            except httpx.HTTPStatusError as exc:
+                error, reason = exc, str(exc.response.status_code)
+                delay = self._status_delay(exc.response, attempt)
+            except httpx.TransportError as exc:  # timeouts and connect errors: safe via the key
+                error, reason, delay = exc, type(exc).__name__, self._backoff(attempt)
+            if delay is None or attempt == self._max_attempts:
+                raise error
+            log.warning(
+                "email send retry kind=%s attempt=%d/%d reason=%s delay=%.1fs",
+                msg.kind, attempt, self._max_attempts, reason, delay,
+            )
+            await self._sleep(delay)
+
+    def _backoff(self, attempt: int) -> float:
+        jitter = 0.5 + self._rand() / 2  # 0.5..1.0 of the step, so clients do not retry in sync
+        return min(self._base_delay * 2 ** (attempt - 1) * jitter, self._max_delay)
+
+    def _status_delay(self, response: httpx.Response, attempt: int) -> float | None:
+        """Seconds to wait before retrying this response, or None if it should not be retried."""
+        status = response.status_code
+        name = _error_name(response)
+        if name in self._FINAL_NAMES:
+            return None
+        # Unknown 429: Resend's per-second rate limit is the common case. Unknown 409: be safe.
+        if status == 409 and name != "concurrent_idempotent_requests":
+            return None
+        if status not in self._RETRY_STATUS and status not in (409, 429):
+            return None
+        wait = _retry_after(response)
+        if wait is None:
+            return self._backoff(attempt)
+        return wait if wait <= self._max_delay else None  # too long to hold a function open
+
+
+def _error_name(response: httpx.Response) -> str | None:
+    """The `name` of Resend's error body; None for a missing, non-JSON or odd body."""
+    try:
+        name = response.json().get("name")
+    except (ValueError, AttributeError):
+        return None
+    return name if isinstance(name, str) else None
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    """The Retry-After header in seconds, or None unless it is a finite number >= 0."""
+    try:
+        wait = float(response.headers.get("retry-after", ""))
+    except ValueError:
+        return None
+    return wait if math.isfinite(wait) and wait >= 0 else None
 
 
 def make_sender(settings: Settings, http: httpx.AsyncClient) -> EmailSender:
