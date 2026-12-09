@@ -79,9 +79,12 @@ class ResendSender:
     through. A fresh key per call keeps two deliberate sends of the same message distinct.
 
     Worst case, with the defaults: 3 attempts, each bounded by the client timeout
-    (HTTP_TIMEOUT_SECONDS, 10s), plus at most 0.5s + 1s of backoff = 31.5s. That has to fit
-    the serverless function's time limit, since this runs in a background task. A
-    `Retry-After` longer than `max_delay` is not waited for: the send fails instead."""
+    (HTTP_TIMEOUT_SECONDS, 10s), plus two waits of at most `max_delay` (5s) each, which is what
+    a `Retry-After` is capped at (backoff alone is at most 0.5s + 1s). That is roughly
+    3 x 10s + 2 x 5s = 40s. Roughly, because httpx applies the timeout per phase (connect,
+    write, read, pool), not to the request as a whole. The serverless function's maximum
+    duration has to allow it, since this runs in a background task. A `Retry-After` longer
+    than `max_delay` is not waited for: the send fails instead."""
 
     delivers = True
 
@@ -104,6 +107,10 @@ class ResendSender:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         rand: Callable[[], float] = random.random,  # injected so tests are deterministic
     ) -> None:
+        if max_attempts < 1:  # the loop would never run and send() would "succeed" silently
+            raise ValueError("max_attempts must be at least 1")
+        if base_delay < 0 or max_delay < 0:
+            raise ValueError("base_delay and max_delay must not be negative")
         self._api_key, self._from, self._http = api_key, sender, http
         self._max_attempts, self._base_delay, self._max_delay = max_attempts, base_delay, max_delay
         self._sleep, self._rand = sleep, rand

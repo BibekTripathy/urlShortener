@@ -193,3 +193,75 @@ async def test_background_send_that_always_fails_is_counted_once(monkeypatch):
         await background()
     assert len(h.requests) == 3  # all attempts made, still a single failure recorded
     assert failed == ["reset"]
+
+
+async def test_retry_after_zero_retries_with_no_delay():
+    h = Harness(err(429, "rate_limit_exceeded", **{"retry-after": "0"}), OK)
+    await run(h)
+    assert h.delays == [0.0] and len(h.requests) == 2
+
+
+async def test_retry_after_exactly_max_delay_is_still_retried():
+    h = Harness(err(429, "rate_limit_exceeded", **{"retry-after": "5"}), OK)
+    await run(h)  # default max_delay is 5.0; the boundary is inclusive
+    assert h.delays == [5.0] and len(h.requests) == 2
+
+
+async def test_503_honours_retry_after():
+    h = Harness(err(503, **{"retry-after": "2"}), OK)
+    await run(h)
+    assert h.delays == [2.0] and len(h.requests) == 2
+
+
+@pytest.mark.parametrize("first", [
+    err(429, "rate_limit_exceeded"), err(409, "concurrent_idempotent_requests"),
+])
+async def test_429_and_409_retries_reuse_key_and_body(first):
+    h = Harness(first, OK)
+    await run(h)
+    a, b = h.requests
+    assert a.headers["idempotency-key"] == b.headers["idempotency-key"]
+    assert a.content == b.content
+
+
+async def test_single_attempt_makes_one_call_and_logs_no_retry(caplog):
+    h = Harness(err(500))
+    with caplog.at_level(logging.WARNING, logger="shrt.email"), pytest.raises(httpx.HTTPStatusError):
+        await run(h, max_attempts=1)
+    assert len(h.requests) == 1 and h.delays == []
+    assert caplog.records == []
+
+
+async def test_redirect_response_is_final():
+    h = Harness(httpx.Response(302, headers={"location": "https://example.com/"}))
+    with pytest.raises(httpx.HTTPStatusError):
+        await run(h)
+    assert len(h.requests) == 1 and h.delays == []
+
+
+async def test_no_retry_warning_for_the_final_failing_attempt(caplog):
+    h = Harness(err(500))
+    with caplog.at_level(logging.WARNING, logger="shrt.email"), pytest.raises(httpx.HTTPStatusError):
+        await run(h)
+    assert len(h.requests) == 3
+    assert len(caplog.records) == 2  # after attempts 1 and 2 only
+
+
+async def test_default_construction_makes_three_attempts_with_jittered_delays():
+    h = Harness(err(500))
+    transport = httpx.MockTransport(h.handler)
+    async with httpx.AsyncClient(transport=transport) as http:
+        sender = email.ResendSender(API_KEY, "a@b.co", http, sleep=h.sleep)  # default rand
+        with pytest.raises(httpx.HTTPStatusError):
+            await sender.send(msg())
+    assert len(h.requests) == 3
+    first, second = h.delays
+    assert 0.25 <= first <= 0.5
+    assert 0.5 <= second <= 1.0
+
+
+@pytest.mark.parametrize("kw", [{"max_attempts": 0}, {"max_attempts": -1}, {"base_delay": -1.0}])
+async def test_invalid_construction_raises_value_error(kw):
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(ValueError):
+            email.ResendSender(API_KEY, "a@b.co", http, **kw)
