@@ -215,9 +215,13 @@ async def test_resend_sender_request_shape():
     assert body["subject"] == "Subj" and body["text"] == "Body" and "<p" in body["html"]
 
 
+async def _no_sleep(_delay: float) -> None:
+    pass
+
+
 async def test_resend_sender_raises_on_http_error():
     http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
-    sender = email.ResendSender("k", "a@b.co", http)
+    sender = email.ResendSender("k", "a@b.co", http, sleep=_no_sleep)
     with pytest.raises(httpx.HTTPStatusError):
         await sender.send(email.build("verify", "u@example.com", "S", ["B"]))
 

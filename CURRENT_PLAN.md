@@ -9,6 +9,8 @@
 
 **Deploys.** Merging to `dev` builds a Vercel preview, and that build runs the migrations on the shared database. Neon Postgres and Upstash Redis are shared by preview and production. Production is promoted by hand.
 
+**Rollback.** Once the database is at `0007`, roll production back with Vercel **Instant Rollback** to the existing production deployment, never a Redeploy or rebuild of M7: a fresh build of M7 (`85b70fd`) fails with `Can't locate revision identified by '0007'`. The same applies to any release older than the newest migration. See README `## M8 rollout notes`, step 1.
+
 ## Decisions (agreed)
 
 1. **Login required** to create links. So accounts come right after the foundations, since every link needs an owner. No manage tokens, no "claim anonymous links" endpoint. Old v0.1 links keep `owner_id = NULL`: they still redirect, but nobody can edit them.
@@ -237,3 +239,7 @@ BF4: checklist clean-up.
 - f603f38: NUL bytes in free-text inputs give 422.
 - f966bbe: the SPA strips single-use tokens from the address bar.
 - 9a4b408: docs for these.
+
+## Resend delivery hardening (follow-up to M8)
+
+A follow-up to M8, shipping with the M8 promotion (production still runs M7). In `backend/app/email.py`: up to 3 attempts per email with backoff on transient errors (network, timeouts, 429 rate limit, 409 concurrent, 5xx), `retry-after` honoured and capped at 5 s, one `Idempotency-Key` per email reused across retries, and non-retryable errors (quota 429s, 400/401/403/404/405/422, 409 invalid) failing fast. One WARNING per retry on `shrt.email`. Documented in README `### Email (A)` and CHECKLIST `## Resend delivery hardening`. Manual check after promotion: one reset email from production, confirmed in the Resend log.

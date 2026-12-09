@@ -5,14 +5,14 @@ Fast, minimal URL shortener. FastAPI backend and React frontend, fully separated
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-09 08:43 UTC_
+_Last run: 2026-12-09 19:12 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 1013 | 1011 | 0 | 113.29s | ✅ pass |
-| Frontend (vitest) | 198 | 198 | 0 | 15.96s | ✅ pass |
-| Redirector (go test) | 50 | 50 | 0 | 0.13s | ✅ pass |
-| CLI (go test) | 53 | 53 | 0 | 0.07s | ✅ pass |
+| Backend (pytest) | 1057 | 1055 | 0 | 123.64s | ✅ pass |
+| Frontend (vitest) | 198 | 198 | 0 | 17.63s | ✅ pass |
+| Redirector (go test) | 50 | 50 | 0 | 0.14s | ✅ pass |
+| CLI (go test) | 53 | 53 | 0 | 0.09s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` · CI runs the same script on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
@@ -527,6 +527,28 @@ Mail goes through one small interface, `backend/app/email.py`:
 - Every send runs **after the response** (`BackgroundTasks`), and a failure is logged with the
   exception type only, then swallowed. A mail outage therefore never changes a response, and
   the response time never depends on whether a mail was sent (no account probing).
+- **Delivery and retries (`ResendSender`).** Up to **3 attempts** per email. Every email gets one
+  `Idempotency-Key` header, `<kind>/<uuid4>`, generated once per email and reused on every retry
+  with an identical body. Resend keeps keys for 24 hours, so a retry after a timeout cannot
+  deliver the email twice.
+  - **Retried:** network errors and timeouts; `429 rate_limit_exceeded` (waits for `retry-after`);
+    `409 concurrent_idempotent_requests`; `500`, `502`, `503`, `504`.
+  - **Not retried:** `429 daily_quota_exceeded` / `monthly_quota_exceeded`; `409
+    invalid_idempotent_request`; `400`, `401`, `403`, `404`, `405`, `422`.
+  - **Delay:** `retry-after` when Resend sends it; otherwise exponential backoff with jitter from
+    0.5 s (0.25–0.5 s, then 0.5–1 s). Every delay is capped at 5 s. If `retry-after` asks for
+    more than 5 s, the sender gives up instead of waiting.
+  - **Worst case per email:** roughly 40 s: 3 × `HTTP_TIMEOUT_SECONDS` (10 s by default) plus at
+    most 2 × 5 s of waiting. `HTTP_TIMEOUT_SECONDS` applies per phase of a request (connect, write,
+    read, pool), so it is not a hard bound. All of it runs after the response
+    (`send_in_background`), so users never wait on it. The work still runs inside the same Vercel
+    function invocation, so the backend function's maximum duration (the Vercel default for FastAPI
+    on Fluid compute, or a `maxDuration` set in `vercel.json`) must allow about 40 s. If the
+    platform stops the function mid-retry, that email is lost without a log line.
+  - **Logs and metrics:** each retry logs one WARNING on `shrt.email`:
+    `email send retry kind=<kind> attempt=<n>/3 reason=<status or exception type> delay=<s>s`. It
+    never contains the address, body, key or response. The final failure is logged once as before
+    (`email send failed kind=... error=<type>`) and counted once in `shrt_email_send_failures_total`.
 - Links in mails are built from `BASE_URL`, never from the request's `Host` header (that header
   is attacker-controlled). Every dynamic value is HTML-escaped; each mail has a plain-text
   part as well.
@@ -1023,6 +1045,16 @@ fast instead of queueing every request behind the ALTER; just retry the deploy. 
 table batch it by hand first). Rolling the code back to M7 is safe (it ignores every new column
 and table); downgrading the schema is for development only.
 
+**Rolling production back to M7 uses Vercel's Instant Rollback, never a rebuild.** Once the
+database is at `0007`, a fresh build of the M7 code cannot succeed: on 2026-12-09 a production
+rebuild of M7 (commit `85b70fd`) failed at `python -m app.vercel_build` with
+`alembic.util.exc.CommandError: Can't locate revision identified by '0007'` (production has
+`MIGRATIONS_REQUIRED=true`, and M7 does not know revision `0007`). The failed build never served
+traffic. In Vercel, open Deployments, select the last good production deployment (the M7 one) and
+choose **Instant Rollback**. That reuses the existing build and runs no migrations. After an Instant Rollback, Vercel turns off automatic assignment of the production domains, so later production deployments won't go live until one is promoted by hand (which matches this project's manual promotion anyway). Do **not** use
+Redeploy on an M7 deployment: it rebuilds and fails. The same applies to any release older than the
+database's newest migration.
+
 **2. Set the environment variables before promoting.**
 - **Vercel (Project Settings, Environment Variables):** `RESEND_API_KEY` and `EMAIL_FROM`, and
   `ADMIN_EMAILS`, with **the same values in Preview and Production** (admin rights are decided
@@ -1349,7 +1381,7 @@ branch.
 | `CLICK_FLUSH_SECONDS` | `2` | how often buffered clicks are written to the DB |
 | `CUSTOM_DOMAIN_TARGET` | `BASE_URL` host | the host custom domains must CNAME to (`cname.vercel-dns.com` on Vercel) |
 | `DNS_TIMEOUT_SECONDS` | `5` | per-lookup timeout for domain verification |
-| `HTTP_TIMEOUT_SECONDS` | `10` | outbound HTTP (threat feeds, Safe Browsing, Vercel API, Resend) |
+| `HTTP_TIMEOUT_SECONDS` | `10` | outbound HTTP (threat feeds, Safe Browsing, Vercel API, Resend; each Resend attempt, up to 3 per email) |
 | `URLHAUS_AUTH_KEY` | – | abuse.ch Auth-Key; without it the URLhaus feed is skipped |
 | `URLHAUS_FEED_URL` | `https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/urls_recent.txt` | plain-text URL list; `{auth_key}` is replaced by the key; must be `https` (redirects too) |
 | `SAFE_BROWSING_API_KEY` | – | Google Safe Browsing v4 Lookup API; unset = not used |

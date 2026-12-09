@@ -57,7 +57,11 @@ async def test_a_failing_sender_never_changes_the_register_response(tmp_path, ca
 async def test_resend_sender_failure_is_swallowed_end_to_end(tmp_path):
     """Real ResendSender against a provider that answers 500."""
     http = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
-    sender = ResendSender("key", "Shrt <no-reply@example.org>", http)
+
+    async def no_sleep(_delay: float) -> None:  # the retries must not really wait
+        pass
+
+    sender = ResendSender("key", "Shrt <no-reply@example.org>", http, sleep=no_sleep)
     async with make_client(make_settings(tmp_path), email=sender) as c:
         r = await c.post("/api/v1/auth/forgot-password", json={"email": "x@example.com"})
         assert r.status_code == 202
