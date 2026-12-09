@@ -770,3 +770,8 @@ Verification notes and decisions:
   - Symptom: user requests a reset, then changes the password (typically because they suspect the mailbox or account is compromised); the earlier reset email still works for up to an hour.
   - Root cause: only `reset_password` called `tokens.retire_all(..., RESET)`; `change_password` stamped `password_changed_at` and nothing else.
   - Fix: `change_password` retires the user's unused reset tokens in the same commit as the new hash.
+
+- **Bug 5: the CLI sends the API key over plain http without a word** (`cli/cleartext_test.go`, no warning before the fix).
+  - Symptom: `SHRT_BASE_URL=http://sho.example.com shrt list` (or a typo'd `--base-url`) sent `Authorization: Bearer shrt_...` in the clear, silently.
+  - Root cause: `normalizeBase` only checks that the scheme is http or https.
+  - Fix: `newClient` prints a one-line stderr warning when the base URL is `http://` and the host is not loopback (localhost, 127.0.0.0/8, ::1). Not an error: a deliberate internal http deployment still works; stdout/JSON are untouched.

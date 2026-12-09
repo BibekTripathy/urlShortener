@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -21,12 +22,34 @@ type Client struct {
 }
 
 func (a *app) newClient(r resolved) *Client {
+	if host := cleartextHost(r.BaseURL); host != "" {
+		// stderr, so scripts that parse stdout (--json, export) are unaffected.
+		fmt.Fprintf(a.io.Stderr, "warning: sending the API key to %s over plain HTTP; use an https:// base URL\n", host)
+	}
 	h := a.io.HTTP
 	if h == nil {
 		// A timeout so a dead server cannot hang a script forever.
 		h = &http.Client{Timeout: 60 * time.Second}
 	}
 	return &Client{base: r.BaseURL, key: r.APIKey, http: h}
+}
+
+// cleartextHost is the host of base when it is a plain-http URL to a non-loopback machine
+// (the key would cross the network readable), else "". Loopback is exempt: local development
+// servers, and the tests, speak http.
+func cleartextHost(base string) string {
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme != "http" {
+		return ""
+	}
+	host := u.Hostname()
+	if host == "localhost" {
+		return ""
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return ""
+	}
+	return host
 }
 
 // send performs a request and returns the response only for 2xx; anything else becomes an
