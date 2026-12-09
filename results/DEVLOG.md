@@ -800,3 +800,7 @@ Findings of the independent review of M8. One commit per finding; tests are in
 - **F8: a login in flight survived a concurrent password reset** (`test_login_in_flight_does_not_survive_a_password_reset`, `test_mfa_step_is_not_issued_after_a_password_reset`; both failed before the fix: 200 and a cookie).
   - Root cause: `login` loaded the user, verified the OLD password (Argon2, slow), then issued a cookie with `iat=now`, which is at or after `password_changed_at`, so a reset that landed during the verify did not invalidate it. The MFA cookie had the same gap.
   - Fix: after a successful verify, re-read `password_hash` with a fresh column query (not the identity-mapped row); if it differs from the hash that was verified, answer exactly like a wrong password (401, same message), before any cookie is set.
+
+- **F9: a stale owner PATCH could un-disable a link in the cache** (`test_stale_owner_edit_does_not_undisable_the_cache_entry`, failed before the fix: `f=False` in the entry).
+  - Root cause: `edit` loaded the link, then (after threat checks and a possible Argon2 hash) committed and called `cache_link(link)` with the row it loaded earlier. An admin's disable in between is not in that object (the UPDATE only writes the changed columns), so the `l2:` entry was rewritten with `f=0` over the admin's `f=1`.
+  - Fix: `edit` refreshes the row after the commit and builds the cache entry (and the response) from it. The `l2:` JSON shape is unchanged.

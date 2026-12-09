@@ -496,6 +496,10 @@ def create_app(
             await guard(check_url)(s, changes["url"])
             await guard(threats.check_target)(ctx, changes["url"])  # hook (feature A)
         link = await service.update_link(s, link, changes)
+        # The row was loaded before the threat check and the hash: an admin's disable (or a
+        # rescan flag) may have landed since, and the UPDATE above only wrote our own columns.
+        # Re-read so the cache entry cannot overwrite that decision with a stale `f=0`.
+        await s.refresh(link)
         await cache_link(link)  # after the commit, on that host's key
         return to_out(link, await clicks.pending(link.id))
 

@@ -161,6 +161,34 @@ async def test_login_in_flight_does_not_survive_a_password_reset(tmp_path, monke
     assert "shrt_session" not in r.headers.get("set-cookie", "")
 
 
+async def test_stale_owner_edit_does_not_undisable_the_cache_entry(tmp_path, monkeypatch):
+    """F9: an admin disables the link between the owner's PATCH loading it and caching it."""
+    from app import service
+    from app.cache import link_key
+    from app.models import Link
+
+    async with make_client(make_settings(tmp_path, require_verified_email=False)) as c:
+        h = auth_headers(await register(c, "owner@example.com"))
+        r = await c.post("/api/v1/links", headers=h,
+                         json={"url": "https://example.com/x", "alias": "stale01"})
+        assert r.status_code == 201, r.text
+        real = service.update_link
+
+        async def disable_then_update(s, link, changes):
+            # The admin's disable lands after the row was loaded; `link` stays stale.
+            await s.execute(update(Link).where(Link.id == link.id).values(
+                disabled_at=datetime.now(UTC), disabled_reason="spam"
+            ).execution_options(synchronize_session=False))
+            await s.commit()
+            return await real(s, link, changes)
+
+        monkeypatch.setattr(service, "update_link", disable_then_update)
+        r = await c.patch("/api/v1/links/stale01", json={"max_clicks": 5}, headers=h)
+        assert r.status_code == 200, r.text
+        entry = await c.app.state.cache.get(link_key("sho.rt", "stale01"))
+        assert entry is not None and entry.flagged is True
+
+
 async def test_mfa_step_is_not_issued_after_a_password_reset(tmp_path, monkeypatch):
     r = await _login_racing_a_reset(tmp_path, monkeypatch, totp=True)
     assert r.status_code == 401
