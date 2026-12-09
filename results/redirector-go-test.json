@@ -1,234 +1,232 @@
-{"Time":"2026-12-09T08:43:07.394412489Z","Action":"start","Package":"shrt/redirector"}
-{"Time":"2026-12-09T08:43:07.398465456Z","Action":"run","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache"}
-{"Time":"2026-12-09T08:43:07.398496731Z","Action":"output","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache","Output":"=== RUN   TestPlainLinkIsServedFromCache\n"}
-{"Time":"2026-12-09T08:43:07.401666212Z","Action":"output","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache","Output":"--- PASS: TestPlainLinkIsServedFromCache (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.401684195Z","Action":"pass","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.401689277Z","Action":"run","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys"}
-{"Time":"2026-12-09T08:43:07.401691875Z","Action":"output","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys","Output":"=== RUN   TestEventHasExactlyThePythonKeys\n"}
-{"Time":"2026-12-09T08:43:07.402454455Z","Action":"output","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys","Output":"--- PASS: TestEventHasExactlyThePythonKeys (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.402468703Z","Action":"pass","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.402473679Z","Action":"run","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted"}
-{"Time":"2026-12-09T08:43:07.402476531Z","Action":"output","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted","Output":"=== RUN   TestBotClickIsRecordedButNotCounted\n"}
-{"Time":"2026-12-09T08:43:07.403615331Z","Action":"output","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted","Output":"--- PASS: TestBotClickIsRecordedButNotCounted (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.40362905Z","Action":"pass","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.403634426Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied"}
-{"Time":"2026-12-09T08:43:07.403637294Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied\n"}
-{"Time":"2026-12-09T08:43:07.403640886Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss"}
-{"Time":"2026-12-09T08:43:07.403643979Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/cache_miss\n"}
-{"Time":"2026-12-09T08:43:07.406648203Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/cache_miss (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.406670366Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.40667502Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired"}
-{"Time":"2026-12-09T08:43:07.406678593Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/expired\n"}
-{"Time":"2026-12-09T08:43:07.407999916Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/expired (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.408017795Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.408021708Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged"}
-{"Time":"2026-12-09T08:43:07.408023867Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/flagged\n"}
-{"Time":"2026-12-09T08:43:07.409236873Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/flagged (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.409247902Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.409253378Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected"}
-{"Time":"2026-12-09T08:43:07.409257707Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/protected\n"}
-{"Time":"2026-12-09T08:43:07.411990349Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/protected (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.412011307Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.412016763Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing"}
-{"Time":"2026-12-09T08:43:07.412019748Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/flag_key_missing\n"}
-{"Time":"2026-12-09T08:43:07.413254998Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/flag_key_missing (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.413268973Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.413274942Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value"}
-{"Time":"2026-12-09T08:43:07.413277275Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/legacy_v1_value\n"}
-{"Time":"2026-12-09T08:43:07.414347095Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/legacy_v1_value (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.414357299Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.414362495Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now"}
-{"Time":"2026-12-09T08:43:07.414364809Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/expires_right_now\n"}
-{"Time":"2026-12-09T08:43:07.416465099Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/expires_right_now (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.416479836Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.416486544Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone"}
-{"Time":"2026-12-09T08:43:07.416489068Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/tombstone\n"}
-{"Time":"2026-12-09T08:43:07.417534379Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/tombstone (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.417572812Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.417576915Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited"}
-{"Time":"2026-12-09T08:43:07.417579247Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/limited\n"}
-{"Time":"2026-12-09T08:43:07.418493976Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/limited (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.418505091Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.418510405Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key"}
-{"Time":"2026-12-09T08:43:07.418512644Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/unknown_key\n"}
-{"Time":"2026-12-09T08:43:07.420403408Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/unknown_key (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.420424899Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.420429098Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage"}
-{"Time":"2026-12-09T08:43:07.420431172Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/garbage\n"}
-{"Time":"2026-12-09T08:43:07.421501765Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/garbage (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.421515592Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.42152025Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied (0.02s)\n"}
-{"Time":"2026-12-09T08:43:07.421525832Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied","Elapsed":0.02}
-{"Time":"2026-12-09T08:43:07.421529624Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath"}
-{"Time":"2026-12-09T08:43:07.421531827Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath","Output":"=== RUN   TestOnlyGetTakesTheFastPath\n"}
-{"Time":"2026-12-09T08:43:07.42153622Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST"}
-{"Time":"2026-12-09T08:43:07.421538487Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST","Output":"=== RUN   TestOnlyGetTakesTheFastPath/POST\n"}
-{"Time":"2026-12-09T08:43:07.422364201Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST","Output":"--- PASS: TestOnlyGetTakesTheFastPath/POST (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.422383126Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.42238835Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD"}
-{"Time":"2026-12-09T08:43:07.422391985Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD","Output":"=== RUN   TestOnlyGetTakesTheFastPath/HEAD\n"}
-{"Time":"2026-12-09T08:43:07.424211269Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD","Output":"--- PASS: TestOnlyGetTakesTheFastPath/HEAD (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.424237386Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.424244668Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT"}
-{"Time":"2026-12-09T08:43:07.424246844Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT","Output":"=== RUN   TestOnlyGetTakesTheFastPath/PUT\n"}
-{"Time":"2026-12-09T08:43:07.425247882Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT","Output":"--- PASS: TestOnlyGetTakesTheFastPath/PUT (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.425258403Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.425262066Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH"}
-{"Time":"2026-12-09T08:43:07.425264366Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH","Output":"=== RUN   TestOnlyGetTakesTheFastPath/PATCH\n"}
-{"Time":"2026-12-09T08:43:07.426150426Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH","Output":"--- PASS: TestOnlyGetTakesTheFastPath/PATCH (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.426186646Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.426191821Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE"}
-{"Time":"2026-12-09T08:43:07.426195026Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE","Output":"=== RUN   TestOnlyGetTakesTheFastPath/DELETE\n"}
-{"Time":"2026-12-09T08:43:07.427470901Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE","Output":"--- PASS: TestOnlyGetTakesTheFastPath/DELETE (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.427483759Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.427523747Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS"}
-{"Time":"2026-12-09T08:43:07.427526614Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS","Output":"=== RUN   TestOnlyGetTakesTheFastPath/OPTIONS\n"}
-{"Time":"2026-12-09T08:43:07.428473198Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS","Output":"--- PASS: TestOnlyGetTakesTheFastPath/OPTIONS (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.428503714Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.428508382Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath","Output":"--- PASS: TestOnlyGetTakesTheFastPath (0.01s)\n"}
-{"Time":"2026-12-09T08:43:07.428511982Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath","Elapsed":0.01}
-{"Time":"2026-12-09T08:43:07.428516383Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied"}
-{"Time":"2026-12-09T08:43:07.428518681Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied","Output":"=== RUN   TestBadHostOrPathIsProxied\n"}
-{"Time":"2026-12-09T08:43:07.428521234Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short"}
-{"Time":"2026-12-09T08:43:07.428523197Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short","Output":"=== RUN   TestBadHostOrPathIsProxied/code_too_short\n"}
-{"Time":"2026-12-09T08:43:07.429333405Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short","Output":"--- PASS: TestBadHostOrPathIsProxied/code_too_short (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.429353334Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.429357197Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long"}
-{"Time":"2026-12-09T08:43:07.429359533Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long","Output":"=== RUN   TestBadHostOrPathIsProxied/code_too_long\n"}
-{"Time":"2026-12-09T08:43:07.431297018Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long","Output":"--- PASS: TestBadHostOrPathIsProxied/code_too_long (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.431312345Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.431316661Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code"}
-{"Time":"2026-12-09T08:43:07.431319259Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code","Output":"=== RUN   TestBadHostOrPathIsProxied/dot_in_code\n"}
-{"Time":"2026-12-09T08:43:07.432363047Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code","Output":"--- PASS: TestBadHostOrPathIsProxied/dot_in_code (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.432378205Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.432382033Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path"}
-{"Time":"2026-12-09T08:43:07.43238428Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path","Output":"=== RUN   TestBadHostOrPathIsProxied/nested_path\n"}
-{"Time":"2026-12-09T08:43:07.432971638Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path","Output":"--- PASS: TestBadHostOrPathIsProxied/nested_path (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.432985266Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.432988743Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root"}
-{"Time":"2026-12-09T08:43:07.432990805Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root","Output":"=== RUN   TestBadHostOrPathIsProxied/root\n"}
-{"Time":"2026-12-09T08:43:07.4347235Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:39399: connect: connection reset by peer\n"}
-{"Time":"2026-12-09T08:43:07.434743498Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root","Output":"--- PASS: TestBadHostOrPathIsProxied/root (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.434747378Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.434750935Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)"}
-{"Time":"2026-12-09T08:43:07.434752966Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)","Output":"=== RUN   TestBadHostOrPathIsProxied/no_path_(absolute-form_request)\n"}
-{"Time":"2026-12-09T08:43:07.435057Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)","Output":"--- PASS: TestBadHostOrPathIsProxied/no_path_(absolute-form_request) (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.435062293Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.435066666Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host"}
-{"Time":"2026-12-09T08:43:07.43507618Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host","Output":"=== RUN   TestBadHostOrPathIsProxied/no_host\n"}
-{"Time":"2026-12-09T08:43:07.4359553Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host","Output":"--- PASS: TestBadHostOrPathIsProxied/no_host (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.435967022Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.435970521Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host"}
-{"Time":"2026-12-09T08:43:07.435972294Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host","Output":"=== RUN   TestBadHostOrPathIsProxied/unparsable_host\n"}
-{"Time":"2026-12-09T08:43:07.437560857Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host","Output":"--- PASS: TestBadHostOrPathIsProxied/unparsable_host (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.437567087Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.437570543Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied","Output":"--- PASS: TestBadHostOrPathIsProxied (0.01s)\n"}
-{"Time":"2026-12-09T08:43:07.437573087Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied","Elapsed":0.01}
-{"Time":"2026-12-09T08:43:07.437575835Z","Action":"run","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress"}
-{"Time":"2026-12-09T08:43:07.437578016Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress","Output":"=== RUN   TestProxyKeepsHostAndClientAddress\n"}
-{"Time":"2026-12-09T08:43:07.438957061Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress","Output":"--- PASS: TestProxyKeepsHostAndClientAddress (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.438961115Z","Action":"pass","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.438965024Z","Action":"run","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI"}
-{"Time":"2026-12-09T08:43:07.438966965Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI","Output":"=== RUN   TestRedisFailuresFallBackToTheAPI\n"}
-{"Time":"2026-12-09T08:43:07.439029151Z","Action":"run","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down"}
-{"Time":"2026-12-09T08:43:07.439031604Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"=== RUN   TestRedisFailuresFallBackToTheAPI/redis_down\n"}
-{"Time":"2026-12-09T08:43:07.439218385Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439223159Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439225783Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439227953Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439235533Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439237609Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439239578Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439246833Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439555817Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:42415: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.439670646Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"--- PASS: TestRedisFailuresFallBackToTheAPI/redis_down (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.439673998Z","Action":"pass","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.439676686Z","Action":"run","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs"}
-{"Time":"2026-12-09T08:43:07.439678681Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs","Output":"=== RUN   TestRedisFailuresFallBackToTheAPI/redis_hangs\n"}
-{"Time":"2026-12-09T08:43:07.491897618Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs","Output":"--- PASS: TestRedisFailuresFallBackToTheAPI/redis_hangs (0.05s)\n"}
-{"Time":"2026-12-09T08:43:07.491931992Z","Action":"pass","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs","Elapsed":0.05}
-{"Time":"2026-12-09T08:43:07.491939588Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI","Output":"--- PASS: TestRedisFailuresFallBackToTheAPI (0.05s)\n"}
-{"Time":"2026-12-09T08:43:07.491944836Z","Action":"pass","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI","Elapsed":0.05}
-{"Time":"2026-12-09T08:43:07.49194735Z","Action":"run","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects"}
-{"Time":"2026-12-09T08:43:07.491949476Z","Action":"output","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects","Output":"=== RUN   TestFailedClickWriteStillRedirects\n"}
-{"Time":"2026-12-09T08:43:07.493175101Z","Action":"output","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects","Output":"--- PASS: TestFailedClickWriteStillRedirects (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.493192468Z","Action":"pass","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.493210217Z","Action":"run","Package":"shrt/redirector","Test":"TestHealthz"}
-{"Time":"2026-12-09T08:43:07.493214784Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthz","Output":"=== RUN   TestHealthz\n"}
-{"Time":"2026-12-09T08:43:07.495185839Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthz","Output":"--- PASS: TestHealthz (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.495210932Z","Action":"pass","Package":"shrt/redirector","Test":"TestHealthz","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.495215109Z","Action":"run","Package":"shrt/redirector","Test":"TestHealthURL"}
-{"Time":"2026-12-09T08:43:07.495217625Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthURL","Output":"=== RUN   TestHealthURL\n"}
-{"Time":"2026-12-09T08:43:07.495220669Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthURL","Output":"--- PASS: TestHealthURL (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.495224508Z","Action":"pass","Package":"shrt/redirector","Test":"TestHealthURL","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.49522697Z","Action":"run","Package":"shrt/redirector","Test":"TestThrottle"}
-{"Time":"2026-12-09T08:43:07.495228843Z","Action":"output","Package":"shrt/redirector","Test":"TestThrottle","Output":"=== RUN   TestThrottle\n"}
-{"Time":"2026-12-09T08:43:07.495231266Z","Action":"output","Package":"shrt/redirector","Test":"TestThrottle","Output":"--- PASS: TestThrottle (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.49523334Z","Action":"pass","Package":"shrt/redirector","Test":"TestThrottle","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.495235331Z","Action":"run","Package":"shrt/redirector","Test":"TestLoadConfig"}
-{"Time":"2026-12-09T08:43:07.495237161Z","Action":"output","Package":"shrt/redirector","Test":"TestLoadConfig","Output":"=== RUN   TestLoadConfig\n"}
-{"Time":"2026-12-09T08:43:07.495314527Z","Action":"output","Package":"shrt/redirector","Test":"TestLoadConfig","Output":"--- PASS: TestLoadConfig (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.495332303Z","Action":"pass","Package":"shrt/redirector","Test":"TestLoadConfig","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.495345192Z","Action":"run","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI"}
-{"Time":"2026-12-09T08:43:07.495348844Z","Action":"output","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI","Output":"=== RUN   TestValidRequestIDIsForwardedToTheAPI\n"}
-{"Time":"2026-12-09T08:43:07.496663741Z","Action":"output","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI","Output":"--- PASS: TestValidRequestIDIsForwardedToTheAPI (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.496684118Z","Action":"pass","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.496690445Z","Action":"run","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced"}
-{"Time":"2026-12-09T08:43:07.496693535Z","Action":"output","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced","Output":"=== RUN   TestInvalidOrMissingRequestIDIsReplaced\n"}
-{"Time":"2026-12-09T08:43:07.501228056Z","Action":"output","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced","Output":"--- PASS: TestInvalidOrMissingRequestIDIsReplaced (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.501241898Z","Action":"pass","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.501245439Z","Action":"run","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz"}
-{"Time":"2026-12-09T08:43:07.501247576Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz","Output":"=== RUN   TestRequestIDOnGoServedRedirectAndHealthz\n"}
-{"Time":"2026-12-09T08:43:07.50243987Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz","Output":"--- PASS: TestRequestIDOnGoServedRedirectAndHealthz (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.502455281Z","Action":"pass","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.502459201Z","Action":"run","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID"}
-{"Time":"2026-12-09T08:43:07.502461202Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"=== RUN   TestWarnAndErrorLinesCarryTheRequestID\n"}
-{"Time":"2026-12-09T08:43:07.504053027Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:38929: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.504065744Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:38929: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.504114438Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:38929: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.504589612Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"--- PASS: TestWarnAndErrorLinesCarryTheRequestID (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.504593591Z","Action":"pass","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.504597187Z","Action":"run","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID"}
-{"Time":"2026-12-09T08:43:07.504599346Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID","Output":"=== RUN   TestProxyFailureLineCarriesTheRequestID\n"}
-{"Time":"2026-12-09T08:43:07.505644364Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID","Output":"--- PASS: TestProxyFailureLineCarriesTheRequestID (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.505652914Z","Action":"pass","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.505673927Z","Action":"run","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader"}
-{"Time":"2026-12-09T08:43:07.505676787Z","Action":"output","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader","Output":"=== RUN   TestProxiedResponseCarriesOneRequestIDHeader\n"}
-{"Time":"2026-12-09T08:43:07.507221204Z","Action":"output","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader","Output":"redis: 2026/12/09 08:43:07 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:38573: connect: connection refused\n"}
-{"Time":"2026-12-09T08:43:07.50873569Z","Action":"output","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader","Output":"--- PASS: TestProxiedResponseCarriesOneRequestIDHeader (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.508747715Z","Action":"pass","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.508751959Z","Action":"run","Package":"shrt/redirector","Test":"TestUserAgentVectors"}
-{"Time":"2026-12-09T08:43:07.508754176Z","Action":"output","Package":"shrt/redirector","Test":"TestUserAgentVectors","Output":"=== RUN   TestUserAgentVectors\n"}
-{"Time":"2026-12-09T08:43:07.511106115Z","Action":"output","Package":"shrt/redirector","Test":"TestUserAgentVectors","Output":"--- PASS: TestUserAgentVectors (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.511115502Z","Action":"pass","Package":"shrt/redirector","Test":"TestUserAgentVectors","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.51111922Z","Action":"run","Package":"shrt/redirector","Test":"TestHostVectors"}
-{"Time":"2026-12-09T08:43:07.511121931Z","Action":"output","Package":"shrt/redirector","Test":"TestHostVectors","Output":"=== RUN   TestHostVectors\n"}
-{"Time":"2026-12-09T08:43:07.511467078Z","Action":"output","Package":"shrt/redirector","Test":"TestHostVectors","Output":"--- PASS: TestHostVectors (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.511470822Z","Action":"pass","Package":"shrt/redirector","Test":"TestHostVectors","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.511481977Z","Action":"run","Package":"shrt/redirector","Test":"TestClickVectors"}
-{"Time":"2026-12-09T08:43:07.511483884Z","Action":"output","Package":"shrt/redirector","Test":"TestClickVectors","Output":"=== RUN   TestClickVectors\n"}
-{"Time":"2026-12-09T08:43:07.512142459Z","Action":"output","Package":"shrt/redirector","Test":"TestClickVectors","Output":"--- PASS: TestClickVectors (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.512148259Z","Action":"pass","Package":"shrt/redirector","Test":"TestClickVectors","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.512151296Z","Action":"run","Package":"shrt/redirector","Test":"TestLocationVectors"}
-{"Time":"2026-12-09T08:43:07.512153649Z","Action":"output","Package":"shrt/redirector","Test":"TestLocationVectors","Output":"=== RUN   TestLocationVectors\n"}
-{"Time":"2026-12-09T08:43:07.51244708Z","Action":"output","Package":"shrt/redirector","Test":"TestLocationVectors","Output":"--- PASS: TestLocationVectors (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.512450233Z","Action":"pass","Package":"shrt/redirector","Test":"TestLocationVectors","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.512452833Z","Action":"run","Package":"shrt/redirector","Test":"TestCacheContractVectors"}
-{"Time":"2026-12-09T08:43:07.512454768Z","Action":"output","Package":"shrt/redirector","Test":"TestCacheContractVectors","Output":"=== RUN   TestCacheContractVectors\n"}
-{"Time":"2026-12-09T08:43:07.512819778Z","Action":"output","Package":"shrt/redirector","Test":"TestCacheContractVectors","Output":"--- PASS: TestCacheContractVectors (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.512824869Z","Action":"pass","Package":"shrt/redirector","Test":"TestCacheContractVectors","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.512827526Z","Action":"run","Package":"shrt/redirector","Test":"TestClickEventWireFormat"}
-{"Time":"2026-12-09T08:43:07.512829384Z","Action":"output","Package":"shrt/redirector","Test":"TestClickEventWireFormat","Output":"=== RUN   TestClickEventWireFormat\n"}
-{"Time":"2026-12-09T08:43:07.513271809Z","Action":"output","Package":"shrt/redirector","Test":"TestClickEventWireFormat","Output":"--- PASS: TestClickEventWireFormat (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.513294434Z","Action":"pass","Package":"shrt/redirector","Test":"TestClickEventWireFormat","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.513298735Z","Action":"run","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet"}
-{"Time":"2026-12-09T08:43:07.513301187Z","Action":"output","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet","Output":"=== RUN   TestPythonWhitespaceSet\n"}
-{"Time":"2026-12-09T08:43:07.527044306Z","Action":"output","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet","Output":"--- PASS: TestPythonWhitespaceSet (0.01s)\n"}
-{"Time":"2026-12-09T08:43:07.52706842Z","Action":"pass","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet","Elapsed":0.01}
-{"Time":"2026-12-09T08:43:07.527076151Z","Action":"run","Package":"shrt/redirector","Test":"TestRequestIDVectors"}
-{"Time":"2026-12-09T08:43:07.527079426Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDVectors","Output":"=== RUN   TestRequestIDVectors\n"}
-{"Time":"2026-12-09T08:43:07.52708627Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDVectors","Output":"--- PASS: TestRequestIDVectors (0.00s)\n"}
-{"Time":"2026-12-09T08:43:07.527089619Z","Action":"pass","Package":"shrt/redirector","Test":"TestRequestIDVectors","Elapsed":0}
-{"Time":"2026-12-09T08:43:07.527092825Z","Action":"output","Package":"shrt/redirector","Output":"PASS\n"}
-{"Time":"2026-12-09T08:43:07.528106449Z","Action":"output","Package":"shrt/redirector","Output":"ok  \tshrt/redirector\t0.133s\n"}
-{"Time":"2026-12-09T08:43:07.528126636Z","Action":"pass","Package":"shrt/redirector","Elapsed":0.134}
+{"Time":"2026-12-09T19:06:43.141307486Z","Action":"start","Package":"shrt/redirector"}
+{"Time":"2026-12-09T19:06:43.144930778Z","Action":"run","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache"}
+{"Time":"2026-12-09T19:06:43.144957153Z","Action":"output","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache","Output":"=== RUN   TestPlainLinkIsServedFromCache\n"}
+{"Time":"2026-12-09T19:06:43.147264443Z","Action":"output","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache","Output":"--- PASS: TestPlainLinkIsServedFromCache (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.147284679Z","Action":"pass","Package":"shrt/redirector","Test":"TestPlainLinkIsServedFromCache","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.147291207Z","Action":"run","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys"}
+{"Time":"2026-12-09T19:06:43.147294472Z","Action":"output","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys","Output":"=== RUN   TestEventHasExactlyThePythonKeys\n"}
+{"Time":"2026-12-09T19:06:43.148509584Z","Action":"output","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys","Output":"--- PASS: TestEventHasExactlyThePythonKeys (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.148535538Z","Action":"pass","Package":"shrt/redirector","Test":"TestEventHasExactlyThePythonKeys","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.148539818Z","Action":"run","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted"}
+{"Time":"2026-12-09T19:06:43.148541916Z","Action":"output","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted","Output":"=== RUN   TestBotClickIsRecordedButNotCounted\n"}
+{"Time":"2026-12-09T19:06:43.149503242Z","Action":"output","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted","Output":"--- PASS: TestBotClickIsRecordedButNotCounted (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.149513815Z","Action":"pass","Package":"shrt/redirector","Test":"TestBotClickIsRecordedButNotCounted","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.149519659Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied"}
+{"Time":"2026-12-09T19:06:43.14952235Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied\n"}
+{"Time":"2026-12-09T19:06:43.149551374Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone"}
+{"Time":"2026-12-09T19:06:43.149556854Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/tombstone\n"}
+{"Time":"2026-12-09T19:06:43.151998841Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/tombstone (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.152023621Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/tombstone","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.152030591Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged"}
+{"Time":"2026-12-09T19:06:43.152033381Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/flagged\n"}
+{"Time":"2026-12-09T19:06:43.153073277Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/flagged (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.153109764Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flagged","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.15311395Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected"}
+{"Time":"2026-12-09T19:06:43.153116637Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/protected\n"}
+{"Time":"2026-12-09T19:06:43.154296558Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/protected (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.154312068Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/protected","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.154317811Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing"}
+{"Time":"2026-12-09T19:06:43.154320338Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/flag_key_missing\n"}
+{"Time":"2026-12-09T19:06:43.156336073Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/flag_key_missing (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.156350026Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/flag_key_missing","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.156353946Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key"}
+{"Time":"2026-12-09T19:06:43.156356744Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/unknown_key\n"}
+{"Time":"2026-12-09T19:06:43.157361122Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/unknown_key (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.157397465Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/unknown_key","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.157401334Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value"}
+{"Time":"2026-12-09T19:06:43.157403384Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/legacy_v1_value\n"}
+{"Time":"2026-12-09T19:06:43.158321359Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/legacy_v1_value (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.158335154Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/legacy_v1_value","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.158350694Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage"}
+{"Time":"2026-12-09T19:06:43.158354046Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/garbage\n"}
+{"Time":"2026-12-09T19:06:43.160494831Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/garbage (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.160510747Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/garbage","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.160514807Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now"}
+{"Time":"2026-12-09T19:06:43.160517227Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/expires_right_now\n"}
+{"Time":"2026-12-09T19:06:43.161711238Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/expires_right_now (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.161733291Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expires_right_now","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.161737733Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss"}
+{"Time":"2026-12-09T19:06:43.161740108Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/cache_miss\n"}
+{"Time":"2026-12-09T19:06:43.163121041Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/cache_miss (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.163170044Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/cache_miss","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.163179006Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired"}
+{"Time":"2026-12-09T19:06:43.163181799Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/expired\n"}
+{"Time":"2026-12-09T19:06:43.164247108Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/expired (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.164259283Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/expired","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.164263903Z","Action":"run","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited"}
+{"Time":"2026-12-09T19:06:43.164266445Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited","Output":"=== RUN   TestEverythingButALivePlainLinkIsProxied/limited\n"}
+{"Time":"2026-12-09T19:06:43.165790513Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied/limited (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.165803693Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied/limited","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.165808128Z","Action":"output","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied","Output":"--- PASS: TestEverythingButALivePlainLinkIsProxied (0.02s)\n"}
+{"Time":"2026-12-09T19:06:43.165810923Z","Action":"pass","Package":"shrt/redirector","Test":"TestEverythingButALivePlainLinkIsProxied","Elapsed":0.02}
+{"Time":"2026-12-09T19:06:43.165814543Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath"}
+{"Time":"2026-12-09T19:06:43.165816697Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath","Output":"=== RUN   TestOnlyGetTakesTheFastPath\n"}
+{"Time":"2026-12-09T19:06:43.165820446Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST"}
+{"Time":"2026-12-09T19:06:43.165822261Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST","Output":"=== RUN   TestOnlyGetTakesTheFastPath/POST\n"}
+{"Time":"2026-12-09T19:06:43.166765971Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST","Output":"--- PASS: TestOnlyGetTakesTheFastPath/POST (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.166813811Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/POST","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.166819512Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD"}
+{"Time":"2026-12-09T19:06:43.166822278Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD","Output":"=== RUN   TestOnlyGetTakesTheFastPath/HEAD\n"}
+{"Time":"2026-12-09T19:06:43.167454308Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD","Output":"--- PASS: TestOnlyGetTakesTheFastPath/HEAD (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.167499559Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/HEAD","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.167506797Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT"}
+{"Time":"2026-12-09T19:06:43.167509891Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT","Output":"=== RUN   TestOnlyGetTakesTheFastPath/PUT\n"}
+{"Time":"2026-12-09T19:06:43.168890393Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT","Output":"--- PASS: TestOnlyGetTakesTheFastPath/PUT (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.168906595Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PUT","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.168910485Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH"}
+{"Time":"2026-12-09T19:06:43.16891294Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH","Output":"=== RUN   TestOnlyGetTakesTheFastPath/PATCH\n"}
+{"Time":"2026-12-09T19:06:43.169483673Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH","Output":"--- PASS: TestOnlyGetTakesTheFastPath/PATCH (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.169489468Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/PATCH","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.169495003Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE"}
+{"Time":"2026-12-09T19:06:43.169498455Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE","Output":"=== RUN   TestOnlyGetTakesTheFastPath/DELETE\n"}
+{"Time":"2026-12-09T19:06:43.170396055Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE","Output":"--- PASS: TestOnlyGetTakesTheFastPath/DELETE (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.170415177Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/DELETE","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.170421202Z","Action":"run","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS"}
+{"Time":"2026-12-09T19:06:43.170424765Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS","Output":"=== RUN   TestOnlyGetTakesTheFastPath/OPTIONS\n"}
+{"Time":"2026-12-09T19:06:43.171803881Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS","Output":"--- PASS: TestOnlyGetTakesTheFastPath/OPTIONS (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.171824547Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath/OPTIONS","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.171830752Z","Action":"output","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath","Output":"--- PASS: TestOnlyGetTakesTheFastPath (0.01s)\n"}
+{"Time":"2026-12-09T19:06:43.171834784Z","Action":"pass","Package":"shrt/redirector","Test":"TestOnlyGetTakesTheFastPath","Elapsed":0.01}
+{"Time":"2026-12-09T19:06:43.171839515Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied"}
+{"Time":"2026-12-09T19:06:43.171842272Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied","Output":"=== RUN   TestBadHostOrPathIsProxied\n"}
+{"Time":"2026-12-09T19:06:43.171846679Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short"}
+{"Time":"2026-12-09T19:06:43.17184955Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short","Output":"=== RUN   TestBadHostOrPathIsProxied/code_too_short\n"}
+{"Time":"2026-12-09T19:06:43.172482959Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short","Output":"--- PASS: TestBadHostOrPathIsProxied/code_too_short (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.172504637Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_short","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.172509928Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long"}
+{"Time":"2026-12-09T19:06:43.172513575Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long","Output":"=== RUN   TestBadHostOrPathIsProxied/code_too_long\n"}
+{"Time":"2026-12-09T19:06:43.173800672Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long","Output":"--- PASS: TestBadHostOrPathIsProxied/code_too_long (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.173818044Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/code_too_long","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.173823763Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code"}
+{"Time":"2026-12-09T19:06:43.173827279Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code","Output":"=== RUN   TestBadHostOrPathIsProxied/dot_in_code\n"}
+{"Time":"2026-12-09T19:06:43.174550325Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code","Output":"--- PASS: TestBadHostOrPathIsProxied/dot_in_code (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.174563615Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/dot_in_code","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.174567629Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path"}
+{"Time":"2026-12-09T19:06:43.174569937Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path","Output":"=== RUN   TestBadHostOrPathIsProxied/nested_path\n"}
+{"Time":"2026-12-09T19:06:43.175270334Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path","Output":"--- PASS: TestBadHostOrPathIsProxied/nested_path (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.17528087Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/nested_path","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.175287102Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root"}
+{"Time":"2026-12-09T19:06:43.175289552Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root","Output":"=== RUN   TestBadHostOrPathIsProxied/root\n"}
+{"Time":"2026-12-09T19:06:43.176682196Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root","Output":"--- PASS: TestBadHostOrPathIsProxied/root (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.176696262Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/root","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.176701826Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)"}
+{"Time":"2026-12-09T19:06:43.17670663Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)","Output":"=== RUN   TestBadHostOrPathIsProxied/no_path_(absolute-form_request)\n"}
+{"Time":"2026-12-09T19:06:43.177396613Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)","Output":"--- PASS: TestBadHostOrPathIsProxied/no_path_(absolute-form_request) (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.177404026Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_path_(absolute-form_request)","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.177408041Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host"}
+{"Time":"2026-12-09T19:06:43.177417888Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host","Output":"=== RUN   TestBadHostOrPathIsProxied/no_host\n"}
+{"Time":"2026-12-09T19:06:43.179182897Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host","Output":"--- PASS: TestBadHostOrPathIsProxied/no_host (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.179201377Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/no_host","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.179239559Z","Action":"run","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host"}
+{"Time":"2026-12-09T19:06:43.179243113Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host","Output":"=== RUN   TestBadHostOrPathIsProxied/unparsable_host\n"}
+{"Time":"2026-12-09T19:06:43.17941625Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host","Output":"--- PASS: TestBadHostOrPathIsProxied/unparsable_host (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.179420174Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied/unparsable_host","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.179424752Z","Action":"output","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied","Output":"--- PASS: TestBadHostOrPathIsProxied (0.01s)\n"}
+{"Time":"2026-12-09T19:06:43.179427257Z","Action":"pass","Package":"shrt/redirector","Test":"TestBadHostOrPathIsProxied","Elapsed":0.01}
+{"Time":"2026-12-09T19:06:43.179431306Z","Action":"run","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress"}
+{"Time":"2026-12-09T19:06:43.179433461Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress","Output":"=== RUN   TestProxyKeepsHostAndClientAddress\n"}
+{"Time":"2026-12-09T19:06:43.181365064Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress","Output":"--- PASS: TestProxyKeepsHostAndClientAddress (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.181379879Z","Action":"pass","Package":"shrt/redirector","Test":"TestProxyKeepsHostAndClientAddress","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.181385782Z","Action":"run","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI"}
+{"Time":"2026-12-09T19:06:43.181387988Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI","Output":"=== RUN   TestRedisFailuresFallBackToTheAPI\n"}
+{"Time":"2026-12-09T19:06:43.181390644Z","Action":"run","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down"}
+{"Time":"2026-12-09T19:06:43.181392742Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"=== RUN   TestRedisFailuresFallBackToTheAPI/redis_down\n"}
+{"Time":"2026-12-09T19:06:43.181795998Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181810039Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181813024Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181815705Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181817885Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181825319Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181827399Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181829403Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.181831829Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:35125: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.182072769Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Output":"--- PASS: TestRedisFailuresFallBackToTheAPI/redis_down (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.18207719Z","Action":"pass","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_down","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.182080693Z","Action":"run","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs"}
+{"Time":"2026-12-09T19:06:43.182082874Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs","Output":"=== RUN   TestRedisFailuresFallBackToTheAPI/redis_hangs\n"}
+{"Time":"2026-12-09T19:06:43.233874867Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs","Output":"--- PASS: TestRedisFailuresFallBackToTheAPI/redis_hangs (0.05s)\n"}
+{"Time":"2026-12-09T19:06:43.233910174Z","Action":"pass","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI/redis_hangs","Elapsed":0.05}
+{"Time":"2026-12-09T19:06:43.233916707Z","Action":"output","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI","Output":"--- PASS: TestRedisFailuresFallBackToTheAPI (0.05s)\n"}
+{"Time":"2026-12-09T19:06:43.233919721Z","Action":"pass","Package":"shrt/redirector","Test":"TestRedisFailuresFallBackToTheAPI","Elapsed":0.05}
+{"Time":"2026-12-09T19:06:43.233925311Z","Action":"run","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects"}
+{"Time":"2026-12-09T19:06:43.233927918Z","Action":"output","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects","Output":"=== RUN   TestFailedClickWriteStillRedirects\n"}
+{"Time":"2026-12-09T19:06:43.235444364Z","Action":"output","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects","Output":"--- PASS: TestFailedClickWriteStillRedirects (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.235458953Z","Action":"pass","Package":"shrt/redirector","Test":"TestFailedClickWriteStillRedirects","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.235462874Z","Action":"run","Package":"shrt/redirector","Test":"TestHealthz"}
+{"Time":"2026-12-09T19:06:43.235465501Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthz","Output":"=== RUN   TestHealthz\n"}
+{"Time":"2026-12-09T19:06:43.236456467Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthz","Output":"--- PASS: TestHealthz (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.236502252Z","Action":"pass","Package":"shrt/redirector","Test":"TestHealthz","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.236506493Z","Action":"run","Package":"shrt/redirector","Test":"TestHealthURL"}
+{"Time":"2026-12-09T19:06:43.236509105Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthURL","Output":"=== RUN   TestHealthURL\n"}
+{"Time":"2026-12-09T19:06:43.236525848Z","Action":"output","Package":"shrt/redirector","Test":"TestHealthURL","Output":"--- PASS: TestHealthURL (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.236528399Z","Action":"pass","Package":"shrt/redirector","Test":"TestHealthURL","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.23653068Z","Action":"run","Package":"shrt/redirector","Test":"TestThrottle"}
+{"Time":"2026-12-09T19:06:43.23653247Z","Action":"output","Package":"shrt/redirector","Test":"TestThrottle","Output":"=== RUN   TestThrottle\n"}
+{"Time":"2026-12-09T19:06:43.236535774Z","Action":"output","Package":"shrt/redirector","Test":"TestThrottle","Output":"--- PASS: TestThrottle (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.236538039Z","Action":"pass","Package":"shrt/redirector","Test":"TestThrottle","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.236540141Z","Action":"run","Package":"shrt/redirector","Test":"TestLoadConfig"}
+{"Time":"2026-12-09T19:06:43.236542025Z","Action":"output","Package":"shrt/redirector","Test":"TestLoadConfig","Output":"=== RUN   TestLoadConfig\n"}
+{"Time":"2026-12-09T19:06:43.236582167Z","Action":"output","Package":"shrt/redirector","Test":"TestLoadConfig","Output":"--- PASS: TestLoadConfig (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.236602448Z","Action":"pass","Package":"shrt/redirector","Test":"TestLoadConfig","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.236605991Z","Action":"run","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI"}
+{"Time":"2026-12-09T19:06:43.236611686Z","Action":"output","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI","Output":"=== RUN   TestValidRequestIDIsForwardedToTheAPI\n"}
+{"Time":"2026-12-09T19:06:43.238272368Z","Action":"output","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI","Output":"--- PASS: TestValidRequestIDIsForwardedToTheAPI (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.238289563Z","Action":"pass","Package":"shrt/redirector","Test":"TestValidRequestIDIsForwardedToTheAPI","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.238293877Z","Action":"run","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced"}
+{"Time":"2026-12-09T19:06:43.238295883Z","Action":"output","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced","Output":"=== RUN   TestInvalidOrMissingRequestIDIsReplaced\n"}
+{"Time":"2026-12-09T19:06:43.239902313Z","Action":"output","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced","Output":"--- PASS: TestInvalidOrMissingRequestIDIsReplaced (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.239918688Z","Action":"pass","Package":"shrt/redirector","Test":"TestInvalidOrMissingRequestIDIsReplaced","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.239922759Z","Action":"run","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz"}
+{"Time":"2026-12-09T19:06:43.239924934Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz","Output":"=== RUN   TestRequestIDOnGoServedRedirectAndHealthz\n"}
+{"Time":"2026-12-09T19:06:43.241301985Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz","Output":"--- PASS: TestRequestIDOnGoServedRedirectAndHealthz (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.241313596Z","Action":"pass","Package":"shrt/redirector","Test":"TestRequestIDOnGoServedRedirectAndHealthz","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.241317538Z","Action":"run","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID"}
+{"Time":"2026-12-09T19:06:43.241336935Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"=== RUN   TestWarnAndErrorLinesCarryTheRequestID\n"}
+{"Time":"2026-12-09T19:06:43.242319923Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:39215: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.24233997Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:39215: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.242364082Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"redis: 2026/12/09 19:06:43 pool.go:762: redis: connection pool: failed to dial after 1 attempts: dial tcp 127.0.0.1:39215: connect: connection refused\n"}
+{"Time":"2026-12-09T19:06:43.242757333Z","Action":"output","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Output":"--- PASS: TestWarnAndErrorLinesCarryTheRequestID (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.242776523Z","Action":"pass","Package":"shrt/redirector","Test":"TestWarnAndErrorLinesCarryTheRequestID","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.242780716Z","Action":"run","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID"}
+{"Time":"2026-12-09T19:06:43.242783192Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID","Output":"=== RUN   TestProxyFailureLineCarriesTheRequestID\n"}
+{"Time":"2026-12-09T19:06:43.243621724Z","Action":"output","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID","Output":"--- PASS: TestProxyFailureLineCarriesTheRequestID (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.24363294Z","Action":"pass","Package":"shrt/redirector","Test":"TestProxyFailureLineCarriesTheRequestID","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.243637976Z","Action":"run","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader"}
+{"Time":"2026-12-09T19:06:43.243640067Z","Action":"output","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader","Output":"=== RUN   TestProxiedResponseCarriesOneRequestIDHeader\n"}
+{"Time":"2026-12-09T19:06:43.245442437Z","Action":"output","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader","Output":"--- PASS: TestProxiedResponseCarriesOneRequestIDHeader (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.245454417Z","Action":"pass","Package":"shrt/redirector","Test":"TestProxiedResponseCarriesOneRequestIDHeader","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.245458274Z","Action":"run","Package":"shrt/redirector","Test":"TestUserAgentVectors"}
+{"Time":"2026-12-09T19:06:43.245460517Z","Action":"output","Package":"shrt/redirector","Test":"TestUserAgentVectors","Output":"=== RUN   TestUserAgentVectors\n"}
+{"Time":"2026-12-09T19:06:43.249455607Z","Action":"output","Package":"shrt/redirector","Test":"TestUserAgentVectors","Output":"--- PASS: TestUserAgentVectors (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.249470152Z","Action":"pass","Package":"shrt/redirector","Test":"TestUserAgentVectors","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.249474212Z","Action":"run","Package":"shrt/redirector","Test":"TestHostVectors"}
+{"Time":"2026-12-09T19:06:43.249476813Z","Action":"output","Package":"shrt/redirector","Test":"TestHostVectors","Output":"=== RUN   TestHostVectors\n"}
+{"Time":"2026-12-09T19:06:43.250155795Z","Action":"output","Package":"shrt/redirector","Test":"TestHostVectors","Output":"--- PASS: TestHostVectors (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.250161284Z","Action":"pass","Package":"shrt/redirector","Test":"TestHostVectors","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.250164689Z","Action":"run","Package":"shrt/redirector","Test":"TestClickVectors"}
+{"Time":"2026-12-09T19:06:43.250167047Z","Action":"output","Package":"shrt/redirector","Test":"TestClickVectors","Output":"=== RUN   TestClickVectors\n"}
+{"Time":"2026-12-09T19:06:43.250871126Z","Action":"output","Package":"shrt/redirector","Test":"TestClickVectors","Output":"--- PASS: TestClickVectors (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.250874782Z","Action":"pass","Package":"shrt/redirector","Test":"TestClickVectors","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.250877354Z","Action":"run","Package":"shrt/redirector","Test":"TestLocationVectors"}
+{"Time":"2026-12-09T19:06:43.250886119Z","Action":"output","Package":"shrt/redirector","Test":"TestLocationVectors","Output":"=== RUN   TestLocationVectors\n"}
+{"Time":"2026-12-09T19:06:43.251352117Z","Action":"output","Package":"shrt/redirector","Test":"TestLocationVectors","Output":"--- PASS: TestLocationVectors (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.251355718Z","Action":"pass","Package":"shrt/redirector","Test":"TestLocationVectors","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.251358345Z","Action":"run","Package":"shrt/redirector","Test":"TestCacheContractVectors"}
+{"Time":"2026-12-09T19:06:43.251360431Z","Action":"output","Package":"shrt/redirector","Test":"TestCacheContractVectors","Output":"=== RUN   TestCacheContractVectors\n"}
+{"Time":"2026-12-09T19:06:43.251953821Z","Action":"output","Package":"shrt/redirector","Test":"TestCacheContractVectors","Output":"--- PASS: TestCacheContractVectors (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.251960425Z","Action":"pass","Package":"shrt/redirector","Test":"TestCacheContractVectors","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.251963813Z","Action":"run","Package":"shrt/redirector","Test":"TestClickEventWireFormat"}
+{"Time":"2026-12-09T19:06:43.251971738Z","Action":"output","Package":"shrt/redirector","Test":"TestClickEventWireFormat","Output":"=== RUN   TestClickEventWireFormat\n"}
+{"Time":"2026-12-09T19:06:43.252473205Z","Action":"output","Package":"shrt/redirector","Test":"TestClickEventWireFormat","Output":"--- PASS: TestClickEventWireFormat (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.252490767Z","Action":"pass","Package":"shrt/redirector","Test":"TestClickEventWireFormat","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.25249521Z","Action":"run","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet"}
+{"Time":"2026-12-09T19:06:43.252497273Z","Action":"output","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet","Output":"=== RUN   TestPythonWhitespaceSet\n"}
+{"Time":"2026-12-09T19:06:43.269115744Z","Action":"output","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet","Output":"--- PASS: TestPythonWhitespaceSet (0.02s)\n"}
+{"Time":"2026-12-09T19:06:43.269150811Z","Action":"pass","Package":"shrt/redirector","Test":"TestPythonWhitespaceSet","Elapsed":0.02}
+{"Time":"2026-12-09T19:06:43.269156338Z","Action":"run","Package":"shrt/redirector","Test":"TestRequestIDVectors"}
+{"Time":"2026-12-09T19:06:43.269158815Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDVectors","Output":"=== RUN   TestRequestIDVectors\n"}
+{"Time":"2026-12-09T19:06:43.26928329Z","Action":"output","Package":"shrt/redirector","Test":"TestRequestIDVectors","Output":"--- PASS: TestRequestIDVectors (0.00s)\n"}
+{"Time":"2026-12-09T19:06:43.269300007Z","Action":"pass","Package":"shrt/redirector","Test":"TestRequestIDVectors","Elapsed":0}
+{"Time":"2026-12-09T19:06:43.269303555Z","Action":"output","Package":"shrt/redirector","Output":"PASS\n"}
+{"Time":"2026-12-09T19:06:43.270577182Z","Action":"output","Package":"shrt/redirector","Output":"ok  \tshrt/redirector\t0.129s\n"}
+{"Time":"2026-12-09T19:06:43.270597974Z","Action":"pass","Package":"shrt/redirector","Elapsed":0.129}
