@@ -1662,9 +1662,43 @@ non-root, port 8080 (not published), with `HEALTHCHECK` every 5 s (3 s timeout, 
 
 ## Deploy on Vercel
 
-The whole app (React SPA + FastAPI API) deploys as **one Vercel project** using
+The whole app (React SPA + FastAPI API) deploys as **Vercel projects**, production and dev (see [Two projects](#two-projects-production-and-dev)), using
 [Vercel Services](https://vercel.com/docs/services) (beta). The Docker deploy above is unchanged:
 every Vercel-specific behaviour is switched on only when `VERCEL` is set (Vercel sets it).
+
+### Two projects: production and dev
+
+The repository is deployed as two Vercel projects. Both are linked to `BibekTripathy/urlShortener` and both use the same `vercel.json`.
+
+| | `urlshortener` (production) | `urlshortener-dev` (dev website) |
+|---|---|---|
+| Production branch | `main` | `dev` |
+| Domain | `s.bibektripathy.com` (primary, `BASE_URL`), plus `shrt.bibektripathy.com` (308 to `s.`) and `urlshortener-azure-sigma.vercel.app` | `shrtdev.bibektripathy.com` |
+| Database and Redis | its own Neon Postgres and Upstash Redis | its own, separate Neon database (initially empty) and Upstash Redis |
+| Ignored Build Step | `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`: builds only `main`. Previews of other branches are not built, so none runs migrations against the production database | `[ "$VERCEL_GIT_COMMIT_REF" = "main" ]`: skips `main`. `dev` builds as its production; feature branches build as previews against the dev database |
+
+The `urlshortener-dev` project was created on 2026-12-10. Set these variables on it only:
+
+- Required:
+  - `BASE_URL=https://shrtdev.bibektripathy.com`;
+  - `SECRET_KEY`, a new value, not the production one;
+  - `MIGRATIONS_REQUIRED=true`;
+  - `CRON_SECRET`, a new value;
+  - `ADMIN_EMAILS`;
+  - the Neon and Upstash variables that the Storage connection adds (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `POSTGRES_URL_NON_POOLING`, `REDIS_URL`, and the rest).
+- Optional:
+  - `RESEND_API_KEY` and `EMAIL_FROM`. Without them, dev logs emails and does not require verification;
+  - `SAFE_BROWSING_API_KEY` and `URLHAUS_AUTH_KEY`;
+  - `VERCEL_API_TOKEN` and `VERCEL_TEAM_ID`. With these, custom-domain auto-attach adds domains to the dev project, because Vercel sets `VERCEL_PROJECT_ID` per project.
+
+**DNS for the dev site.** Add a Cloudflare CNAME `shrtdev` pointing to `e7977035f50d6122.vercel-dns-017.com`, set to **DNS only** (grey cloud).
+
+> **Never point the dev project at the production database.** On startup the backend renames the database's primary-domain row to the `BASE_URL` host (`service.ensure_primary_domain`). A dev deployment with `BASE_URL=https://shrtdev...` on the production database would rename production's `s.bibektripathy.com` row, and every production short link would stop resolving.
+
+**Workflow.**
+
+1. Work lands on `dev` and deploys to `shrtdev.bibektripathy.com`.
+2. A release bumps the version on `dev`, fast-forwards `main` to `dev`, and tags `vX.Y.Z` on `main`. The production project builds `main` to `s.bibektripathy.com`.
 
 **How it is wired** (`vercel.json`): two services, `frontend` (root `frontend/`, Vite, output
 `dist`) and `backend` (root `backend/`, FastAPI, entrypoint `app.main:app`, one Python function on
@@ -1694,6 +1728,7 @@ SPA and the API but answer `404` for every short link.
 | `s.bibektripathy.com` | primary host (`BASE_URL`); serves everything |
 | `shrt.bibektripathy.com` | configured on Vercel (2026-12-10) as a `308` redirect to `s.bibektripathy.com`, keeping path and query, so `shrt.bibektripathy.com/abc` goes to `s.bibektripathy.com/abc`. Its DNS is meant to be a Cloudflare CNAME `shrt` pointing at the same Vercel target as `s`, set to **DNS only (grey cloud)** so Vercel can issue the certificate |
 | `urlshortener-azure-sigma.vercel.app` | Vercel's own alias; resolves short links as an alias of the primary domain |
+| `shrtdev.bibektripathy.com` | the dev website, on the `urlshortener-dev` project (see [Two projects](#two-projects-production-and-dev)). Its own `BASE_URL` and database; its DNS record is a manual step |
 
 This describes the Vercel configuration; it does not claim the DNS record is live.
 
@@ -1787,9 +1822,8 @@ the DNS check but is still waiting for Vercel's TXT record stays on the project 
 entry, which Vercel doesn't serve, even if the user then deletes it. Remove it in the dashboard
 if needed.
 
-**Previews** get the same `VERCEL_PROJECT_ID` and share the production database, so they attach
-domains to the production project too. That's intended: it is one project with one domain list.
-Set the token for every environment that uses this database. A deployment without it would mark
+**Previews** of the dev project get that project's own `VERCEL_PROJECT_ID` and attach domains to the dev project. The production project builds only `main`, so it has no previews.
+Set `VERCEL_API_TOKEN` on each project that serves custom domains, the dev project included. A deployment without it would mark
 domains verified without attaching them.
 
 **Backfill.** Domains verified before this feature were attached by hand. To check them or attach
@@ -1807,7 +1841,7 @@ It prints one line per verified custom domain and exits with `1` if any failed. 
 `/api/v1/domains/allowed` endpoint stays for Caddy on-demand TLS in self-hosted deploys.
 
 **Rolling out M7 (passwords, click limits, threat flags) on a shared database.** Previews
-and production use the same Postgres and Redis, and a preview build runs the migrations. So
+and production used the same Postgres and Redis (before the dev project existed), so a preview build ran the migrations. So
 between pushing the M7 branch and merging it, the old production code serves traffic from the
 migrated database:
 - Migration 0006 is additive, so the old code keeps working: it never reads the new columns,
@@ -1829,9 +1863,7 @@ another instance's cache for up to `CACHE_TTL_SECONDS` (default 1 h; lower it if
 Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them. Services are in
 beta. This configuration is deployed: production (https://s.bibektripathy.com, release v0.2.2 from `main`)
 runs on Vercel. Production deploys from `main`, the Vercel project's production branch (a Vercel project
-setting, not something stored in this repository). Merging to `dev` builds a preview that migrates the
-shared database. Preview builds, and the planned dev site, still share the production Neon database and
-Upstash Redis until a separate database and Redis are set up for them.
+setting, not something stored in this repository). Pushes to `dev` deploy the dev website, which has its own database and Redis; see [Two projects](#two-projects-production-and-dev).
 
 ## Configuration (backend env vars)
 
@@ -1926,7 +1958,7 @@ Not backend settings fields, but part of running the project.
   - the `shrt.bibektripathy.com` 308 redirect to `s.bibektripathy.com`, configured on Vercel (DNS is live and the certificate was issued on 2026-12-10);
   - the Bulk page fix: the frontend reserved-alias list includes `metrics`, kept in sync with the backend by the shared `testdata/reserved_aliases.json` check;
   - version strings bumped to `0.2.2` in `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json` and `package-lock.json`, and in the FastAPI app (`info.version` in `/openapi.json`).
-- **Release workflow.** Development happens on `dev`, and a push to `dev` builds a Vercel preview. A release:
+- **Release workflow.** Development happens on `dev`. A push to `dev` deploys the dev website, `shrtdev.bibektripathy.com` (project `urlshortener-dev`, see [Two projects](#two-projects-production-and-dev)). A release:
   1. bumps the version on `dev`;
   2. fast-forwards `main` to `dev`;
   3. tags `vX.Y.Z` on `main`.

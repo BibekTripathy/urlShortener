@@ -2,14 +2,14 @@
 
 ## Where things stand
 
-- **`dev` (GitHub):** release work for v0.2.2. Development happens here, and a push to `dev` builds a Vercel preview.
+- **`dev` (GitHub):** development happens here. A push to `dev` deploys the dev website, `shrtdev.bibektripathy.com` (Vercel project `urlshortener-dev`, with its own database and Redis).
 - **Production:** v0.2.2 from `main`. v0.2.1 (`48ebddb`, M8 plus Resend delivery hardening) ran before it. Rollback target: the last good production deployment before v0.2.2 (v0.2.1), by Instant Rollback only. Promotion is the owner's decision.
 - **`main`:** the production branch, tagged `v0.2.2`. It replaces the v0.1 prototype that it held before.
 - **M8:** merged into `dev` and live. Open: the manual checks in CHECKLIST.
 
-**Deploys.** Production deploys from `main`. The release flow: bump the version on `dev`, fast-forward `main` to `dev`, then tag `vX.Y.Z` on `main`. The Vercel project's production branch must be set to `main` (Settings → Environments → Production → Branch Tracking); the owner sets this in the dashboard.
+**Deploys.** Two Vercel projects, both linked to `BibekTripathy/urlShortener` and using the same `vercel.json`: `urlshortener` (production) builds only `main` and serves `s.bibektripathy.com`; `urlshortener-dev` (dev website, created 2026-12-10) builds `dev` and serves `shrtdev.bibektripathy.com`. The release flow: bump the version on `dev`, fast-forward `main` to `dev`, then tag `vX.Y.Z` on `main`. The production branch of `urlshortener` is `main`, already set: a push to `main` built and went live automatically. See README, [Two projects: production and dev](README.md#two-projects-production-and-dev).
 
-Caveat: merging to `dev` builds a Vercel preview, and that build runs the migrations on the shared database. Preview and production share Neon Postgres and Upstash Redis, so a preview migrates production's database. A separate database and Redis for the dev site, with Preview-only `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `REDIS_URL` and `BASE_URL` values, are planned and not yet done.
+**Shared database: resolved by the split.** Previews of the production project are skipped (its Ignored Build Step builds only `main`), so no other branch migrates the production database. The dev project has its own database, which is still to be connected (see CHECKLIST). Never point the dev project at the production database.
 
 **Rollback.** Once the database is at `0007`, roll production back with Vercel **Instant Rollback** to the existing production deployment, never a Redeploy or rebuild of M7: a fresh build of M7 (`85b70fd`) fails with `Can't locate revision identified by '0007'`. The same applies to any release older than the newest migration. See README `## M8 rollout notes`, step 1.
 

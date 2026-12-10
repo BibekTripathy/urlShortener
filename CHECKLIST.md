@@ -420,8 +420,15 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] `shrt.bibektripathy.com` 308 redirect to `s.bibektripathy.com` (Vercel, Cloudflare CNAME DNS only, cert issued 2026-12-10)
 - [x] reserved-alias list synced (`metrics`)
 - [x] version strings 0.2.2
-- [ ] `dev` fast-forwarded into `main`, tag v0.2.2 pushed
-- [ ] production deployed from `main` and verified
-- [ ] Manual: set the Vercel production branch to `main`
-- [ ] dev website: separate Neon DB and Redis, Preview-only `DATABASE_URL`/`DATABASE_URL_UNPOOLED`/`REDIS_URL`/`BASE_URL`, domain for the `dev` branch
+- [x] `dev` fast-forwarded into `main`, tag v0.2.2 pushed
+- [x] production deployed from `main` and verified (deployment from commit `400375a`, 2026-12-10)
+- [x] Manual: set the Vercel production branch to `main` (it was already `main`: the push auto-deployed)
+- [x] `urlshortener-dev` project created and linked to the repo (2026-12-10)
+- [x] `shrtdev.bibektripathy.com` added to `urlshortener-dev`
+- [x] Ignored Build Steps set on both projects
+- [ ] Manual: dev project production branch set to `dev`
+- [ ] Manual: new Neon database and Upstash Redis connected only to `urlshortener-dev`
+- [ ] Manual: dev project env vars set
+- [ ] Manual: Cloudflare CNAME `shrtdev` (DNS only)
+- [ ] first dev deployment verified (fresh DB migrated 0001→0007, `/healthz`, `/app`)
 - [ ] CLI key masking for short prefixes (from the README audit, not started)
