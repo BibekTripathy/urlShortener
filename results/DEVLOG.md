@@ -818,3 +818,10 @@ Findings of the independent review of M8. One commit per finding; tests are in
 - **15 new retry tests failed on the first run** (`test_email_retry.py`, plus `test_resend_sender_raises_on_http_error`: every case that ends in a final failure raised `RuntimeError: No active exception to reraise`).
   - Root cause: `ResendSender.send` decided whether to retry after the `except` blocks had ended, then used a bare `raise`, which only works inside a handler (ruff PLE0704 flagged it too).
   - Fix: the handlers store the exception in `error`, and `send` raises that after the decision.
+
+## Reserved alias metrics in the Bulk preview
+
+- **The Bulk CSV preview marked alias `metrics` as OK, then the server rejected the row** (vitest: `bulk.test.ts` `flags metrics (nginx has an exact /metrics location), in any case`, `matches the backend's reserved aliases (testdata/reserved_aliases.json)` and `Bulk.test.tsx` `flags the reserved alias metrics in the preview and does not send that row`; all failed before the fix).
+  - Symptom: a row with alias `metrics` (any case) showed `OK` in the preview and was counted in "Create N links"; the API then answered that row with 422 `alias is reserved`. The unit test got no error for the alias, the sync test could not read the list (`RESERVED_ALIASES is not iterable`, it was not exported) and the page test saw `1https://a.examplemetricsOK`.
+  - Root cause: M8 added `metrics` to `schemas.RESERVED` (nginx has an exact `/metrics` location) but the copy in `frontend/src/bulk.ts` ("same list as the backend") was not updated, and nothing compared the two.
+  - Fix: `metrics` added; the list is now the exported, sorted `RESERVED_ALIASES`. New shared `testdata/reserved_aliases.json` is the sync guard: vitest (`bulk.test.ts`) checks `RESERVED_ALIASES` against it and pytest (`backend/tests/test_shared_vectors.py`) checks `schemas.RESERVED`, so changing either list alone fails one suite.
