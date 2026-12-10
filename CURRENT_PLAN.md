@@ -6,6 +6,7 @@
 - **Production:** v0.2.2 from `main`. v0.2.1 (`48ebddb`, M8 plus Resend delivery hardening) ran before it. Rollback target: the last good production deployment before v0.2.2 (v0.2.1), by Instant Rollback only. Promotion is the owner's decision.
 - **`main`:** the production branch, tagged `v0.2.2`. It replaces the v0.1 prototype that it held before.
 - **M8:** merged into `dev` and live. Open: the manual checks in CHECKLIST.
+- **Privacy notice:** in progress on `dev`, for the next release: the `/app/privacy` page, its links and the docs (see CHECKLIST, "Privacy notice").
 
 **Deploys.** Two Vercel projects, both linked to `BibekTripathy/urlShortener` and using the same `vercel.json`: `urlshortener` (production) builds only `main` and serves `s.bibektripathy.com`; `urlshortener-dev` (dev website, created 2026-12-10) builds `dev` and serves `shrtdev.bibektripathy.com`. The release flow: bump the version on `dev`, fast-forward `main` to `dev`, then tag `vX.Y.Z` on `main`. The production branch of `urlshortener` is `main`, already set: a push to `main` built and went live automatically. See README, [Two projects: production and dev](README.md#two-projects-production-and-dev).
 

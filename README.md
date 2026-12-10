@@ -62,6 +62,7 @@ Each item links to its detail section.
 - Two-factor authentication (TOTP) with replay protection and ten single-use recovery codes: [Verification, passwords and 2FA](#verification-passwords-and-2fa-a).
 - Email delivery through Resend with retries and idempotency keys, or a console sender for development: [Email](#email-a).
 - An overview of the security measures: [Accounts and security](#accounts-and-security).
+- A privacy page at `/app/privacy` (also linked from the footer, the sidebar, the shorten form and the home page) that lists what is collected and who receives it: [Privacy and data collected](#privacy-and-data-collected).
 
 **API keys and the CLI**
 - Scoped, hashed API keys for scripts (`links:read`, `links:write`, `stats:read`): [API keys](#api-keys-b).
@@ -123,6 +124,7 @@ Each item links to its detail section.
   - [Docker Compose details](#docker-compose-details)
   - [Go redirector](#go-redirector)
 - [Deploy on Vercel](#deploy-on-vercel)
+- [Privacy and data collected](#privacy-and-data-collected)
 - [Configuration (backend env vars)](#configuration-backend-env-vars)
   - [Other variables](#other-variables)
 - [Project docs](#project-docs)
@@ -1355,6 +1357,7 @@ The SPA is served under `/app` (`/` is a small landing page). Pages marked "logg
 | `/app/domains` | logged in | Your custom domains (**Domains** in the sidebar): add a hostname, see each one's status (**Verified** / **Not verified**). Unverified domains show the two DNS records to create, with copy buttons: `TXT _shrt-verify.<host>` = the token and `CNAME <host>` → the service host (apex names that cannot have a CNAME may use A/AAAA records that share an address with it). **Verify** runs the DNS check and shows the server's message (e.g. which record is missing) on failure. **Delete** asks for confirmation; if the domain still has links, a second warning says they will be **permanently** deleted (with their clicks) and only then calls `DELETE …?delete_links=true` |
 | `/app/settings` | logged in | **Security:** change password (current + new + confirm; other devices are signed out). **Two-factor authentication:** *Set up* shows a QR code and the manual key, you confirm with a 6-digit code (*Turn on*), then see ten recovery codes once (**Copy**, **Download** as `recovery-codes.txt`, "I have saved them"); *Turn off* needs your password and a code (TOTP or recovery). **API keys:** a table of your keys (name, `shrt_<prefix>_…`, scopes, last used, expires, status active / revoked / expired) with **Revoke** (confirmation); **Create key** asks for a name (≤ 100 characters), scopes (`links:read` is ticked by default, `links:write`, `stats:read`) and an expiry (30 days, 90 days by default, 1 year or never), then shows the full key **once** with a copy button. That dialog can only be closed with "I have saved it". The button is disabled at 25 active keys |
 | `/app/report` | everyone | The public abuse-report form: **Short link** (pre-filled from `?url=`), **What is wrong with it?** (phishing or scam, malware, spam, illegal content, something else), **Details** (optional, 1000 characters with a live counter) and an optional email. A hidden `website` honeypot field catches bots. It confirms with "Thanks, we will review it." and shows a message on `429` |
+| `/app/privacy` | everyone | The privacy notice: what click records, IP addresses, accounts, cookies and third parties involve. It is linked from the footer, the sidebar ("Privacy"), the shorten form and the home page. See [Privacy and data collected](#privacy-and-data-collected) |
 | `/app/admin/reports` | admins | The moderation queue (**Admin** in the sidebar, shown only to admins): a status filter (Open, Actioned, Dismissed), reports grouped by link with category badges and sample details, **Show reports** (all reports of one link), **Dismiss** (Open tab only), **Disable** (asks for a required reason, up to 255 characters; the owner is emailed) and **Re-enable**, and **Load more**. Non-admins see "You are not an admin."; admins without 2FA see a notice that links to Settings |
 | anything else | everyone | A "Page not found" page with a **Back home** link |
 
@@ -1867,6 +1870,47 @@ Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them.
 beta. This configuration is deployed: production (https://s.bibektripathy.com, release v0.2.2 from `main`)
 runs on Vercel. Production deploys from `main`, the Vercel project's production branch (a Vercel project
 setting, not something stored in this repository). Pushes to `dev` deploy the dev website, which has its own database (no Redis); see [Two projects](#two-projects-production-and-dev).
+
+## Privacy and data collected
+
+The public privacy notice is at `/app/privacy`. This section says the same thing for people reading
+the code or running their own copy. Keep the two in step when collection changes.
+
+**Click records.** Each redirect adds one `clicks` row:
+- the time, and the referrer **domain** only (never the full Referer URL);
+- a coarse device, browser and OS, worked out in memory from the User-Agent. The User-Agent string is not stored;
+- the `?src=` tag, if the link was opened with one;
+- no IP address, and no cookies are set on redirects.
+
+Bots are recorded as `bot` but not counted in the totals. Clicks are kept while the link exists: a
+soft delete keeps them (the code answers `410`), and deleting a custom domain with `delete_links=true`
+erases its links and their clicks.
+
+**IP addresses.** Rate limits keep counters in memory or in Redis, in windows from 1 minute to 1 hour,
+and never write them to the database. An abuse report keeps only a keyed HMAC of the network bucket
+([abuse reports](#abuse-reports-and-moderation-d)). Vercel's platform logs include IP addresses; the app
+cannot change that.
+
+**Accounts.** The email address, an Argon2 password hash, and timestamps. The TOTP secret is stored
+encrypted. API keys are stored as a hash only, and the full key is shown once. There is no
+self-service account deletion yet.
+
+**Cookies and local storage.**
+- `shrt_session`: the login session, httpOnly, 7 days.
+- `shrt_mfa`: the two-step login cookie for 2FA, 5 minutes, sent only to `/api/v1/auth/login`.
+- `localStorage` key `shrt-theme`: the light or dark theme choice.
+- No analytics, no third-party scripts and no third-party fonts.
+
+**Third parties.**
+- Google Safe Browsing receives the destination URL of a link when it is created or edited, and in the scheduled rescan.
+- The URLhaus feed is downloaded. Nothing about users is sent to it.
+- Resend receives the email address and the message of each account email.
+- The Vercel API receives custom domain hostnames when they are added to a project.
+
+**Self-hosting caveat.** The Docker frontend's nginx writes a `combined` access log
+(`frontend/nginx.conf`). For each redirect it records the client IP, the full Referer and the
+User-Agent. The app itself never stores these. Operators who want their deployment to match the privacy
+page should change that log format so it leaves those fields out, or turn the access log off.
 
 ## Configuration (backend env vars)
 

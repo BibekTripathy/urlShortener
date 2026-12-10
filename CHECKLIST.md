@@ -432,3 +432,14 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Manual: Cloudflare CNAME `shrtdev` (DNS only)
 - [x] first dev deployment verified (2026-12-10, `4644863`: fresh DB migrated 0001→0007 in the build, `/healthz` 200, `/app/login` 200, unknown code 404, no runtime errors; production skipped the `dev` push)
 - [ ] CLI key masking for short prefixes (from the README audit, not started)
+
+## Privacy notice (dev, next release)
+- [ ] Privacy page at `/app/privacy` (`frontend/src/pages/Privacy.tsx`)
+- [ ] Footer and sidebar links to the privacy page
+- [ ] ShortenForm hint line linking to the privacy page
+- [ ] Home page line linking to the privacy page
+- [ ] LinkStats note on what the numbers are built from
+- [ ] Tests
+- [x] Docs: README "Privacy and data collected" section, `/app/privacy` route table row, CHECKLIST and CURRENT_PLAN
+- [ ] Deployed to shrtdev and verified
+- [ ] Follow-up (not built): self-service account deletion and click-history erasure on link delete
