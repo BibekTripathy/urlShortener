@@ -412,4 +412,5 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 
 ## Follow-up: reserved aliases in sync
 - [x] Bulk preview (`frontend/src/bulk.ts`) reserves `metrics` like `schemas.RESERVED`
+- [x] Bulk page vitest (`pages/Bulk.test.tsx`): a CSV row with alias `metrics` is flagged `alias is reserved` in the preview and not sent
 - [x] `testdata/reserved_aliases.json` checked by pytest (`test_shared_vectors.py`) and vitest (`bulk.test.ts`)
