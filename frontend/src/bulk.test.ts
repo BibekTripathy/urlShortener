@@ -87,7 +87,7 @@ describe('reserved aliases', () => {
 
   it("matches the backend's reserved aliases (testdata/reserved_aliases.json)", () => {
     const shared = JSON.parse(readFileSync(resolve(__dirname, '../../testdata/reserved_aliases.json'), 'utf8'))
-    expect([...RESERVED_ALIASES].sort()).toEqual([...shared.reserved].sort())
+    expect(RESERVED_ALIASES).toEqual(shared.reserved)
   })
 })
 
