@@ -447,7 +447,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ## v0.2.3 release
 - [x] version bumped to 0.2.3
 - [x] full suites green (backend 1056 passed, 2 skipped; frontend 206; redirector 50; CLI 53)
-- [ ] `dev` pushed and CI green
-- [ ] `main` fast-forwarded
-- [ ] tag `v0.2.3` pushed
-- [ ] production deployed from `main` and verified (`/healthz`, `/openapi.json` 0.2.3, `/app/privacy`)
+- [x] `dev` pushed and CI green (`bbe3765`: test, cli, docker, Vercel; dev site reports 0.2.3)
+- [x] `main` fast-forwarded to `bbe3765`
+- [ ] tag `v0.2.3` pushed (created on `bbe3765`; the owner pushes it, because the session proxy blocks tag pushes)
+- [x] production deployed from `main` and verified (`dpl_B3diXSrUWgccRXDueBXp3u7pEXE9`, `bbe3765`: `/healthz` 200, `/app/privacy` serves the privacy bundle `index-BHQb9msT.js`, unknown code 404, no runtime errors; rollback target is the v0.2.2 deployment `dpl_GkfXUeqbgRrE4guWJfQz6QgS94gq`)
