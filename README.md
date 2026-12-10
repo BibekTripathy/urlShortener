@@ -1687,7 +1687,7 @@ The `urlshortener-dev` project was created on 2026-12-10. Set these variables on
   - `ADMIN_EMAILS`;
   - the Neon variables that the Storage connection adds (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `POSTGRES_URL_NON_POOLING`, and the rest). There is no `REDIS_URL` on dev, because the project has no Redis.
 - Optional:
-  - `CACHE_TTL_SECONDS=60`. Without Redis, an edited or deleted link can take up to `CACHE_TTL_SECONDS` (default 1 h) to show on other instances; 60 shortens that;
+  - `CACHE_TTL_SECONDS=60`. Without Redis, an edited or deleted link can take up to `CACHE_TTL_SECONDS` (default 1 h) to show on other instances; 60 shortens that.
 - Not set on dev yet, so these features are off there: `RESEND_API_KEY` and `EMAIL_FROM` (dev logs emails and does not require verification), `SAFE_BROWSING_API_KEY` and `URLHAUS_AUTH_KEY`, and `VERCEL_API_TOKEN` and `VERCEL_TEAM_ID` (no custom-domain auto-attach on dev).
 
 **DNS for the dev site.** The Cloudflare CNAME `shrtdev` pointing to `e7977035f50d6122.vercel-dns-017.com` is configured, set to **DNS only** (grey cloud), and Vercel reports it as correctly configured.
