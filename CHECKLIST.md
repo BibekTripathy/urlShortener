@@ -445,8 +445,8 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] Follow-up (not built): self-service account deletion and click-history erasure on link delete
 
 ## v0.2.3 release
-- [ ] version bumped to 0.2.3
-- [ ] full suites green
+- [x] version bumped to 0.2.3
+- [x] full suites green (backend 1056 passed, 2 skipped; frontend 206; redirector 50; CLI 53)
 - [ ] `dev` pushed and CI green
 - [ ] `main` fast-forwarded
 - [ ] tag `v0.2.3` pushed
