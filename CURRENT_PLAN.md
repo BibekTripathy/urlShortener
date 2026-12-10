@@ -1,13 +1,15 @@
-# urlShortener — current plan (as of 2026-12-09)
+# urlShortener — current plan (as of 2026-12-10)
 
 ## Where things stand
 
-- **`dev` (GitHub):** M0a through M8 merged, plus Resend delivery hardening (head `48ebddb`). M7 came in through PR #1, merge `51a7bef`.
-- **Production:** Vercel at s.bibektripathy.com, running M8 + Resend delivery hardening: v0.2.1 at `48ebddb`, live since 2026-12-10 02:46 UTC. Rollback target: the M7 deployment `dpl_4yRLwKnGXmkm6PHv7vvL9GfMcAPj` (Instant Rollback only). Promoted by hand; promotion is the owner's decision.
-- **`main`** (GitHub default branch): still the v0.1 prototype (`a27a176`). The owner manages it.
-- **M8:** merged into `dev` and live. Only `dev` and `main` are meant to remain. Open: the manual checks in CHECKLIST.
+- **`dev` (GitHub):** release work for v0.2.2. Development happens here, and a push to `dev` builds a Vercel preview.
+- **Production:** v0.2.2 from `main`. v0.2.1 (`48ebddb`, M8 plus Resend delivery hardening) ran before it. Rollback target: the last good production deployment before v0.2.2 (v0.2.1), by Instant Rollback only. Promotion is the owner's decision.
+- **`main`:** the production branch, tagged `v0.2.2`. It replaces the v0.1 prototype that it held before.
+- **M8:** merged into `dev` and live. Open: the manual checks in CHECKLIST.
 
-**Deploys.** Merging to `dev` builds a Vercel preview, and that build runs the migrations on the shared database. Neon Postgres and Upstash Redis are shared by preview and production. Production is promoted by hand.
+**Deploys.** Production deploys from `main`. The release flow: bump the version on `dev`, fast-forward `main` to `dev`, then tag `vX.Y.Z` on `main`. The Vercel project's production branch must be set to `main` (Settings → Environments → Production → Branch Tracking); the owner sets this in the dashboard.
+
+Caveat: merging to `dev` builds a Vercel preview, and that build runs the migrations on the shared database. Preview and production share Neon Postgres and Upstash Redis, so a preview migrates production's database. A separate database and Redis for the dev site, with Preview-only `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `REDIS_URL` and `BASE_URL` values, are planned and not yet done.
 
 **Rollback.** Once the database is at `0007`, roll production back with Vercel **Instant Rollback** to the existing production deployment, never a Redeploy or rebuild of M7: a fresh build of M7 (`85b70fd`) fails with `Can't locate revision identified by '0007'`. The same applies to any release older than the newest migration. See README `## M8 rollout notes`, step 1.
 

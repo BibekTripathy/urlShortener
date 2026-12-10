@@ -11,10 +11,11 @@ moderation. It has four parts:
 | **Go CLI** | `cli/` | `shrt`, a static command-line client for the API that signs in with an API key. It has its own short [README](cli/README.md) that defers to the [CLI section](#command-line-tool-c) here |
 
 **Production:** https://s.bibektripathy.com, a Vercel "services" project with Neon Postgres and Upstash
-Redis. It runs release **v0.2.1**: M8 (email verification, password reset, 2FA, API keys and the CLI,
-abuse reports and the admin queue, structured logs and metrics) plus Resend email retries with
-idempotency keys. `shrt.bibektripathy.com` is configured on Vercel as a 308 redirect to it X. `main` is still the v0.1 prototype; work happens on `dev`. See
-[Versions and releases](#versions-and-releases).
+Redis. Production runs release **v0.2.2** from `main`. It contains everything in v0.2.1 (M8: email
+verification, password reset, 2FA, API keys and the CLI, abuse reports and the admin queue, structured
+logs and metrics, plus Resend email retries with idempotency keys), the README rewrite that documents
+every feature, and the `shrt.bibektripathy.com` 308 redirect to `s.bibektripathy.com`. Development
+happens on `dev`. See [Versions and releases](#versions-and-releases).
 
 ## Test results
 
@@ -897,7 +898,7 @@ Admin endpoints are cookie-only (an API key gets `401`), need the CSRF header on
 - **Cache.** The disabled state is folded into the cache entry's existing flagged bit (`f`), so the Go
   redirector needs no change. Disable and enable rewrite the entry immediately with `set`
   (`resolve.cache_link`), so a live redirect flips to the 403 page at once with both the Redis and the
-  in-process cache. See the [M8 rollout notes](#m8-rollout-notes) for the caveat while production still runs
+  in-process cache. See the [M8 rollout notes](#m8-rollout-notes) for the caveat that applied while production still ran
   M7 code, and `reserve_use` / unlock, which re-check `disabled_at` in SQL instead of trusting the cache.
 - **Report links.** The 403 page and the password page link to `{BASE_URL}/app/report?url=<short url>`,
   built from `BASE_URL` and not the request host, because the SPA is not served on custom domains.
@@ -1249,7 +1250,7 @@ rebuild of M7 (commit `85b70fd`) failed at `python -m app.vercel_build` with
 `alembic.util.exc.CommandError: Can't locate revision identified by '0007'` (production has
 `MIGRATIONS_REQUIRED=true`, and M7 does not know revision `0007`). The failed build never served
 traffic. In Vercel, open Deployments, select the last good production deployment (the M7 one) and
-choose **Instant Rollback**. That reuses the existing build and runs no migrations. After an Instant Rollback, Vercel turns off automatic assignment of the production domains, so later production deployments won't go live until one is promoted by hand (which matches this project's manual promotion anyway). Do **not** use
+choose **Instant Rollback**. That reuses the existing build and runs no migrations. After an Instant Rollback, Vercel turns off automatic assignment of the production domains, so later production deployments won't go live until one is promoted by hand. Do **not** use
 Redeploy on an M7 deployment: it rebuilds and fails. The same applies to any release older than the
 database's newest migration.
 
@@ -1826,10 +1827,11 @@ migrated database:
 are per function instance: limits are approximate and an edited/deleted link can be served from
 another instance's cache for up to `CACHE_TTL_SECONDS` (default 1 h; lower it if that matters).
 Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them. Services are in
-beta. This configuration is deployed: production (https://s.bibektripathy.com, release v0.2.1) runs
-on Vercel. Merging to `dev` builds a preview that migrates the shared database, and production is
-promoted by hand (see [Project docs](#project-docs)); which branch builds is a Vercel project setting,
-not something stored in this repository.
+beta. This configuration is deployed: production (https://s.bibektripathy.com, release v0.2.2 from `main`)
+runs on Vercel. Production deploys from `main`, the Vercel project's production branch (a Vercel project
+setting, not something stored in this repository). Merging to `dev` builds a preview that migrates the
+shared database. Preview builds, and the planned dev site, still share the production Neon database and
+Upstash Redis until a separate database and Redis are set up for them.
 
 ## Configuration (backend env vars)
 
@@ -1916,16 +1918,23 @@ Not backend settings fields, but part of running the project.
 
 ## Versions and releases
 
-- **`v0.1`** is the tag on `main`: the first prototype, before accounts. `main` is still there.
-- **`v0.2.1`** is the production release (commit `48ebddb`): M8 plus the Resend delivery hardening.
-  All development happens on `dev`; CI runs on `main`, `dev` and pull requests.
+- **`v0.1`** is the first prototype, before accounts. `main` held it until v0.2.2.
+- **`v0.2.1`** is M8 plus the Resend delivery hardening (commit `48ebddb`). It was production before v0.2.2.
+- **`v0.2.2`** is the current production release, on `main`. It contains:
+  - everything in v0.2.1;
+  - the README rewrite that documents every feature;
+  - the `shrt.bibektripathy.com` 308 redirect to `s.bibektripathy.com`, configured on Vercel (DNS is live and the certificate was issued on 2026-12-10);
+  - the Bulk page fix: the frontend reserved-alias list includes `metrics`, kept in sync with the backend by the shared `testdata/reserved_aliases.json` check;
+  - version strings bumped to `0.2.2` in `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json` and `package-lock.json`, and in the FastAPI app (`info.version` in `/openapi.json`).
+- **Release workflow.** Development happens on `dev`, and a push to `dev` builds a Vercel preview. A release:
+  1. bumps the version on `dev`;
+  2. fast-forwards `main` to `dev`;
+  3. tags `vX.Y.Z` on `main`.
+
+  Production deploys from `main`. The Vercel project's production branch must be `main` (Settings → Environments → Production → Branch Tracking); this is the intended setting.
+- **Version strings.** The code's version strings match the current release (`0.2.2`). Bump them with each release, in the files listed above, so `/openapi.json` and the package files do not disagree with the tag.
 - CLI releases are separate: a pushed tag `cli/vX.Y.Z` publishes the `shrt` binaries.
-- The version strings in the code were not bumped for releases. `backend/pyproject.toml`,
-  `frontend/package.json` and the FastAPI app (the `info.version` in `/openapi.json`) all still say
-  `0.1.0`, so do not read the release from them. The CLI is the exception: release builds embed their
-  tag (`shrt version`), and source builds print `dev`.
-- Schema compatibility matters when rolling back: once the database is at migration `0007`, roll
-  production back only with Vercel's Instant Rollback (see the [M8 rollout notes](#m8-rollout-notes)).
+- Rollback uses **Instant Rollback only**, never a rebuild of an older release. Schema compatibility matters: once the database is at migration `0007`, roll production back only with Vercel's Instant Rollback (see the [M8 rollout notes](#m8-rollout-notes)).
 
 ## License
 

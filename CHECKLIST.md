@@ -396,7 +396,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ---
 
 ## After M6 — Deploy
-- [x] Vercel deploy (serverless API + SPA; Neon + Upstash), production at s.bibektripathy.com since M8 (v0.2.1, `48ebddb`, 2026-12-10)
+- [x] Vercel deploy (serverless API + SPA; Neon + Upstash), production at s.bibektripathy.com since M8 (v0.2.1, `48ebddb`, 2026-12-10); v0.2.2 from `main` (see Release v0.2.2)
 - [ ] VPS + docker compose (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`) (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
 - [x] Email via Resend (M8): email verification (`email_verified_at`) and password reset — live: domain `mail.bibektripathy.com` verified, `RESEND_API_KEY`, `EMAIL_FROM` and `ADMIN_EMAILS` set on Vercel (Production and Preview), production on M8
@@ -414,3 +414,14 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Bulk preview (`frontend/src/bulk.ts`) reserves `metrics` like `schemas.RESERVED`
 - [x] Bulk page vitest (`pages/Bulk.test.tsx`): a CSV row with alias `metrics` is flagged `alias is reserved` in the preview and not sent
 - [x] `testdata/reserved_aliases.json` checked by pytest (`test_shared_vectors.py`) and vitest (`bulk.test.ts`)
+
+## Release v0.2.2 (main becomes production)
+- [x] README rewritten to cover every feature
+- [x] `shrt.bibektripathy.com` 308 redirect to `s.bibektripathy.com` (Vercel, Cloudflare CNAME DNS only, cert issued 2026-12-10)
+- [x] reserved-alias list synced (`metrics`)
+- [x] version strings 0.2.2
+- [ ] `dev` fast-forwarded into `main`, tag v0.2.2 pushed
+- [ ] production deployed from `main` and verified
+- [ ] Manual: set the Vercel production branch to `main`
+- [ ] dev website: separate Neon DB and Redis, Preview-only `DATABASE_URL`/`DATABASE_URL_UNPOOLED`/`REDIS_URL`/`BASE_URL`, domain for the `dev` branch
+- [ ] CLI key masking for short prefixes (from the README audit, not started)
