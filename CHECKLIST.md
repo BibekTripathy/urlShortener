@@ -427,8 +427,8 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] `shrtdev.bibektripathy.com` added to `urlshortener-dev`
 - [x] Ignored Build Steps set on both projects
 - [ ] Manual: dev project production branch set to `dev`
-- [ ] Manual: new Neon database and Upstash Redis connected only to `urlshortener-dev`
-- [ ] Manual: dev project env vars set
-- [ ] Manual: Cloudflare CNAME `shrtdev` (DNS only)
+- [x] Manual: new Neon database connected only to `urlshortener-dev`; dev runs without Redis (Upstash free plan allows one database, and it belongs to production)
+- [x] Manual: dev project env vars set (`BASE_URL`, `SECRET_KEY`, `CRON_SECRET`, `MIGRATIONS_REQUIRED`, `ADMIN_EMAILS`; email, threat-feed keys and `VERCEL_API_TOKEN` not set)
+- [x] Manual: Cloudflare CNAME `shrtdev` (DNS only)
 - [ ] first dev deployment verified (fresh DB migrated 0001→0007, `/healthz`, `/app`)
 - [ ] CLI key masking for short prefixes (from the README audit, not started)

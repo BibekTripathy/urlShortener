@@ -1674,7 +1674,7 @@ The repository is deployed as two Vercel projects. Both are linked to `BibekTrip
 |---|---|---|
 | Production branch | `main` | `dev` |
 | Domain | `s.bibektripathy.com` (primary, `BASE_URL`), plus `shrt.bibektripathy.com` (308 to `s.`) and `urlshortener-azure-sigma.vercel.app` | `shrtdev.bibektripathy.com` |
-| Database and Redis | its own Neon Postgres and Upstash Redis | its own, separate Neon database (initially empty) and Upstash Redis |
+| Database and Redis | its own Neon Postgres and Upstash Redis | its own, separate Neon database (initially empty); no Redis (in-process cache and rate limits) |
 | Ignored Build Step | `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`: builds only `main`. Previews of other branches are not built, so none runs migrations against the production database | `[ "$VERCEL_GIT_COMMIT_REF" = "main" ]`: skips `main`. `dev` builds as its production; feature branches build as previews against the dev database |
 
 The `urlshortener-dev` project was created on 2026-12-10. Set these variables on it only:
@@ -1685,15 +1685,16 @@ The `urlshortener-dev` project was created on 2026-12-10. Set these variables on
   - `MIGRATIONS_REQUIRED=true`;
   - `CRON_SECRET`, a new value;
   - `ADMIN_EMAILS`;
-  - the Neon and Upstash variables that the Storage connection adds (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `POSTGRES_URL_NON_POOLING`, `REDIS_URL`, and the rest).
+  - the Neon variables that the Storage connection adds (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `POSTGRES_URL_NON_POOLING`, and the rest). There is no `REDIS_URL` on dev, because the project has no Redis.
 - Optional:
-  - `RESEND_API_KEY` and `EMAIL_FROM`. Without them, dev logs emails and does not require verification;
-  - `SAFE_BROWSING_API_KEY` and `URLHAUS_AUTH_KEY`;
-  - `VERCEL_API_TOKEN` and `VERCEL_TEAM_ID`. With these, custom-domain auto-attach adds domains to the dev project, because Vercel sets `VERCEL_PROJECT_ID` per project.
+  - `CACHE_TTL_SECONDS=60`. Without Redis, an edited or deleted link can take up to `CACHE_TTL_SECONDS` (default 1 h) to show on other instances; 60 shortens that;
+- Not set on dev yet, so these features are off there: `RESEND_API_KEY` and `EMAIL_FROM` (dev logs emails and does not require verification), `SAFE_BROWSING_API_KEY` and `URLHAUS_AUTH_KEY`, and `VERCEL_API_TOKEN` and `VERCEL_TEAM_ID` (no custom-domain auto-attach on dev).
 
-**DNS for the dev site.** Add a Cloudflare CNAME `shrtdev` pointing to `e7977035f50d6122.vercel-dns-017.com`, set to **DNS only** (grey cloud).
+**DNS for the dev site.** The Cloudflare CNAME `shrtdev` pointing to `e7977035f50d6122.vercel-dns-017.com` is configured, set to **DNS only** (grey cloud), and Vercel reports it as correctly configured.
 
 > **Never point the dev project at the production database.** On startup the backend renames the database's primary-domain row to the `BASE_URL` host (`service.ensure_primary_domain`). A dev deployment with `BASE_URL=https://shrtdev...` on the production database would rename production's `s.bibektripathy.com` row, and every production short link would stop resolving.
+
+> **Dev must not share production's Redis either.** Rate-limit keys (`rl2:user:{id}`, `rl2:key:{id}`, and so on) carry no host or environment, so dev's `user:1` and production's `user:1` would share one bucket. A dev deployment pointed at production's host would also write into production's link cache. That is why dev has its own database and no Redis.
 
 **Workflow.**
 
@@ -1728,7 +1729,7 @@ SPA and the API but answer `404` for every short link.
 | `s.bibektripathy.com` | primary host (`BASE_URL`); serves everything |
 | `shrt.bibektripathy.com` | configured on Vercel (2026-12-10) as a `308` redirect to `s.bibektripathy.com`, keeping path and query, so `shrt.bibektripathy.com/abc` goes to `s.bibektripathy.com/abc`. Its DNS is meant to be a Cloudflare CNAME `shrt` pointing at the same Vercel target as `s`, set to **DNS only (grey cloud)** so Vercel can issue the certificate |
 | `urlshortener-azure-sigma.vercel.app` | Vercel's own alias; resolves short links as an alias of the primary domain |
-| `shrtdev.bibektripathy.com` | the dev website, on the `urlshortener-dev` project (see [Two projects](#two-projects-production-and-dev)). Its own `BASE_URL` and database; its DNS record is a manual step |
+| `shrtdev.bibektripathy.com` | the dev website, on the `urlshortener-dev` project (see [Two projects](#two-projects-production-and-dev)). Its own `BASE_URL` and database; its Cloudflare CNAME is configured (DNS only) |
 
 This describes the Vercel configuration; it does not claim the DNS record is live.
 
@@ -1863,7 +1864,7 @@ another instance's cache for up to `CACHE_TTL_SECONDS` (default 1 h; lower it if
 Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them. Services are in
 beta. This configuration is deployed: production (https://s.bibektripathy.com, release v0.2.2 from `main`)
 runs on Vercel. Production deploys from `main`, the Vercel project's production branch (a Vercel project
-setting, not something stored in this repository). Pushes to `dev` deploy the dev website, which has its own database and Redis; see [Two projects](#two-projects-production-and-dev).
+setting, not something stored in this repository). Pushes to `dev` deploy the dev website, which has its own database (no Redis); see [Two projects](#two-projects-production-and-dev).
 
 ## Configuration (backend env vars)
 
