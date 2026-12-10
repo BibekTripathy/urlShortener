@@ -434,12 +434,12 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [ ] CLI key masking for short prefixes (from the README audit, not started)
 
 ## Privacy notice (dev, next release)
-- [ ] Privacy page at `/app/privacy` (`frontend/src/pages/Privacy.tsx`)
-- [ ] Footer and sidebar links to the privacy page
-- [ ] ShortenForm hint line linking to the privacy page
-- [ ] Home page line linking to the privacy page
-- [ ] LinkStats note on what the numbers are built from
-- [ ] Tests
+- [x] Privacy page at `/app/privacy` (`frontend/src/pages/Privacy.tsx`)
+- [x] Footer and sidebar links to the privacy page
+- [x] ShortenForm hint line linking to the privacy page
+- [x] Home page line linking to the privacy page
+- [x] LinkStats note on what the numbers are built from
+- [x] Tests
 - [x] Docs: README "Privacy and data collected" section, `/app/privacy` route table row, CHECKLIST and CURRENT_PLAN
-- [ ] Deployed to shrtdev and verified
+- [x] Deployed to shrtdev and verified (`39e9f49`: dev build READY, production skipped it, served bundle `index-BHQb9msT.js` matches a local build, no runtime errors)
 - [ ] Follow-up (not built): self-service account deletion and click-history erasure on link delete
