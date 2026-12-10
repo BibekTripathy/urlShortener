@@ -409,3 +409,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] One WARNING per retry on `shrt.email` (no address, body, key or response); the final failure is logged and counted once as before
 - [x] Tests: retry classification, delay and cap, `retry-after` give-up, idempotency key reuse, log fields
 - [ ] Manual: after promotion, send one reset email from production and confirm it is delivered in the Resend log
+
+## Follow-up: reserved aliases in sync
+- [x] Bulk preview (`frontend/src/bulk.ts`) reserves `metrics` like `schemas.RESERVED`
+- [x] `testdata/reserved_aliases.json` checked by pytest (`test_shared_vectors.py`) and vitest (`bulk.test.ts`)
