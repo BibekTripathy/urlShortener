@@ -8,6 +8,8 @@ against the Go code; if either side changes alone, one of the two suites fails.
 
 Strings in redirect_vectors.json stand for raw header / query bytes, one byte per character:
 they are encoded as latin-1 here, which Starlette decodes back to the same text.
+
+reserved_aliases.json is shared with the frontend (vitest) rather than Go.
 """
 
 import json
@@ -23,6 +25,7 @@ from app.cache import CachedLink, _dump, _load
 from app.clicks import ClickEvent, click_event
 from app.domains import request_host
 from app.resolve import redirect_to
+from app.schemas import RESERVED
 from app.service import is_expired
 from app.useragent import parse_ua
 
@@ -117,3 +120,14 @@ def test_latin1_text_never_trips_the_nfkc_netloc_check():
     for code in range(0x80, 0x100):
         normalized = unicodedata.normalize("NFKC", chr(code))
         assert not any(c in normalized for c in "/?#@:"), hex(code)
+
+
+# --- reserved aliases: shared with frontend/src/bulk.ts (checked by bulk.test.ts) ---
+
+def test_reserved_aliases_match_the_shared_list():
+    """schemas.RESERVED and the frontend's copy must both equal this list. The file is kept
+    sorted and without duplicates so that diffs stay small."""
+    reserved = json.loads((TESTDATA / "reserved_aliases.json").read_text())["reserved"]
+    assert reserved == sorted(reserved)
+    assert len(reserved) == len(set(reserved))
+    assert RESERVED == set(reserved)

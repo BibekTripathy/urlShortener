@@ -1,0 +1,15 @@
+{
+ "_comment": "Aliases the API refuses with 422 \"alias is reserved\" (compared case-insensitively) because they collide with service paths. backend/app/schemas.py RESERVED is checked against this list by backend/tests/test_shared_vectors.py, and frontend/src/bulk.ts RESERVED_ALIASES (the Bulk page preview) by frontend/src/bulk.test.ts; if either list changes alone, one of the two suites fails.",
+ "reserved": [
+  "api",
+  "app",
+  "assets",
+  "docs",
+  "favicon.ico",
+  "healthz",
+  "metrics",
+  "openapi.json",
+  "redoc",
+  "static"
+ ]
+}

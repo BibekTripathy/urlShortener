@@ -165,7 +165,8 @@ How the hot path stays fast:
   and it refills an entry on the next miss. The Go code mirrors the Python rules exactly
   (Host normalisation, `?src=` / `Referer` parsing, user-agent buckets, `Location` quoting);
   shared vectors in `testdata/` run against both (`go test` and
-  `backend/tests/test_shared_vectors.py`). Fast-path responses carry `X-Served-By: redirector`.
+  `backend/tests/test_shared_vectors.py`); `reserved_aliases.json` is also checked by the frontend
+  tests (vitest). Fast-path responses carry `X-Served-By: redirector`.
 - **Redis cache** for code → URL lookups; Postgres is only hit on a cache miss.
 - **Buffered click recording:** a redirect only appends a small click event (one Redis `MULTI`: `RPUSH` the event + `HINCRBY` the pending counter; bot clicks get the `RPUSH` only) and returns. A background task drains the buffer every 2s and, in one DB transaction, bulk-inserts the `clicks` analytics rows and bumps each link's `links.clicks` counter once (the drain is a single `MULTI`, so no click is lost or double-counted across workers; flushed on shutdown too). The Go redirector appends to the same buffer in the same format, so the API must run `CLICK_MODE=buffered` (the Docker default; compose sets it).
 - **Keepalive pools everywhere:** nginx keeps 64 idle connections to each upstream, and the redirector up to 128 to the API. Without them, load testing exhausted ephemeral ports and ~40% of requests returned 502.
@@ -1520,7 +1521,7 @@ does not run the linters (CI does). Run one suite on its own:
 Backend tests use a temporary SQLite database and fakeredis; the Redis rate-limiter tests need
 `lupa` (a dev dependency) so fakeredis can run Lua. `testdata/` holds JSON vectors shared between
 languages: `redirect_vectors.json`, `request_id_vectors.json` and `useragent_vectors.json` are read
-by both the Python tests and the Go redirector tests, so the two implementations cannot drift apart.
+by both the Python tests and the Go redirector tests, so the two implementations cannot drift apart. `reserved_aliases.json` is shared by the Python tests and the frontend (vitest) tests, so the reserved-alias lists in the backend and the Bulk page cannot drift apart either.
 
 ### Lint and format
 
@@ -1911,7 +1912,7 @@ Not backend settings fields, but part of running the project.
 | `results/BENCHMARK.md` | Load-test results (before and after the Go redirector, and CPU per redirect), written by the benchmark scripts |
 | `CLAUDE.md` | Rules for AI coding agents and contributors working in the repository (commit authorship and how work is split) |
 | `cli/README.md` | A short CLI README that points to the [CLI section](#command-line-tool-c) here |
-| `testdata/` | JSON test vectors shared by the Python and Go tests |
+| `testdata/` | JSON test vectors shared by the Python and Go tests, and by the Python and frontend (vitest) tests for the reserved aliases |
 
 ## Versions and releases
 
