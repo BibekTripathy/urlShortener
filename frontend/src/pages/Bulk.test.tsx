@@ -114,6 +114,24 @@ describe('bulk page', () => {
     )
   })
 
+  it('flags the reserved alias metrics in the preview and does not send that row', async () => {
+    const fetchMock = loggedIn({
+      'GET /api/v1/domains': domains(),
+      'POST /api/v1/links/bulk': [200, { created: 1, failed: 0, results: [{ index: 0, ok: true, link: mkLink('fine'), error: null }] }],
+    })
+    renderAt('/app/bulk')
+    await screen.findByLabelText('URLs, one per line')
+    const csv = 'url,alias\nhttps://a.example,metrics\nhttps://b.example,fine\n'
+    await userEvent.upload(screen.getByLabelText(/upload a CSV/), new File([csv], 'links.csv', { type: 'text/csv' }))
+
+    const preview = bodyRows('Preview')
+    expect(preview[0]).toHaveTextContent('alias is reserved')
+    expect(preview[1]).toHaveTextContent('OK')
+    await userEvent.click(screen.getByRole('button', { name: 'Create 1 link' }))
+    await screen.findByText('Created 1 of 1 links.')
+    expect(sentItems(fetchMock)).toEqual([{ url: 'https://b.example', alias: 'fine' }])
+  })
+
   it('shows a request error and keeps the preview', async () => {
     loggedIn({
       'GET /api/v1/domains': domains(),

@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkRows, csvCell, parseCsv, rowsFromCsv, rowsFromPaste, toCsv } from './bulk'
+import { RESERVED_ALIASES, checkRows, csvCell, parseCsv, rowsFromCsv, rowsFromPaste, toCsv } from './bulk'
 
 describe('parseCsv', () => {
   it('splits plain records with LF and CRLF', () => {
@@ -73,6 +75,19 @@ describe('checkRows', () => {
     const many = checkRows(Array.from({ length: 102 }, (_, i) => row(`https://e.x/${i}`)))
     expect(many.filter((r) => !r.errors.length)).toHaveLength(100)
     expect(many[100].errors).toEqual(['over the 100-link limit'])
+  })
+})
+
+describe('reserved aliases', () => {
+  it('flags metrics (nginx has an exact /metrics location), in any case', () => {
+    const row = (alias: string) => ({ line: 0, url: 'https://a.x', alias, days: '' })
+    const checked = checkRows([row('metrics'), row('METRICS')])
+    expect(checked.map((r) => r.errors)).toEqual([['alias is reserved'], ['alias is reserved']])
+  })
+
+  it("matches the backend's reserved aliases (testdata/reserved_aliases.json)", () => {
+    const shared = JSON.parse(readFileSync(resolve(__dirname, '../../testdata/reserved_aliases.json'), 'utf8'))
+    expect([...RESERVED_ALIASES].sort()).toEqual([...shared.reserved].sort())
   })
 })
 

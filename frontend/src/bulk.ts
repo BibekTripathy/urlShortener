@@ -3,8 +3,12 @@
 export const BULK_MAX = 100
 export const MAX_DAYS = 3650
 const ALIAS_RE = /^[A-Za-z0-9_-]{3,32}$/
-// Same list as the backend (schemas.RESERVED).
-const RESERVED = new Set(['api', 'app', 'docs', 'redoc', 'openapi.json', 'healthz', 'assets', 'static', 'favicon.ico'])
+// Must match the backend's schemas.RESERVED. testdata/reserved_aliases.json is the shared
+// copy; bulk.test.ts and backend/tests/test_shared_vectors.py each check their list against it.
+export const RESERVED_ALIASES: readonly string[] = [
+  'api', 'app', 'assets', 'docs', 'favicon.ico', 'healthz', 'metrics', 'openapi.json', 'redoc', 'static',
+]
+const RESERVED = new Set(RESERVED_ALIASES)
 
 export interface BulkRow {
   /** 1-based line (paste) or record (CSV) number in the source. */
