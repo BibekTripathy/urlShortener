@@ -433,7 +433,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] first dev deployment verified (2026-12-10, `4644863`: fresh DB migrated 0001→0007 in the build, `/healthz` 200, `/app/login` 200, unknown code 404, no runtime errors; production skipped the `dev` push)
 - [ ] CLI key masking for short prefixes (from the README audit, not started)
 
-## Privacy notice (dev, next release)
+## Privacy notice (v0.2.3)
 - [x] Privacy page at `/app/privacy` (`frontend/src/pages/Privacy.tsx`)
 - [x] Footer and sidebar links to the privacy page
 - [x] ShortenForm hint line linking to the privacy page
@@ -443,3 +443,11 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Docs: README "Privacy and data collected" section, `/app/privacy` route table row, CHECKLIST and CURRENT_PLAN
 - [x] Deployed to shrtdev and verified (`39e9f49`: dev build READY, production skipped it, served bundle `index-BHQb9msT.js` matches a local build, no runtime errors)
 - [ ] Follow-up (not built): self-service account deletion and click-history erasure on link delete
+
+## v0.2.3 release
+- [ ] version bumped to 0.2.3
+- [ ] full suites green
+- [ ] `dev` pushed and CI green
+- [ ] `main` fast-forwarded
+- [ ] tag `v0.2.3` pushed
+- [ ] production deployed from `main` and verified (`/healthz`, `/openapi.json` 0.2.3, `/app/privacy`)
