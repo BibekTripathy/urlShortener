@@ -2,10 +2,10 @@
 
 ## Where things stand
 
-- **`dev` (GitHub):** M0a through M7 merged. M7 (security features and Go redirector) came in through PR #1, merge `51a7bef`.
-- **Production:** Vercel at s.bibektripathy.com, running M7. Promoted by hand; promotion is the owner's decision.
+- **`dev` (GitHub):** M0a through M8 merged, plus Resend delivery hardening (head `48ebddb`). M7 came in through PR #1, merge `51a7bef`.
+- **Production:** Vercel at s.bibektripathy.com, running M8 + Resend delivery hardening: v0.2.1 at `48ebddb`, live since 2026-12-10 02:46 UTC. Rollback target: the M7 deployment `dpl_4yRLwKnGXmkm6PHv7vvL9GfMcAPj` (Instant Rollback only). Promoted by hand; promotion is the owner's decision.
 - **`main`** (GitHub default branch): still the v0.1 prototype (`a27a176`). The owner manages it.
-- **`feat/m8-accounts-api-abuse`:** M8 complete (head `af35214`, plus the docs commit). Next: a PR into `dev`, then the merge to `dev`.
+- **M8:** merged into `dev` and live. Only `dev` and `main` are meant to remain. Open: the manual checks in CHECKLIST.
 
 **Deploys.** Merging to `dev` builds a Vercel preview, and that build runs the migrations on the shared database. Neon Postgres and Upstash Redis are shared by preview and production. Production is promoted by hand.
 
@@ -166,7 +166,7 @@ Branch `feat/m8-accounts-api-abuse`. A shared foundation lands first (data model
 `access.py`, `email.py`, `crypto.py`, stub routers, no-op observability hooks), so the feature
 agents then work in separate files against fixed seams.
 
-**Status:** implementation and verification complete on `feat/m8-accounts-api-abuse` (head `af35214`). Test counts at `af35214`: backend 1011 passed and 2 skipped (1013), frontend 198, redirector (Go) 50, CLI (Go) 53, all green; ruff, oxlint, tsc and go vet clean. Next: a PR into `dev`, then the merge to `dev`. Production promotion is manual and is the owner's decision.
+**Status:** complete (head `af35214` on `feat/m8-accounts-api-abuse`), merged into `dev`, live in production as v0.2.1 (2026-12-10). Test counts at `af35214`: backend 1011 passed and 2 skipped (1013), frontend 198, redirector (Go) 50, CLI (Go) 53, all green; ruff, oxlint, tsc and go vet clean. Production promotion is manual and is the owner's decision.
 
 **Known limitations**
 
@@ -242,4 +242,4 @@ BF4: checklist clean-up.
 
 ## Resend delivery hardening (follow-up to M8)
 
-A follow-up to M8, shipping with the M8 promotion (production still runs M7). In `backend/app/email.py`: up to 3 attempts per email with backoff on transient errors (network, timeouts, 429 rate limit, 409 concurrent, 5xx), `retry-after` honoured and capped at 5 s, one `Idempotency-Key` per email reused across retries, and non-retryable errors (quota 429s, 400/401/403/404/405/422, 409 invalid) failing fast. One WARNING per retry on `shrt.email`. Documented in README `### Email (A)` and CHECKLIST `## Resend delivery hardening`. Manual check after promotion: one reset email from production, confirmed in the Resend log.
+A follow-up to M8, live in production with M8 (v0.2.1, 2026-12-10). In `backend/app/email.py`: up to 3 attempts per email with backoff on transient errors (network, timeouts, 429 rate limit, 409 concurrent, 5xx), `retry-after` honoured and capped at 5 s, one `Idempotency-Key` per email reused across retries, and non-retryable errors (quota 429s, 400/401/403/404/405/422, 409 invalid) failing fast. One WARNING per retry on `shrt.email`. Documented in README `### Email (A)` and CHECKLIST `## Resend delivery hardening`. Manual check after promotion: one reset email from production, confirmed in the Resend log.

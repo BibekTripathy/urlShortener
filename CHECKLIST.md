@@ -396,10 +396,10 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 ---
 
 ## After M6 — Deploy
-- [x] Vercel deploy (serverless API + SPA; Neon + Upstash), production at s.bibektripathy.com since M7
+- [x] Vercel deploy (serverless API + SPA; Neon + Upstash), production at s.bibektripathy.com since M8 (v0.2.1, `48ebddb`, 2026-12-10)
 - [ ] VPS + docker compose (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
 - [ ] Caddy for TLS (incl. on-demand TLS via `/domains/allowed`) (not used: deployed on Vercel instead; the compose stack remains for self-hosting)
-- [x] Email via Resend (M8): email verification (`email_verified_at`) and password reset — code done in M8; live once RESEND_API_KEY and EMAIL_FROM are set on Vercel
+- [x] Email via Resend (M8): email verification (`email_verified_at`) and password reset — live: domain `mail.bibektripathy.com` verified, `RESEND_API_KEY`, `EMAIL_FROM` and `ADMIN_EMAILS` set on Vercel (Production and Preview), production on M8
 
 ## Resend delivery hardening (follow-up to M8)
 - [x] Retry with backoff on transient errors: network errors, timeouts, `429 rate_limit_exceeded`, `409 concurrent_idempotent_requests`, `500`/`502`/`503`/`504`; up to 3 attempts per email
