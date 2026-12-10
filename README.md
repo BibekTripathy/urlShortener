@@ -13,7 +13,7 @@ moderation. It has four parts:
 **Production:** https://s.bibektripathy.com, a Vercel "services" project with Neon Postgres and Upstash
 Redis. It runs release **v0.2.1**: M8 (email verification, password reset, 2FA, API keys and the CLI,
 abuse reports and the admin queue, structured logs and metrics) plus Resend email retries with
-idempotency keys. `main` is still the v0.1 prototype; work happens on `dev`. See
+idempotency keys. `shrt.bibektripathy.com` is configured on Vercel as a 308 redirect to it X. `main` is still the v0.1 prototype; work happens on `dev`. See
 [Versions and releases](#versions-and-releases).
 
 ## Test results
@@ -144,7 +144,7 @@ The req/s barely moves because the **client** is the ceiling on this box: `/heal
 Python endpoint that does nothing, reaches the same ~1,700–1,900 req/s in both runs, and the
 Go redirect now hits it too. Measured independently of the client, a redirect costs the app
 tier about **3× less CPU** (whole stack about 2× less), and median latency drops by about
-a third. Across repeated samples: 1,535–1,617 req/s before, 1,674–1,909 after. These numbers
+30%. Across repeated samples: 1,535–1,617 req/s before, 1,674–1,909 after. These numbers
 are lower than the ~4,100 req/s an earlier README reported, which was measured on another,
 less loaded machine with 8 client processes. Details, raw tables and per-container CPU:
 [results/BENCHMARK.md](results/BENCHMARK.md). Rerun against a running stack with
@@ -219,7 +219,7 @@ address to create links, domains or API keys"); reading, editing and deleting st
 | `POST` | `/api/v1/links/bulk` | cookie + CSRF, or Bearer `links:write` | body `{items: [{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}, …]}` (each item takes the same fields as a create) with 1–100 items (else `422`; `403` if the email is unverified and verification is required) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
 | `GET` | `/api/v1/links/export.csv` | cookie, or Bearer `links:read` | CSV download (`Content-Disposition: attachment; filename="links.csv"`, `Cache-Control: no-store`) of all your non-deleted links, oldest first: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
 | `GET` | `/api/v1/links/{code}` | cookie, or Bearer `links:read` | link info and click count; `404` unless you own it. All `/links/{code}…` endpoints take an optional `?domain_id=`; it is required (`409` without it) only if you own the same code on several domains |
-| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF, or Bearer `links:write` | body `{url?, expires_at?, password?, max_clicks?}` (at least one; an empty body is `422`) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create, and a URL change counts against the same per-user budget as create (`429`), since it costs a threat lookup; edits that leave the URL alone are not charged; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
+| `PATCH` | `/api/v1/links/{code}` | cookie + CSRF, or Bearer `links:write` | body `{url?, expires_at?, password?, max_clicks?}` (at least one; an empty body is `422`) → `200` updated link. Omitted fields stay unchanged; `expires_at: null` = never expires, `password: null` removes the password, `max_clicks: null` removes the limit (`uses` is kept). Same URL checks as create, and a body that includes `url` (even an unchanged one) counts against the same per-user budget as create (`429`), since it costs a threat lookup; edits without `url` are not charged; `expires_at` must be in the future (≤ 3650 days); the code can't change (unknown fields → `422`); `404` unless you own it |
 | `DELETE` | `/api/v1/links/{code}` | cookie + CSRF, or Bearer `links:write` | soft delete → `204`; `404` unless you own it. Not rate limited. See below |
 | `GET` | `/api/v1/links/{code}/stats?days=7` | cookie, or Bearer `stats:read` | click analytics for the last `days` (7, 30 or 90; other values `422`); `404` unless you own it. See below |
 | `GET` | `/api/v1/links/{code}/qr?format=svg&size=256` | cookie, or Bearer `links:read` | QR code of `short_url?src=qr`; `format` `svg` (default, `image/svg+xml`) or `png` (`image/png`), `size` 64–2048 px (default 256); `422` otherwise, `404` unless you own it. `Cache-Control: private, max-age=3600` and `Vary: Cookie, Authorization` |
@@ -232,7 +232,7 @@ address to create links, domains or API keys"); reading, editing and deleting st
 | `POST` | `/{code}` | public | unlock a password-protected link: `application/x-www-form-urlencoded` `password=…` (≤ 4 KB) → `303` + `no-store` to the target (spends a use if the link also has `max_clicks`; keep `?src=` on the URL to tag the click) · `401` wrong password, `400` empty, `429` too many attempts per IP + link (`Retry-After: 60`), each with the form again · `404` / `410` as for `GET` (`410` also when used up) · `403` flagged by a threat feed or disabled by a moderator · `405` the link has no password · `413` body over 4 KB · `415` other content type. See [Password-protected and limited links](#password-protected-and-limited-links) |
 | `GET` | `/api/v1/internal/threats/refresh` | `Authorization: Bearer $CRON_SECRET` | refresh the threat feed and rescan all links (Vercel Cron, daily) → `200` `{feed_rows, scanned, flagged, unflagged, errors, partial}` · `401` wrong or missing token · `404` while `CRON_SECRET` is unset. See [Malicious-URL scanning](#malicious-url-scanning) |
 | `GET` | `/healthz` | public | liveness: `200 {"status":"ok"}`. Not rate limited |
-| `GET` | `/docs`, `/redoc`, `/openapi.json`, `/docs/oauth2-redirect` | public | FastAPI's interactive docs (Swagger UI, ReDoc), the OpenAPI schema and the Swagger sign-in helper. On a verified custom host they answer `404` |
+| `GET` | `/docs`, `/redoc`, `/openapi.json` (and `/docs/oauth2-redirect`, only when reaching the API directly) | public | FastAPI's interactive docs (Swagger UI, ReDoc), the OpenAPI schema and the Swagger sign-in helper. On a verified custom host they answer `404` |
 | `GET` | `/` | public | on a verified custom host only: `302` to `BASE_URL`; anywhere else the API answers `404 {"detail":"not found"}` (the SPA's `/` is served by nginx or Vercel, not by the API). Hidden from the OpenAPI schema |
 | `POST` | `/api/v1/auth/login/mfa` | `shrt_mfa` cookie | body `{code}` (6-digit TOTP or recovery code) → `200` user + session cookie · `401` "invalid code" or "login expired, start again" · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
 | `POST` | `/api/v1/auth/verify-email` | – | body `{token}` → `200 {"verified": true}` · `400` invalid, used or expired link · POST only. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
@@ -247,7 +247,7 @@ address to create links, domains or API keys"); reading, editing and deleting st
 | `GET` | `/api/v1/keys` | cookie | `200` your keys (prefix, scopes, dates; never the key) |
 | `DELETE` | `/api/v1/keys/{id}` | cookie + CSRF | `204` (idempotent revoke) · `404` unless it is yours |
 | `POST` | `/api/v1/reports` | – | body `{short_url, category, details?, reporter_email?, website?}` → `202` for every well-formed request · `422` schema errors only · `429`. See [Abuse reports and moderation](#abuse-reports-and-moderation-d) |
-| `GET` | `/api/v1/admin/reports?status=&limit=&cursor=` | admin (cookie + 2FA; no CSRF header, it is a `GET`) | `200` reports grouped by link (`status` defaults to `open`) · `403`. See [Abuse reports and moderation](#abuse-reports-and-moderation-d) |
+| `GET` | `/api/v1/admin/reports?status=&limit=&cursor=` | admin (cookie + 2FA; no CSRF header, it is a `GET`) | `200` reports grouped by link (`status` defaults to `open`, `limit` 1–100 default 50, `cursor` = the previous page's `next_cursor`) · `403`. See [Abuse reports and moderation](#abuse-reports-and-moderation-d) |
 | `GET` | `/api/v1/admin/reports/{host}/{code}` | admin (cookie + 2FA; no CSRF header) | `200` one link's reports · `403` |
 | `POST` | `/api/v1/admin/reports/dismiss` | admin (cookie + CSRF + 2FA) | body `{host, code}` → `200 {updated}` · `403` |
 | `POST` | `/api/v1/admin/links/{id}/disable` | admin (cookie + CSRF + 2FA) | body `{reason}` → `200` · `404` · `403` |
@@ -592,7 +592,7 @@ ignored) plus the code: the primary host (from `BASE_URL`) or a verified custom 
 rewrite the link's own host key (new state or tombstone), deleting a domain drops all of its keys by prefix. Buffered clicks are keyed by
 link id.
 
-**What a verified custom host serves.** Short codes (`GET /{code}` and the `POST /{code}` unlock),
+**What a custom host answers.** (Any registered custom domain, verified or not, gets the same 404s for service paths.) Short codes (`GET /{code}` and the `POST /{code}` unlock),
 `/` (a `302` to `BASE_URL`), and `/healthz` and `/metrics` where those exist. These return `404`:
 `/api` and everything under it, `/app` and everything under it, `/docs`, `/redoc` and
 `/openapi.json` (the match is exact on the path segment, so a code such as `/apple` still works).
@@ -856,7 +856,7 @@ Anyone can report a short link; only an admin can act on a report.
 | Method | Path | Auth | Result |
 |---|---|---|---|
 | `POST` | `/api/v1/reports` | public (no cookie, no CSRF header) | `{short_url, category: phishing\|malware\|spam\|illegal\|other, details?: ≤1000, reporter_email?, website?}` → `202 {}` for every well-formed request · `422` schema errors only · `429` rate limited |
-| `GET` | `/api/v1/admin/reports?status=open\|dismissed\|actioned&limit&cursor` | admin + 2FA | `200 {groups: [{host, code, link_id, short_url, url_host, owner_email, count, categories, first_at, last_at, disabled, sample_details}], next_cursor}`, grouped by link, newest activity first |
+| `GET` | `/api/v1/admin/reports?status=open\|dismissed\|actioned&limit&cursor` (`limit` 1–100, default 50; `cursor` = the previous page's `next_cursor`) | admin + 2FA | `200 {groups: [{host, code, link_id, short_url, url_host, owner_email, count, categories, first_at, last_at, disabled, sample_details}], next_cursor}`, grouped by link, newest activity first |
 | `GET` | `/api/v1/admin/reports/{host}/{code}` | admin + 2FA | `200 {reports: [...], link: {...} \| null}` |
 | `POST` | `/api/v1/admin/reports/dismiss` | admin + 2FA | `{host, code}` → `200 {updated}` |
 | `POST` | `/api/v1/admin/links/{id}/disable` | admin + 2FA | `{reason: 1..255}` → `200 {link_id, disabled_at}` · `404` · idempotent (keeps the first timestamp and reason, no second email) |
@@ -1051,12 +1051,12 @@ temporary directory and the merged totals are checked.
 
   | Limiter | Setting (default) | Window | Charged by |
   |---|---|---|---|
-  | `links` | `RATE_LIMIT_PER_MINUTE` (30), per user | 60 s | `POST /links`; `POST /links/bulk` (one unit per item that passes schema validation); `PATCH /links/{code}` **only when the body changes `url`** (it costs a threat lookup); `POST /domains`; `POST /keys` |
+  | `links` | `RATE_LIMIT_PER_MINUTE` (30), per user | 60 s | `POST /links`; `POST /links/bulk` (one unit per item that passes schema validation); `PATCH /links/{code}` **only when the body includes `url`**, even an unchanged one (it costs a threat lookup); `POST /domains`; `POST /keys` |
   | `auth` | `LOGIN_RATE_LIMIT_PER_MINUTE` (10) | 60 s | register and login (per IP **and** per email, both always charged); `login/mfa` (per IP, then per user); change-password (per user); 2FA enable and disable (per user and per IP); password unlock (per client network and link) |
   | `email` | `EMAIL_RATE_LIMIT_PER_HOUR` (5) | 3600 s | forgot-password (per IP and per email); resend-verification (per user and per IP) |
   | `report` | `REPORT_RATE_LIMIT_PER_HOUR` (10) | 3600 s | `POST /reports`, per client network, charged first (also for reports that are then dropped) |
 
-  Not rate limited: redirects, `DELETE` of a link, the read endpoints (list, info, stats, QR, CSV export), domain verify and delete, key list and revoke, and the admin routes. Edits that leave the URL alone are free too.
+  Not rate limited: redirects, `DELETE` of a link, the read endpoints (list, info, stats, QR, CSV export), domain verify and delete, key list and revoke, and the admin routes. Edits whose body has no `url` are free too.
 - **Client address.** On Vercel it is the `X-Real-IP` header; elsewhere the TCP peer (behind nginx, the `X-Forwarded-For` it sets). Reports and password unlocks bucket IPv6 addresses by `/64`.
 - **Redis (production, Vercel):** `RedisRateLimiter` is an exact sliding window: one sorted set per key under `rl2:<key>`, updated by one atomic Lua script that uses Redis' own `TIME`. A client can no longer get about twice the limit by straddling a window boundary. Rejected calls are not recorded.
 - **No Redis (dev, single process):** `MemoryRateLimiter` keeps state per process and is bounded: empty keys are deleted, a sweep drops expired keys every 1024 calls, and above `max_keys` (100 000) the least recently used key is evicted. Keys are attacker-chosen (IPs, emails), so unbounded state would be a memory DoS. Trade-off: during a flood of distinct keys a quiet, limited client can be evicted and get a fresh budget.
@@ -1069,7 +1069,7 @@ temporary directory and the merged totals are checked.
 public API with an [API key](#api-keys-b) (`Authorization: Bearer`), never with the browser cookie,
 so it sends no CSRF header and keeps no session.
 
-**Install.** Download the archive for your platform from the GitHub release tagged `cli/vX.Y.Z`
+**Install.** Download the archive for your platform from the GitHub release tagged `cli/vX.Y.Z` (the first one appears once a `cli/v*` tag is pushed; until then build from source)
 (linux, darwin, windows; amd64, arm64), check it against `SHA256SUMS`, and put `shrt` on your PATH.
 Or build from source: `cd cli && go build -o shrt .` (Go 1.24+); a source build reports its version
 as `shrt dev`. `go install github.com/BibekTripathy/urlShortener/cli@vX.Y.Z` should work too (the
@@ -1096,9 +1096,10 @@ The key is **never** accepted as an argument or flag: argv ends up in shell hist
 output. If the base URL is plain `http://` to a host that is not loopback (`localhost`, `127.0.0.1`,
 `::1`), every command prints `warning: sending the API key to <host> over plain HTTP; use an https://
 base URL` to stderr first, because the key would cross the network readable. It only warns (a local
-setup behind a trusted network is legitimate) and never prints the key. An invalid key is not saved. `shrt auth logout` removes the key from the config file and keeps
-the base URL (the key stays valid on the server until you revoke it in Settings). With `--json`,
-`auth login` prints `{"logged_in": true, "base_url": ...}`.
+setup behind a trusted network is legitimate) and never prints the key. An invalid key is not
+saved. `shrt auth logout` removes the key from the config file and keeps the base URL (the key
+stays valid on the server until you revoke it in Settings). With `--json`, `auth login`
+prints `{"logged_in": true, "base_url": ...}`.
 
 **Commands.**
 
@@ -1114,7 +1115,7 @@ the base URL (the key stays valid on the server until you revoke it in Settings)
 | `qr CODE --out FILE [--size N] [--format svg\|png] [--domain ID]` | write the QR code (`--out` is required; format from the extension by default, `.png` gives png, else svg; `--size` 64–2048, server default 256; `--out -` for stdout) | `GET /links/{code}/qr` |
 | `bulk FILE.csv [--domain ID]` | create many links | `POST /links/bulk` (batches of 100) |
 | `export [--out FILE]` | all your links as CSV (stdout by default, also with `--json`) | `GET /links/export.csv` |
-| `version`, `help` | | |
+| `version`, `help` | `version` (also `--version`) prints `shrt <version>`; `help`, `-h` and `--help` print the command list; `shrt CMD -h` prints that command's flags. All exit 0 on stdout | |
 
 `--domain ID` takes the numeric domain id. `info`, `edit`, `delete`, `stats` and `qr` send it as
 `?domain_id=`; it is needed only when the same code exists on several of your domains (the API
@@ -1164,10 +1165,10 @@ to stdout; errors, the hidden key prompt and the plain-`http` warning go to stde
 
 - `create`, `list`, `info`, `edit` and `stats` print the server's own JSON, re-indented (new API
   fields appear without a CLI release);
-- `auth login`, `auth logout`, `delete`, `qr`, `export --out FILE` and `bulk` print the CLI's own
+- `auth login`, `auth logout`, `delete`, `qr --out FILE` and `export --out FILE` and `bulk` print the CLI's own
   small objects, for example `{"logged_in": true, "base_url": "…"}`, `{"deleted": "<code>"}` and
   `{"results": [...], "created": N, "failed": M}` for `bulk` (a per-line report);
-- `export` without `--out` writes the raw CSV to stdout even with `--json`;
+- `export` without `--out` writes the raw CSV to stdout even with `--json`, and `qr --out -` streams the raw image the same way;
 - errors are a JSON object on stderr: `{"error": {"detail": "...", "status": 404, "exit_code": 4}}`
   (`retry_after` too on a 429).
 
@@ -1179,7 +1180,7 @@ mode also prints confirmation lines on stdout.
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | generic: network failure, 5xx, unexpected response |
+| 1 | generic: network failure, 5xx or any other unmapped HTTP status (405, 413, 415, ...), unexpected response, config or I/O error |
 | 2 | usage: bad flag or argument, no base URL, no command or `auth` without a subcommand, an unusable bulk CSV (caught before any request) |
 | 3 | auth: 401/403 from the server, or no key configured |
 | 4 | not found (404) |
@@ -1594,11 +1595,20 @@ Behind such a proxy, nginx's `$remote_addr` is the proxy: enable nginx's `real_i
   scanning, email, admins, metrics and logging listed in the [configuration table](#configuration-backend-env-vars).
   `CLICK_MODE=buffered` is fixed (the redirector needs it). `CRON_SECRET`, the `VERCEL_*` variables and
   `DATABASE_URL_UNPOOLED` are not passed through; Docker uses the in-process threat-refresh loop, not the cron.
+- **Only a fixed list reaches the `api` container.** `docker-compose.yml` forwards `DATABASE_URL`,
+  `REDIS_URL`, `BASE_URL`, `CORS_ORIGINS`, `WORKERS`, `SECRET_KEY`, `COOKIE_SECURE`, `SESSION_DAYS`,
+  `URLHAUS_AUTH_KEY`, `SAFE_BROWSING_API_KEY`, `THREAT_REFRESH_HOURS`, `RESEND_API_KEY`, `EMAIL_FROM`,
+  `REQUIRE_VERIFIED_EMAIL`, `LOG_EMAIL_BODIES`, `ADMIN_EMAILS`, `METRICS_TOKEN`, `LOG_LEVEL`,
+  `TOTP_ISSUER` and `CLICK_MODE`. Every other setting (the rate limits, `CODE_LENGTH`, `MAX_URL_LENGTH`,
+  `CACHE_TTL_SECONDS`, `CACHE_MAX_ITEMS`, `CLICK_FLUSH_SECONDS`, `CUSTOM_DOMAIN_TARGET`,
+  `DNS_TIMEOUT_SECONDS`, `HTTP_TIMEOUT_SECONDS`, `URLHAUS_FEED_URL`, `DB_*`, ...) does nothing in
+  Docker, even if it is in `.env`, until you add it to the `api` service's `environment:` block.
+  Custom domains in Docker therefore CNAME to the `BASE_URL` host unless you add `CUSTOM_DOMAIN_TARGET`.
 - **Metrics:** set `METRICS_TOKEN` to enable `/metrics`, and scrape the `api` service on the compose network (see [Logs and metrics](#logs-and-metrics-e)).
 
 ### Go redirector
 
-`redirector/` is a small Go service (module `shrt/redirector`, one dependency: the Redis client).
+`redirector/` is a small Go service (module `shrt/redirector`, one runtime dependency: the Redis client; miniredis is test-only).
 In the Docker deploy nginx sends it every path that looks like a short code
 (`^/[A-Za-z0-9_-]{3,32}$`). Vercel does not use it: there every request goes to FastAPI.
 
@@ -1671,6 +1681,19 @@ Top-level rewrites reproduce the nginx routing; the first match wins:
 `/app` is listed before the short-code rule (`app` is a reserved alias). `index.html`, `/` and
 `/app*` are served with `Cache-Control: no-cache`; hashed `/assets/*` are immutable for a year.
 `.vercelignore` keeps tests, results, scripts, Docker/nginx files and docs out of the upload.
+
+**Domains on Vercel.** Short links resolve only on the `BASE_URL` host and Vercel's own
+`*.vercel.app` aliases of the project, so any other name that should work for short links must
+redirect to the primary host instead of serving the app itself. A plain second host would serve the
+SPA and the API but answer `404` for every short link.
+
+| Host | Role |
+|---|---|
+| `s.bibektripathy.com` | primary host (`BASE_URL`); serves everything |
+| `shrt.bibektripathy.com` | configured on Vercel (2026-12-10) as a `308` redirect to `s.bibektripathy.com`, keeping path and query, so `shrt.bibektripathy.com/abc` goes to `s.bibektripathy.com/abc`. Its DNS is meant to be a Cloudflare CNAME `shrt` pointing at the same Vercel target as `s`, set to **DNS only (grey cloud)** so Vercel can issue the certificate |
+| `urlshortener-azure-sigma.vercel.app` | Vercel's own alias; resolves short links as an alias of the primary domain |
+
+This describes the Vercel configuration; it does not claim the DNS record is live.
 
 **Setup**
 
@@ -1811,7 +1834,8 @@ not something stored in this repository.
 
 The backend reads these from the process environment and from a `.env` file in the directory it is
 started from (docker compose reads the `.env` next to `docker-compose.yml` and passes the ones it
-lists on to the API). Blank values of the optional keys count as unset.
+lists on to the API; see the note under [Docker Compose details](#docker-compose-details): most rows
+below need adding to the `api` service to take effect in Docker). Blank values of the optional keys count as unset.
 
 | Var | Default | |
 |---|---|---|
@@ -1826,7 +1850,7 @@ lists on to the API). Blank values of the optional keys count as unset.
 | `MAX_URL_LENGTH` | `2048` | longest accepted target URL |
 | `CACHE_TTL_SECONDS` | `3600` | link cache entry lifetime (also bounds how long another instance can serve a stale entry) |
 | `CACHE_MAX_ITEMS` | `10000` | size of the in-process LRU cache (used without `REDIS_URL`) |
-| `RATE_LIMIT_PER_MINUTE` | `30` | per user: link create, bulk (one unit per valid item), edits **that change the URL**, and domain and key creation (shared across workers via Redis). Deletes and reads are not limited. API-key calls are charged to the key's bucket **and** the owner's, so the total per user stays within this budget |
+| `RATE_LIMIT_PER_MINUTE` | `30` | per user: link create, bulk (one unit per valid item), edits **whose body includes `url`**, and domain and key creation (shared across workers via Redis). Deletes and reads are not limited. API-key calls are charged to the key's bucket **and** the owner's, so the total per user stays within this budget |
 | `SECRET_KEY` | random (dev only, logs a warning) | signs the session JWTs (the key itself); HKDF derives separate keys from it for the TOTP seed encryption, the 2FA-pending cookie and the report IP hash; **required** by docker compose. Set the same value on every worker and every deployment sharing the database |
 | `SESSION_DAYS` | `7` | session cookie / JWT lifetime |
 | `COOKIE_SECURE` | `true` | `Secure` flag on the session cookie; set `false` only for plain-HTTP dev on a non-localhost host |
