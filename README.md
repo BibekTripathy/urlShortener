@@ -460,7 +460,7 @@ default with Fluid compute); flags written so far are already committed. Summary
   `THREAT_REFRESH_HOURS=0` (or negative) turns it off.
 - **Vercel:** no process lives between requests, so a daily **Vercel Cron Job** (`crons` in
   `vercel.json`, `0 4 * * *` UTC) calls `GET /api/v1/internal/threats/refresh` on the
-  production deployment (never on previews, which share the database). Vercel sends
+  production deployment (never on previews). Vercel sends
   `Authorization: Bearer $CRON_SECRET`; the endpoint answers `404` while `CRON_SECRET` is unset
   (indistinguishable from an unknown route), `401` for a wrong token (constant-time
   `hmac.compare_digest` on bytes), else runs the rescan and returns the summary. It is under
@@ -1227,6 +1227,8 @@ files. CI runs them in the `cli` job and `scripts/run_tests.sh` writes `results/
 
 ## M8 rollout notes
 
+(Historical: written when previews and production shared one database and Redis. The dev project has since been split off; see [Two projects](#two-projects-production-and-dev).)
+
 Read this before promoting M8 to production, especially when a preview and production share a
 database and Redis (the Vercel setup in this repo). The order below is the order to work in.
 
@@ -1688,13 +1690,13 @@ The `urlshortener-dev` project was created on 2026-12-10. Set these variables on
   - the Neon variables that the Storage connection adds (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `POSTGRES_URL_NON_POOLING`, and the rest). There is no `REDIS_URL` on dev, because the project has no Redis.
 - Optional:
   - `CACHE_TTL_SECONDS=60`. Without Redis, an edited or deleted link can take up to `CACHE_TTL_SECONDS` (default 1 h) to show on other instances; 60 shortens that.
-- Not set on dev yet, so these features are off there: `RESEND_API_KEY` and `EMAIL_FROM` (dev logs emails and does not require verification), `SAFE_BROWSING_API_KEY` and `URLHAUS_AUTH_KEY`, and `VERCEL_API_TOKEN` and `VERCEL_TEAM_ID` (no custom-domain auto-attach on dev).
+- Not set on dev yet, so these features are off there: `RESEND_API_KEY` and `EMAIL_FROM` (dev delivers no email: `ConsoleSender` logs a one-line note, not the message, so verify and reset links are unavailable, and email verification is not required), `SAFE_BROWSING_API_KEY` and `URLHAUS_AUTH_KEY`, and `VERCEL_API_TOKEN` (and `VERCEL_TEAM_ID` for a team-owned project), so there is no custom-domain auto-attach on dev.
 
 **DNS for the dev site.** The Cloudflare CNAME `shrtdev` pointing to `e7977035f50d6122.vercel-dns-017.com` is configured, set to **DNS only** (grey cloud), and Vercel reports it as correctly configured.
 
 > **Never point the dev project at the production database.** On startup the backend renames the database's primary-domain row to the `BASE_URL` host (`service.ensure_primary_domain`). A dev deployment with `BASE_URL=https://shrtdev...` on the production database would rename production's `s.bibektripathy.com` row, and every production short link would stop resolving.
 
-> **Dev must not share production's Redis either.** Rate-limit keys (`rl2:user:{id}`, `rl2:key:{id}`, and so on) carry no host or environment, so dev's `user:1` and production's `user:1` would share one bucket. A dev deployment pointed at production's host would also write into production's link cache. That is why dev has its own database and no Redis.
+> **Dev must not share production's Redis either.** Rate-limit keys (`rl2:user:{id}`, `rl2:key:{id}`, and so on) carry no host or environment, so dev's `user:1` and production's `user:1` would share one bucket. The threat-refresh lock (`threats:refresh:lock`) has no host or environment either. Link-cache keys (`l2:{host}:{code}`) include the host, so they collide only if both projects serve the same hostname. That is why dev has its own database and no Redis.
 
 **Workflow.**
 
