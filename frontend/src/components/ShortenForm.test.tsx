@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { callsTo, mkLink, mockApi } from '../test/api-mock'
 import { ShortenForm } from './ShortenForm'
@@ -14,7 +15,7 @@ function setup() {
     'POST /api/v1/links': [201, mkLink('new1')],
   })
   const onCreated = vi.fn()
-  render(<ShortenForm onCreated={onCreated} />)
+  render(<MemoryRouter><ShortenForm onCreated={onCreated} /></MemoryRouter>)
   return { fetchMock, onCreated }
 }
 
@@ -110,5 +111,14 @@ describe('ShortenForm access options', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('button', { name: 'More options' })).toHaveAttribute('aria-expanded', 'true')
     expect(callsTo(fetchMock, 'POST /api/v1/links')).toHaveLength(0)
+  })
+})
+
+describe('ShortenForm privacy hint', () => {
+  it('explains what is collected and links to the privacy page', () => {
+    mockApi({ 'GET /api/v1/domains': [200, domains] })
+    render(<MemoryRouter><ShortenForm onCreated={vi.fn()} /></MemoryRouter>)
+    expect(screen.getByText(/We count clicks without storing IP addresses or setting cookies: just the time, referring site, and device\/browser type\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'What we collect' })).toHaveAttribute('href', '/app/privacy')
   })
 })

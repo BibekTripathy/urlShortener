@@ -125,3 +125,17 @@ describe('link stats page', () => {
     expect(await screen.findByTestId('stats-total')).toHaveTextContent('4')
   })
 })
+
+describe('link stats privacy note', () => {
+  it('says what the stats are built from', async () => {
+    loggedIn({
+      'GET /api/v1/links/abc': [200, mkLink('abc')],
+      'GET /api/v1/links/abc/stats': statsRoute,
+    })
+    renderAt('/app/links/abc')
+    await screen.findByTestId('stats-total')
+    expect(screen.getByText(/Built from each click's time, referring site \(domain only\)/)).toBeInTheDocument()
+    expect(screen.getByText(/No IP addresses or cookies\./)).toBeInTheDocument()
+    expect(screen.getByText(/2 bot visits not counted/)).toBeInTheDocument()
+  })
+})

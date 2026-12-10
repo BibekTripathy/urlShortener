@@ -173,3 +173,13 @@ describe('sidebar shell', () => {
     expect(btn).toHaveAttribute('aria-expanded', 'false')
   })
 })
+
+describe('privacy notices', () => {
+  it('landing shows the privacy line linking to /app/privacy', async () => {
+    mockApi()
+    renderAt()
+    const hero = await screen.findByRole('region', { name: 'Welcome' })
+    expect(within(hero).getByText(/Clicks are counted without IP addresses or cookies/)).toBeInTheDocument()
+    expect(within(hero).getByRole('link', { name: 'What we collect' })).toHaveAttribute('href', '/app/privacy')
+  })
+})

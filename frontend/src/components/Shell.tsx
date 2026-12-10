@@ -78,6 +78,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <ThemeSwitch />
             <button type="button" className="ghost" onClick={signOut}>Log out</button>
             <a href="/docs" className="api-link">API docs</a>
+            <Link to="/app/privacy" className="api-link">Privacy</Link>
           </div>
         </aside>
       ) : null}
@@ -87,7 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {user ? null : <footer className="pubfoot"><a href="/docs">API</a></footer>}
+      {user ? null : <footer className="pubfoot"><a href="/docs">API</a> · <Link to="/app/privacy">Privacy</Link></footer>}
     </div>
   )
 }

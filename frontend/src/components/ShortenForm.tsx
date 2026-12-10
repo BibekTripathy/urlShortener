@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link as RouterLink } from 'react-router'
 import { createLink, listDomains, type Link } from '../api'
 
 interface DomainChoice { id: number; hostname: string }
@@ -151,6 +152,12 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
           </label>
         </div>
       )}
+
+      <p className="hint">
+        We count clicks without storing IP addresses or setting cookies: just the time, referring
+        site, and device/browser type.{' '}
+        <RouterLink to="/app/privacy">What we collect</RouterLink>
+      </p>
 
       {error && <p id="create-error" role="alert" className="error">{error}</p>}
     </form>

@@ -379,3 +379,8 @@ button.ghost.more { min-width: 34px; padding: 0 10px; font-size: 18px; line-heig
 .theme-opt input:checked + label { background: var(--accent-soft); color: var(--accent); }
 .theme-opt input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pubtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+
+.privacy { max-width: 680px; }
+.privacy h2 { margin-top: 24px; }
+.privacy ul { padding-left: 20px; margin: 0; }
+.privacy li { margin: 6px 0; }

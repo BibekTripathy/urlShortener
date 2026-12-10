@@ -143,6 +143,10 @@ export default function LinkStatsPage() {
                 <strong data-testid="stats-total">{current.total}</strong> in the last {current.days} days
                 {current.bots > 0 && <span className="clicks"> · {current.bots} bot visits not counted</span>}
               </p>
+              <p className="hint">
+                Built from each click's time, referring site (domain only), device, browser and OS type,
+                and the link's <code>?src=</code> tag if it has one. No IP addresses or cookies.
+              </p>
               <LineChart data={current.by_day} />
               <div className="breakdowns">
                 <Breakdown title="Referrers" items={current.referrers} total={current.total} />

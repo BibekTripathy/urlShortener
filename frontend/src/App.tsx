@@ -10,6 +10,7 @@ import Home from './pages/Home'
 import LinkStatsPage from './pages/LinkStats'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
+import Privacy from './pages/Privacy'
 import Register from './pages/Register'
 import Report from './pages/Report'
 import ResetPassword from './pages/ResetPassword'
@@ -35,7 +36,8 @@ export default function App() {
           <Route path="/app/verify-email" element={<VerifyEmail />} />
           <Route path="/app/forgot-password" element={<ForgotPassword />} />
           <Route path="/app/reset-password" element={<ResetPassword />} />
-          <Route path="/app/report" element={<Report />} />
+          <Route path="/app/privacy" element={<Privacy />} />
+          <Route path="/app/report"element={<Report />} />
           {/* Login-guarded inside the page, like Dashboard/Bulk/Domains. */}
           <Route path="/app/settings" element={<Settings />} />
           <Route path="/app/admin/reports" element={<AdminReports />} />

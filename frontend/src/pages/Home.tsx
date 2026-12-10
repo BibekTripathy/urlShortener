@@ -16,6 +16,10 @@ export default function Home() {
         <RouterLink to="/app/login" className="btn">Log in</RouterLink>
         <RouterLink to="/app/register" className="btn ghost">Create account</RouterLink>
       </div>
+      <p className="hint">
+        Clicks are counted without IP addresses or cookies.{' '}
+        <RouterLink to="/app/privacy">What we collect</RouterLink>
+      </p>
     </section>
   )
 }
