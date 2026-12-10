@@ -19,14 +19,14 @@ idempotency keys. `shrt.bibektripathy.com` is configured on Vercel as a 308 redi
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-09 19:12 UTC_
+_Last run: 2026-12-10 03:32 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 1057 | 1055 | 0 | 123.64s | ✅ pass |
-| Frontend (vitest) | 198 | 198 | 0 | 17.63s | ✅ pass |
-| Redirector (go test) | 50 | 50 | 0 | 0.14s | ✅ pass |
-| CLI (go test) | 53 | 53 | 0 | 0.09s | ✅ pass |
+| Backend (pytest) | 1057 | 1055 | 0 | 88.19s | ✅ pass |
+| Frontend (vitest) | 198 | 198 | 0 | 12.90s | ✅ pass |
+| Redirector (go test) | 50 | 50 | 0 | 0.11s | ✅ pass |
+| CLI (go test) | 53 | 53 | 0 | 0.05s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` (it also rewrites the table above in this file, see [Tests](#tests)) · CI runs the same script on pushes to `main` and `dev` and on pull requests ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), see [Continuous integration](#continuous-integration)).
