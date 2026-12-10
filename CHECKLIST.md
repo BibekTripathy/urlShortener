@@ -430,5 +430,5 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Manual: new Neon database connected only to `urlshortener-dev`; dev runs without Redis (Upstash free plan allows one database, and it belongs to production)
 - [x] Manual: dev project env vars set (`BASE_URL`, `SECRET_KEY`, `CRON_SECRET`, `MIGRATIONS_REQUIRED`, `ADMIN_EMAILS`; email, threat-feed keys and `VERCEL_API_TOKEN` not set)
 - [x] Manual: Cloudflare CNAME `shrtdev` (DNS only)
-- [ ] first dev deployment verified (fresh DB migrated 0001→0007, `/healthz`, `/app`)
+- [x] first dev deployment verified (2026-12-10, `4644863`: fresh DB migrated 0001→0007 in the build, `/healthz` 200, `/app/login` 200, unknown code 404, no runtime errors; production skipped the `dev` push)
 - [ ] CLI key masking for short prefixes (from the README audit, not started)
