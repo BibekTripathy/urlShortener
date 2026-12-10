@@ -9,7 +9,9 @@ async function checkPage() {
   expect(screen.getByText(/We do not store the visitor's IP address and set no cookies\./)).toBeInTheDocument()
   expect(screen.getByText('shrt_session')).toBeInTheDocument()
   expect(screen.getByText(/Our host, Vercel, keeps its own request logs/)).toBeInTheDocument()
-  expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6)
+  expect(screen.getByRole('heading', { level: 2, name: 'IP addresses' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Cookies and storage' })).toBeInTheDocument()
+  expect(screen.getByText(/for IPv6, its \/64 network/)).toBeInTheDocument()
 }
 
 describe('privacy page', () => {

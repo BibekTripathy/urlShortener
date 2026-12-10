@@ -118,7 +118,8 @@ describe('ShortenForm privacy hint', () => {
   it('explains what is collected and links to the privacy page', () => {
     mockApi({ 'GET /api/v1/domains': [200, domains] })
     render(<MemoryRouter><ShortenForm onCreated={vi.fn()} /></MemoryRouter>)
-    expect(screen.getByText(/We count clicks without storing IP addresses or setting cookies: just the time, referring site, and device\/browser type\./)).toBeInTheDocument()
+    expect(screen.getByText(/We count clicks without storing IP addresses or setting cookies: only the time, referring site, device\/browser type and the/)).toBeInTheDocument()
+    expect(screen.getByText('?src=').tagName).toBe('CODE')
     expect(screen.getByRole('link', { name: 'What we collect' })).toHaveAttribute('href', '/app/privacy')
   })
 })

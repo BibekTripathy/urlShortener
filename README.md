@@ -1892,8 +1892,9 @@ and never write them to the database. An abuse report keeps only a keyed HMAC of
 cannot change that.
 
 **Accounts.** The email address, an Argon2 password hash, and timestamps. The TOTP secret is stored
-encrypted. API keys are stored as a hash only, and the full key is shown once. There is no
-self-service account deletion yet.
+encrypted. API keys are stored as a hash only, and the full key is shown once. The email address is
+also used as a rate-limit key on login and password-reset requests, held only for the rate-limit
+window. There is no self-service account deletion yet.
 
 **Cookies and local storage.**
 - `shrt_session`: the login session, httpOnly, 7 days.
@@ -1902,10 +1903,10 @@ self-service account deletion yet.
 - No analytics, no third-party scripts and no third-party fonts.
 
 **Third parties.**
-- Google Safe Browsing receives the destination URL of a link when it is created or edited, and in the scheduled rescan.
+- Google Safe Browsing receives the destination URL of a link when it is created (singly or in bulk) or edited, and in the scheduled rescan.
 - The URLhaus feed is downloaded. Nothing about users is sent to it.
 - Resend receives the email address and the message of each account email.
-- The Vercel API receives custom domain hostnames when they are added to a project.
+- The Vercel API receives custom domain hostnames when you add, verify or remove one.
 
 **Self-hosting caveat.** The Docker frontend's nginx writes a `combined` access log
 (`frontend/nginx.conf`). For each redirect it records the client IP, the full Referer and the

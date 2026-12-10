@@ -37,7 +37,7 @@ export default function App() {
           <Route path="/app/forgot-password" element={<ForgotPassword />} />
           <Route path="/app/reset-password" element={<ResetPassword />} />
           <Route path="/app/privacy" element={<Privacy />} />
-          <Route path="/app/report"element={<Report />} />
+          <Route path="/app/report" element={<Report />} />
           {/* Login-guarded inside the page, like Dashboard/Bulk/Domains. */}
           <Route path="/app/settings" element={<Settings />} />
           <Route path="/app/admin/reports" element={<AdminReports />} />

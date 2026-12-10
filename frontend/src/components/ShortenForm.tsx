@@ -154,8 +154,8 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
       )}
 
       <p className="hint">
-        We count clicks without storing IP addresses or setting cookies: just the time, referring
-        site, and device/browser type.{' '}
+        We count clicks without storing IP addresses or setting cookies: only the time, referring
+        site, device/browser type and the <code>?src=</code> tag if the link has one.{' '}
         <RouterLink to="/app/privacy">What we collect</RouterLink>
       </p>
 
