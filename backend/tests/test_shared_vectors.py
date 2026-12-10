@@ -128,6 +128,9 @@ def test_reserved_aliases_match_the_shared_list():
     """schemas.RESERVED and the frontend's copy must both equal this list. The file is kept
     sorted and without duplicates so that diffs stay small."""
     reserved = json.loads((TESTDATA / "reserved_aliases.json").read_text())["reserved"]
+    # Both validators compare alias.lower() against this list, so an entry with capitals
+    # would never match.
+    assert all(a == a.lower() for a in reserved)
     assert reserved == sorted(reserved)
     assert len(reserved) == len(set(reserved))
     assert RESERVED == set(reserved)
