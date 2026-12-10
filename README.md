@@ -20,14 +20,14 @@ happens on `dev`. See [Versions and releases](#versions-and-releases).
 ## Test results
 
 <!-- TESTS:START -->
-_Last run: 2026-12-10 03:45 UTC_
+_Last run: 2026-12-10 03:55 UTC_
 
 | Suite | Tests | Passed | Failed | Time | Status |
 |---|---|---|---|---|---|
-| Backend (pytest) | 1058 | 1056 | 0 | 83.35s | ✅ pass |
-| Frontend (vitest) | 201 | 201 | 0 | 12.99s | ✅ pass |
-| Redirector (go test) | 50 | 50 | 0 | 0.12s | ✅ pass |
-| CLI (go test) | 53 | 53 | 0 | 0.06s | ✅ pass |
+| Backend (pytest) | 1058 | 1056 | 0 | 89.01s | ✅ pass |
+| Frontend (vitest) | 201 | 201 | 0 | 12.87s | ✅ pass |
+| Redirector (go test) | 50 | 50 | 0 | 0.11s | ✅ pass |
+| CLI (go test) | 53 | 53 | 0 | 0.05s | ✅ pass |
 <!-- TESTS:END -->
 
 Full report: [results/SUMMARY.md](results/SUMMARY.md) · regenerate with `./scripts/run_tests.sh` (it also rewrites the table above in this file, see [Tests](#tests)) · CI runs the same script on pushes to `main` and `dev` and on pull requests ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), see [Continuous integration](#continuous-integration)).
