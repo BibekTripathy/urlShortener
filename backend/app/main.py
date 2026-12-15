@@ -276,6 +276,11 @@ def create_app(
                 raise HTTPException(e.status, e.detail) from None
         return run
 
+    async def rate_guard(principal: Principal) -> None:
+        """Charge one request to the per-user link budget, or answer 429."""
+        if not await allow_all(limiter, principal.rate_keys):
+            raise too_many_requests(limiter, "rate limit exceeded")
+
     @app.get("/healthz")
     async def healthz() -> dict:
         return {"status": "ok"}
@@ -327,8 +332,7 @@ def create_app(
 
     @app.post("/api/v1/links", status_code=201, response_model=LinkOut)
     async def create(body: LinkCreate, principal: LinksCreate, s: Session) -> LinkOut:
-        if not await allow_all(limiter, principal.rate_keys):
-            raise too_many_requests(limiter, "rate limit exceeded")
+        await rate_guard(principal)
 
         async def work() -> LinkOut:
             link = await new_link(s, principal, body, await own_hosts(s))
@@ -496,8 +500,7 @@ def create_app(
         if "url" in changes:
             # A new target costs a threat lookup (Safe Browsing quota is per day), so URL
             # changes share the per-user budget with link creation.
-            if not await allow_all(limiter, principal.rate_keys):
-                raise too_many_requests(limiter, "rate limit exceeded")
+            await rate_guard(principal)
             await guard(check_url)(s, changes["url"])
             await guard(threats.check_target)(ctx, changes["url"])  # hook (feature A)
         link = await service.update_link(s, link, changes)
@@ -595,8 +598,7 @@ def create_app(
         body: DomainCreate, principal: RequireVerifiedUser, s: Session
     ) -> DomainOut:
         # Same bucket as link creation on purpose (cookie sessions only, so always `user:`).
-        if not await allow_all(limiter, principal.rate_keys):
-            raise too_many_requests(limiter, "rate limit exceeded")
+        await rate_guard(principal)
         try:
             hostname = normalize_hostname(body.hostname, own_host)
         except DomainError as e:
