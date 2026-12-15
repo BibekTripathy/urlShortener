@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"runtime"
@@ -26,12 +25,8 @@ func TestLoginReadsKeyFromStdinVerifiesAndSaves(t *testing.T) {
 	if strings.Contains(out+errOut, testKey) {
 		t.Error("the full key was printed")
 	}
-	var cfg Config
-	b, err := os.ReadFile(h.configFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, &cfg); err != nil || cfg.APIKey != testKey || cfg.BaseURL != h.srv.URL {
+	cfg, err := h.readConfig()
+	if err != nil || cfg.APIKey != testKey || cfg.BaseURL != h.srv.URL {
 		t.Errorf("config = %+v (%v)", cfg, err)
 	}
 }

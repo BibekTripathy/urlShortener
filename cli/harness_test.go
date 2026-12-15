@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -109,6 +110,19 @@ func (h *harness) count() int {
 }
 
 func (h *harness) configFile() string { return filepath.Join(h.xdg, "shrt", "config.json") }
+
+// readConfig loads the saved config file: a missing or unreadable file fails the test at
+// once, while a file that is not valid JSON is returned as the error.
+func (h *harness) readConfig() (Config, error) {
+	h.t.Helper()
+	b, err := os.ReadFile(h.configFile())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var cfg Config
+	err = json.Unmarshal(b, &cfg)
+	return cfg, err
+}
 
 // assertBearer checks what every call must look like: the Bearer key and nothing that would
 // make the server treat the request as a cookie session.
