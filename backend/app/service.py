@@ -3,6 +3,7 @@ import logging
 import re
 import secrets
 import string
+import stringprep
 import unicodedata
 from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
@@ -74,19 +75,46 @@ def parse_ipv4_whatwg(host: str) -> ipaddress.IPv4Address | None | bool:
     return ipaddress.IPv4Address(value)
 
 
+# The ONE list of address ranges refused as link targets. Written out (not `is_private`, which
+# changes between Python minor versions) and kept identical to LOCAL_V4 / LOCAL_V6 in
+# frontend/src/bulk.ts; testdata/target_url_vectors.json pins every range edge for both sides.
+LOCAL_V4 = tuple(ipaddress.IPv4Network(n) for n in (
+    "0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+    "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24",
+    "203.0.113.0/24", "240.0.0.0/4",
+))
+LOCAL_V6 = tuple(ipaddress.IPv6Network(n) for n in (
+    "::/128", "::1/128", "fc00::/7", "fe80::/10", "2001:db8::/32", "2002::/16", "100::/64",
+    "64:ff9b:1::/48",
+))
+# IPv6 prefixes that carry an IPv4 address in their last 32 bits: classify that address instead.
+EMBEDS_V4 = tuple(ipaddress.IPv6Network(n) for n in (
+    "::/96", "::ffff:0:0/96", "::ffff:0:0:0/96", "64:ff9b::/96",
+))
+
+
 def _is_local_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped  # ::ffff:127.0.0.1 is 127.0.0.1
-    return ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_unspecified
+    if isinstance(ip, ipaddress.IPv4Address):
+        return any(ip in n for n in LOCAL_V4)
+    if any(ip in n for n in LOCAL_V6):
+        return True
+    if any(ip in n for n in EMBEDS_V4):  # ::127.0.0.1, ::ffff:127.0.0.1, 64:ff9b::7f00:1, ...
+        return _is_local_ip(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    return False
 
 
 def _check_target_host(raw_netloc: str, hostname: str) -> None:
     """Reject deceptive (userinfo) and local/private link targets; no DNS lookups."""
     # `\` is treated as `/` by browsers for http(s), so `https://paypal.com\@evil.example`
     # goes to paypal.com there while urlsplit sees host evil.example: refuse both characters.
-    if "@" in raw_netloc or "\\" in raw_netloc:
+    if "@" in raw_netloc:
         raise LinkError(422, "url must not contain a username or password")
-    host = unicodedata.normalize("NFKC", unquote(hostname)).lower()  # browsers decode both
+    if "\\" in raw_netloc:
+        raise LinkError(422, "url must be an absolute http(s) URL")
+    # Browsers (UTS46) delete "mapped to nothing" code points (soft hyphen, zero-width space,
+    # variation selectors, ...) before looking at the host, so `local\u00adhost` is localhost.
+    host = "".join(c for c in unquote(hostname) if not stringprep.in_table_b1(c))
+    host = unicodedata.normalize("NFKC", host).casefold()
     for dot in "\u3002\uff0e\uff61":
         host = host.replace(dot, ".")
     host = host.rstrip(".")
@@ -111,15 +139,19 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
     """`own_hosts`: the primary host plus every verified custom domain (redirect loops)."""
     if len(url) > max_len:
         raise LinkError(422, f"url longer than {max_len} characters")
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    try:  # urlsplit and .hostname raise ValueError for malformed brackets (`http://[::1`)
+        parts = urlsplit(url)
+        hostname, username, password = parts.hostname, parts.username, parts.password
+    except ValueError:
+        raise LinkError(422, "url must be an absolute http(s) URL") from None
+    if parts.scheme not in ("http", "https") or not hostname:
         raise LinkError(422, "url must be an absolute http(s) URL")
     hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
-    if parts.hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
+    if hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
-    if parts.username is not None or parts.password is not None:
+    if username is not None or password is not None:
         raise LinkError(422, "url must not contain a username or password")
-    _check_target_host(parts.netloc, parts.hostname)
+    _check_target_host(parts.netloc, hostname)
 
 
 def is_expired(expires_at: datetime | None) -> bool:

@@ -37,19 +37,20 @@ async def test_create_allows(auth_client, v):
 
 
 async def test_bulk_rejects_per_row_and_still_creates_the_rest(auth_client):
-    bad = [v for v in REJECTED]
-    items = [{"url": "https://ok.example/first"}]
-    items += [{"url": v["url"]} for v in bad]
-    items += [{"url": "https://ok.example/last"}]
-    r = await auth_client.post(BULK, json={"items": items})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert (body["created"], body["failed"]) == (2, len(bad))
-    results = body["results"]
-    assert results[0]["ok"] and results[-1]["ok"]
-    for v, res in zip(bad, results[1:-1], strict=True):
-        assert not res["ok"], v
-        assert (res["error"]["status"], res["error"]["detail"]) == (422, MESSAGES[v["reason"]])
+    for start in range(0, len(REJECTED), 40):  # the bulk endpoint takes at most 100 items
+        bad = REJECTED[start:start + 40]
+        items = [{"url": f"https://ok.example/first{start}"}]
+        items += [{"url": v["url"]} for v in bad]
+        items += [{"url": f"https://ok.example/last{start}"}]
+        r = await auth_client.post(BULK, json={"items": items})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert (body["created"], body["failed"]) == (2, len(bad))
+        results = body["results"]
+        assert results[0]["ok"] and results[-1]["ok"]
+        for v, res in zip(bad, results[1:-1], strict=True):
+            assert not res["ok"], v
+            assert (res["error"]["status"], res["error"]["detail"]) == (422, MESSAGES[v["reason"]])
 
 
 @pytest.mark.parametrize("v", REJECTED, ids=REJECTED_IDS)
