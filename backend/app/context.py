@@ -15,6 +15,7 @@ cache, buffer and HTTP client.
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import BackgroundTasks, Depends, Request
@@ -49,9 +50,15 @@ class AppContext:
     report_limiter: Limiter  # hourly budget for public abuse reports, per client network
     primary_domain_id: int | None = None  # set at startup (lifespan)
     primary_hosts: set[str] = field(init=False)
+    scheme: str = field(init=False)  # of BASE_URL: the scheme of custom-domain short URLs
+    cname_target: str = field(init=False)  # what a custom domain's CNAME must point at
 
     def __post_init__(self) -> None:
         self.primary_hosts = {self.own_host} | self.aliases
+        self.scheme = urlsplit(self.settings.base_url).scheme or "https"
+        self.cname_target = (
+            (self.settings.custom_domain_target or self.own_host).rstrip(".").lower()
+        )
 
     def client_ip(self, request: Request) -> str:
         if self.settings.vercel:
