@@ -38,7 +38,6 @@ log = logging.getLogger("shrt.moderation")
 MAX_HOST = 253
 MAX_CODE = 32
 SAMPLES_PER_GROUP = 3
-PURPOSE_IP = "report-ip-v1"
 
 
 # --- links to the report page (used by the 403 page and the unlock page) -----------------
@@ -111,7 +110,7 @@ async def submit_report(ctx: AppContext, s: AsyncSession, body: ReportIn, bucket
         # Keyed hash of the network bucket (`protect.ip_bucket`; IPv6 -> its /64): enough to
         # dedupe a reporter's repeats within a day, useless for identifying anyone without
         # SECRET_KEY.
-        ip_hash=crypto.hmac_hex(ctx.settings.secret_key, PURPOSE_IP, bucket),
+        ip_hash=crypto.hmac_hex(ctx.settings.secret_key, crypto.REPORT_IP_PURPOSE, bucket),
         report_day=datetime.now(UTC).date(),
     ))
     try:
