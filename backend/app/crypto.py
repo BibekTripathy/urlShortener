@@ -29,6 +29,10 @@ MFA_COOKIE_PURPOSE = "mfa-cookie-v1"
 REPORT_IP_PURPOSE = "report-ip-v1"
 
 
+def sha256_hex(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 def derive_key(secret_key: str, purpose: str) -> bytes:
     """A 32-byte subkey of `secret_key` for one purpose (HKDF-SHA256, no salt: the input is
     already a high-entropy secret, and the purpose goes in `info`)."""

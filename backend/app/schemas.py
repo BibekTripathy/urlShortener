@@ -377,7 +377,6 @@ class ApiKeyCreated(ApiKeyOut):
 
 # ---- M8 D ----
 
-REPORT_CATEGORIES = ("phishing", "malware", "spam", "illegal", "other")
 REPORT_DETAILS_MAX = 1000
 DISABLE_REASON_MAX = 255
 

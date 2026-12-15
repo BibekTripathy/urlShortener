@@ -36,6 +36,16 @@ async def allow_all(limiter: Limiter, keys: list[str]) -> bool:
     return True
 
 
+async def charge_all(
+    limiter: Limiter, *keys: str, detail: str = "too many attempts, try again later"
+) -> None:
+    """Charge every bucket (no short-circuit) so none can be probed on its own, then raise the
+    429 if any refused. Unlike `allow_all`, a throttled key still spends the others' budgets."""
+    results = [await limiter.allow(k) for k in keys]
+    if not all(results):
+        raise too_many_requests(limiter, detail)
+
+
 class MemoryRateLimiter:
     """Sliding window, per process. Used when Redis isn't configured.
 
