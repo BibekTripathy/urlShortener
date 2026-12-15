@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { deleteLink, updateLink, type Link, type UpdateLinkInput } from '../api'
+import { shortHost } from '../links'
 
 /** ISO timestamp -> value for <input type="datetime-local"> (local time, minute precision). */
 function toLocalInput(iso: string | null): string {
@@ -123,7 +124,7 @@ function EditDialog({ link, onClose, onSaved }: {
   return (
     <Modal label={`Edit ${link.code}`} onClose={onClose}>
       <form className="stack" onSubmit={submit} noValidate>
-        <h3>Edit {link.short_url.replace(/^https?:\/\//, '')}</h3>
+        <h3>Edit {shortHost(link.short_url)}</h3>
         <label>
           Destination URL
           <input ref={urlRef} type="url" value={url} onChange={(e) => setUrl(e.target.value)} required />
@@ -191,7 +192,7 @@ function DeleteDialog({ link, onClose, onDeleted }: {
 }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const short = link.short_url.replace(/^https?:\/\//, '')
+  const short = shortHost(link.short_url)
   const confirm = async () => {
     setBusy(true)
     setError(null)
