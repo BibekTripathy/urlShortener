@@ -164,9 +164,6 @@ class ThreatUrl(Base):
 
 
 # --- M8 ---------------------------------------------------------------------------------
-TOKEN_KINDS = ("verify", "reset")
-REPORT_CATEGORIES = ("phishing", "malware", "spam", "illegal", "other")
-REPORT_STATUSES = ("open", "dismissed", "actioned")
 
 
 class ApiKey(Base):
