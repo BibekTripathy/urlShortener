@@ -1,463 +1,479 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="206" failures="0" errors="0" time="17.739077874">
-    <testsuite name="src/App.test.tsx" timestamp="2026-12-10T09:49:08.468Z" hostname="vm" tests="16" failures="0" errors="0" skipped="0" time="1.281328541">
-        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; renders the form with submit disabled until a URL is typed" time="0.245812486">
+<testsuites name="vitest tests" tests="214" failures="0" errors="0" time="15.254277385">
+    <testsuite name="src/App.test.tsx" timestamp="2026-12-15T09:12:25.707Z" hostname="vm" tests="16" failures="0" errors="0" skipped="0" time="1.072893223">
+        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; renders the form with submit disabled until a URL is typed" time="0.196436935">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; creates a link with cookies + CSRF header and lists it" time="0.171660601">
+        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; creates a link with cookies + CSRF header and lists it" time="0.147611592">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; sends alias and expiry options" time="0.191868629">
+        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; sends alias and expiry options" time="0.161866313">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; shows API error messages" time="0.116018431">
+        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; shows API error messages" time="0.10366748">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; formats validation errors" time="0.137191991">
+        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; formats validation errors" time="0.121386674">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; redirects to login when creating a link returns 401 (session expired)" time="0.120125894">
+        <testcase classname="src/App.test.tsx" name="create bar (logged in) &gt; redirects to login when creating a link returns 401 (session expired)" time="0.118534081">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="landing (logged out) &gt; shows a landing page with Log in / Create account links and no sidebar" time="0.025005152">
+        <testcase classname="src/App.test.tsx" name="landing (logged out) &gt; shows a landing page with Log in / Create account links and no sidebar" time="0.018459977">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="routing &gt; redirects / to the dashboard when logged in" time="0.035704149">
+        <testcase classname="src/App.test.tsx" name="routing &gt; redirects / to the dashboard when logged in" time="0.02185391">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="routing &gt; redirects /app to the dashboard" time="0.021635014">
+        <testcase classname="src/App.test.tsx" name="routing &gt; redirects /app to the dashboard" time="0.020788498">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="routing &gt; shows NotFound with a link home for unknown /app/* paths" time="0.030966829">
+        <testcase classname="src/App.test.tsx" name="routing &gt; shows NotFound with a link home for unknown /app/* paths" time="0.028187931">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; lists Links, Bulk, Domains and Settings and marks the current route" time="0.020853763">
+        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; lists Links, Bulk, Domains and Settings and marks the current route" time="0.012926138">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; moves the active state when navigating" time="0.035327054">
+        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; moves the active state when navigating" time="0.028224937">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; keeps Links active on a link stats page" time="0.020857181">
+        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; keeps Links active on a link stats page" time="0.012063201">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; toggles the mobile menu" time="0.03568354">
+        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; toggles the mobile menu" time="0.030893204">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; closes the mobile menu after choosing a page" time="0.041869019">
+        <testcase classname="src/App.test.tsx" name="sidebar shell &gt; closes the mobile menu after choosing a page" time="0.03553477">
         </testcase>
-        <testcase classname="src/App.test.tsx" name="privacy notices &gt; landing shows the privacy line linking to /app/privacy" time="0.025949824">
-        </testcase>
-    </testsuite>
-    <testsuite name="src/M8Routes.test.tsx" timestamp="2026-12-10T09:49:08.472Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.29262944">
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/verify-email is public" time="0.093826004">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/forgot-password is public" time="0.025196912">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/reset-password is public" time="0.012082052">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/report is public" time="0.01633576">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; settings renders its sections when logged in" time="0.034657385">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/settings sends a logged-out visitor to login" time="0.032163338">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/admin/reports sends a logged-out visitor to login" time="0.016865281">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; admin reports renders for a logged-in user" time="0.016138719">
-        </testcase>
-        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; nav shows Settings, and Admin only for admins" time="0.043362058">
+        <testcase classname="src/App.test.tsx" name="privacy notices &gt; landing shows the privacy line linking to /app/privacy" time="0.011202018">
         </testcase>
     </testsuite>
-    <testsuite name="src/api.test.ts" timestamp="2026-12-10T09:49:08.474Z" hostname="vm" tests="4" failures="0" errors="0" skipped="0" time="0.00956449">
-        <testcase classname="src/api.test.ts" name="api client &gt; me() returns null on 401 without triggering the redirect" time="0.004244162">
+    <testsuite name="src/M8Routes.test.tsx" timestamp="2026-12-15T09:12:25.716Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.360564673">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/verify-email is public" time="0.127396086">
         </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; me() returns the user when logged in" time="0.001088094">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/forgot-password is public" time="0.031289624">
         </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; calls the unauthorized handler on 401 from authenticated endpoints" time="0.00099601">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/reset-password is public" time="0.015695908">
         </testcase>
-        <testcase classname="src/api.test.ts" name="api client &gt; falls back to a full navigation to /app/login without a handler" time="0.001724839">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/report is public" time="0.018562487">
         </testcase>
-    </testsuite>
-    <testsuite name="src/auth.test.tsx" timestamp="2026-12-10T09:49:08.474Z" hostname="vm" tests="12" failures="0" errors="0" skipped="0" time="1.265132225">
-        <testcase classname="src/auth.test.tsx" name="validation &gt; validates login input" time="0.003006137">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; settings renders its sections when logged in" time="0.036605094">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="validation &gt; validates register input" time="0.000488079">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/settings sends a logged-out visitor to login" time="0.033768012">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="header / sidebar &gt; shows login/register links when logged out" time="0.13891799">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; /app/admin/reports sends a logged-out visitor to login" time="0.019890626">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="header / sidebar &gt; shows the email and a logout button when logged in" time="0.095849598">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; admin reports renders for a logged-in user" time="0.016875047">
         </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows validation errors and does not call the API" time="0.111168295">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows a clear message on wrong credentials and stays on the page" time="0.120261567">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; shows rate-limit errors from the API" time="0.135305819">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; logs in, redirects to the dashboard and updates the header" time="0.150386367">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="login page &gt; redirects an already logged-in user to the dashboard" time="0.035420164">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; validates password length and confirmation" time="0.122727642">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; shows a message when the email is taken" time="0.171018521">
-        </testcase>
-        <testcase classname="src/auth.test.tsx" name="register page &gt; registers and lands on the dashboard" time="0.178205517">
+        <testcase classname="src/M8Routes.test.tsx" name="M8 routes &gt; nav shows Settings, and Admin only for admins" time="0.058836258">
         </testcase>
     </testsuite>
-    <testsuite name="src/bulk.test.ts" timestamp="2026-12-10T09:49:08.476Z" hostname="vm" tests="10" failures="0" errors="0" skipped="0" time="0.009432405">
-        <testcase classname="src/bulk.test.ts" name="parseCsv &gt; splits plain records with LF and CRLF" time="0.00262975">
+    <testsuite name="src/api.test.ts" timestamp="2026-12-15T09:12:25.718Z" hostname="vm" tests="12" failures="0" errors="0" skipped="0" time="0.016719593">
+        <testcase classname="src/api.test.ts" name="api client &gt; me() returns null on 401 without triggering the redirect" time="0.007146779">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="parseCsv &gt; handles quoted fields with commas, escaped quotes and newlines" time="0.000583467">
+        <testcase classname="src/api.test.ts" name="api client &gt; me() returns the user when logged in" time="0.001511027">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="parseCsv &gt; skips blank lines and a BOM, keeps empty fields" time="0.000311614">
+        <testcase classname="src/api.test.ts" name="api client &gt; calls the unauthorized handler on 401 from authenticated endpoints" time="0.000782812">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="rowsFromCsv &gt; drops a header row and ignores extra columns" time="0.000526439">
+        <testcase classname="src/api.test.ts" name="api client &gt; falls back to a full navigation to /app/login without a handler" time="0.001425774">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="rowsFromCsv &gt; treats the first row as data when it is not a header" time="0.000241754">
+        <testcase classname="src/api.test.ts" name="api client &gt; request() resolves null on 204" time="0.000378676">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="rowsFromPaste &gt; takes one URL per line and skips blanks" time="0.000241076">
+        <testcase classname="src/api.test.ts" name="api client &gt; uses a generic message when the error body is not JSON" time="0.000553368">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="checkRows &gt; flags bad URLs, aliases, days, repeats and the 100 limit" time="0.001650954">
+        <testcase classname="src/api.test.ts" name="api client &gt; uses a string detail as the error message" time="0.000332457">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="reserved aliases &gt; flags metrics (nginx has an exact /metrics location), in any case" time="0.000286152">
+        <testcase classname="src/api.test.ts" name="api client &gt; joins array details, stripping the &quot;Value error, &quot; prefix" time="0.000471301">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="reserved aliases &gt; matches the backend&apos;s reserved aliases (testdata/reserved_aliases.json)" time="0.000541623">
+        <testcase classname="src/api.test.ts" name="api client &gt; sends the CSRF header and JSON content type on POST, not on GET" time="0.000613065">
         </testcase>
-        <testcase classname="src/bulk.test.ts" name="results CSV &gt; guards formula cells and quotes" time="0.00056692">
+        <testcase classname="src/api.test.ts" name="api client &gt; getQr() returns the image as a Blob" time="0.001506516">
         </testcase>
-    </testsuite>
-    <testsuite name="src/components/AccessBadges.test.tsx" timestamp="2026-12-10T09:49:08.479Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.216779676">
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; renders nothing for an ordinary link" time="0.015451776">
+        <testcase classname="src/api.test.ts" name="api client &gt; getQr() throws an ApiError with the detail message" time="0.000321787">
         </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows an accessible lock for a password-protected link" time="0.04604978">
-        </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows uses against the limit as a muted badge" time="0.029693033">
-        </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; turns red once the link is used up" time="0.003248196">
-        </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows the real count when the limit was lowered below the uses" time="0.003670637">
-        </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows both for a password-protected one-time link" time="0.004092521">
-        </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows &quot;Disabled by moderator&quot; with the reason on hover" time="0.001956798">
-        </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows the moderator badge even for an otherwise ordinary link" time="0.001872422">
-        </testcase>
-        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; appears in the dashboard rows" time="0.108878639">
+        <testcase classname="src/api.test.ts" name="api client &gt; getQr() 401 calls the unauthorized handler" time="0.000287904">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/CreateKeyDialog.test.tsx" timestamp="2026-12-10T09:49:08.481Z" hostname="vm" tests="3" failures="0" errors="0" skipped="0" time="0.221215649">
-        <testcase classname="src/components/CreateKeyDialog.test.tsx" name="CreateKeyDialog &gt; hands the row (without the secret) to onCreated only after &quot;I have saved it&quot;" time="0.170239025">
+    <testsuite name="src/auth.test.tsx" timestamp="2026-12-15T09:12:25.722Z" hostname="vm" tests="12" failures="0" errors="0" skipped="0" time="1.072171673">
+        <testcase classname="src/auth.test.tsx" name="validation &gt; validates login input" time="0.00208316">
         </testcase>
-        <testcase classname="src/components/CreateKeyDialog.test.tsx" name="CreateKeyDialog &gt; Cancel and Escape close the form step" time="0.024740718">
+        <testcase classname="src/auth.test.tsx" name="validation &gt; validates register input" time="0.000366722">
         </testcase>
-        <testcase classname="src/components/CreateKeyDialog.test.tsx" name="CreateKeyDialog &gt; defaults to read-only access and a 90 day expiry" time="0.023990792">
+        <testcase classname="src/auth.test.tsx" name="header / sidebar &gt; shows login/register links when logged out" time="0.087576863">
         </testcase>
-    </testsuite>
-    <testsuite name="src/components/FlagBadge.test.tsx" timestamp="2026-12-10T09:49:08.481Z" hostname="vm" tests="6" failures="0" errors="0" skipped="0" time="0.176319253">
-        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; renders nothing for a link that is not flagged" time="0.021897274">
+        <testcase classname="src/auth.test.tsx" name="header / sidebar &gt; shows the email and a logout button when logged in" time="0.078404313">
         </testcase>
-        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; shows a danger badge with the reason in the tooltip and for screen readers" time="0.012472539">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows validation errors and does not call the API" time="0.091555923">
         </testcase>
-        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; falls back to a generic reason" time="0.003395915">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows a clear message on wrong credentials and stays on the page" time="0.105850085">
         </testcase>
-        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; renders a server reason as text, never as markup" time="0.00263364">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; shows rate-limit errors from the API" time="0.119966204">
         </testcase>
-        <testcase classname="src/components/FlagBadge.test.tsx" name="flagged links in the app &gt; marks only the flagged row on the dashboard" time="0.089913137">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; logs in, redirects to the dashboard and updates the header" time="0.137123041">
         </testcase>
-        <testcase classname="src/components/FlagBadge.test.tsx" name="flagged links in the app &gt; shows the badge on the stats page" time="0.04411547">
+        <testcase classname="src/auth.test.tsx" name="login page &gt; redirects an already logged-in user to the dashboard" time="0.035420046">
         </testcase>
-    </testsuite>
-    <testsuite name="src/components/LinkActions.test.tsx" timestamp="2026-12-10T09:49:08.482Z" hostname="vm" tests="27" failures="0" errors="0" skipped="0" time="2.90122541">
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; edit dialog submits a PATCH and updates the row" time="0.390485331">
+        <testcase classname="src/auth.test.tsx" name="register page &gt; validates password length and confirmation" time="0.127149361">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; can set and clear an expiry" time="0.246400591">
+        <testcase classname="src/auth.test.tsx" name="register page &gt; shows a message when the email is taken" time="0.132045243">
         </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; shows a server validation error and keeps the dialog open" time="0.175585557">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; rejects a non-http URL without calling the API" time="0.101869902">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the edit dialog sends nothing" time="0.090659962">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; delete confirm calls DELETE and removes the row" time="0.091890602">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the delete confirm does nothing" time="0.066795078">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; Escape closes the delete confirm" time="0.054775152">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; opens a menu with QR, Edit and Delete, and toggles aria-expanded" time="0.06848634">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; Escape closes the menu and returns focus to the button" time="0.066419915">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; choosing Edit closes the menu and opens the dialog" time="0.082032074">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; an outside click closes the menu" time="0.064360745">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; edits the link from the stats page" time="0.154084622">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; deleting from the stats page navigates to the dashboard" time="0.060551085">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; cancelling delete on the stats page stays put" time="0.049476929">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; sets a click limit and the row shows the uses badge" time="0.077571792">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; emptying the field removes the limit with an explicit null" time="0.095292441">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; does not send an unchanged limit" time="0.151011643">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;0&quot; without calling the API" time="0.07737926">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;2.5&quot; without calling the API" time="0.078856491">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;many&quot; without calling the API" time="0.090149412">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;1000001&quot; without calling the API" time="0.085264496">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; sets a password on a link without one" time="0.12296413">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects a short password" time="0.080353078">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; keeps an existing password unless asked" time="0.061438438">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; changes an existing password" time="0.130266567">
-        </testcase>
-        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; removes an existing password with an explicit null" time="0.08390007">
+        <testcase classname="src/auth.test.tsx" name="register page &gt; registers and lands on the dashboard" time="0.152755803">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/QrCode.test.tsx" timestamp="2026-12-10T09:49:08.487Z" hostname="vm" tests="3" failures="0" errors="0" skipped="0" time="0.447815432">
-        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows a preview and downloads SVG and PNG" time="0.26211373">
+    <testsuite name="src/bulk.test.ts" timestamp="2026-12-15T09:12:25.725Z" hostname="vm" tests="10" failures="0" errors="0" skipped="0" time="0.01028072">
+        <testcase classname="src/bulk.test.ts" name="parseCsv &gt; splits plain records with LF and CRLF" time="0.00269596">
         </testcase>
-        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows an error when the QR request fails" time="0.043614837">
+        <testcase classname="src/bulk.test.ts" name="parseCsv &gt; handles quoted fields with commas, escaped quotes and newlines" time="0.00058136">
         </testcase>
-        <testcase classname="src/components/QrCode.test.tsx" name="QR on the dashboard &gt; toggles a QR panel per row with download buttons" time="0.139777268">
+        <testcase classname="src/bulk.test.ts" name="parseCsv &gt; skips blank lines and a BOM, keeps empty fields" time="0.000288657">
         </testcase>
-    </testsuite>
-    <testsuite name="src/components/ShortenForm.test.tsx" timestamp="2026-12-10T09:49:08.487Z" hostname="vm" tests="14" failures="0" errors="0" skipped="0" time="2.114389966">
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; offers a password field that browsers will not fill with the account password" time="0.19632575">
+        <testcase classname="src/bulk.test.ts" name="rowsFromCsv &gt; drops a header row and ignores extra columns" time="0.000646104">
         </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; sends password and max_clicks when set, then clears them" time="0.186174662">
+        <testcase classname="src/bulk.test.ts" name="rowsFromCsv &gt; treats the first row as data when it is not a header" time="0.000368065">
         </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; sends neither when left empty (unlimited, no password)" time="0.109130784">
+        <testcase classname="src/bulk.test.ts" name="rowsFromPaste &gt; takes one URL per line and skips blanks" time="0.000336238">
         </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects a password that is too short without calling the API" time="0.123737164">
+        <testcase classname="src/bulk.test.ts" name="checkRows &gt; flags bad URLs, aliases, days, repeats and the 100 limit" time="0.001688924">
         </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects a password that is too long without calling the API" time="0.517492893">
+        <testcase classname="src/bulk.test.ts" name="reserved aliases &gt; flags metrics (nginx has an exact /metrics location), in any case" time="0.000314974">
         </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; counts characters like the server (an emoji is one)" time="0.123737286">
+        <testcase classname="src/bulk.test.ts" name="reserved aliases &gt; matches the backend&apos;s reserved aliases (testdata/reserved_aliases.json)" time="0.000575682">
         </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;0&quot;" time="0.131988226">
-        </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;1000001&quot;" time="0.112179266">
-        </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;1.5&quot;" time="0.127731697">
-        </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;-3&quot;" time="0.105136461">
-        </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;ten&quot;" time="0.136327636">
-        </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; accepts the largest limit" time="0.131917317">
-        </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; reopens the options to show which hidden field is wrong" time="0.103069022">
-        </testcase>
-        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm privacy hint &gt; explains what is collected and links to the privacy page" time="0.007320672">
+        <testcase classname="src/bulk.test.ts" name="results CSV &gt; guards formula cells and quotes" time="0.000719398">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/VerifyBanner.test.tsx" timestamp="2026-12-10T09:49:08.489Z" hostname="vm" tests="4" failures="0" errors="0" skipped="0" time="0.27563826">
-        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; shows for an unverified user and resends" time="0.179545083">
+    <testsuite name="src/components/AccessBadges.test.tsx" timestamp="2026-12-15T09:12:25.727Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.163219226">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; renders nothing for an ordinary link" time="0.01031785">
         </testcase>
-        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; shows the rate limit message" time="0.043182751">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows an accessible lock for a password-protected link" time="0.03058901">
         </testcase>
-        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; is hidden for a verified user" time="0.022564498">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows uses against the limit as a muted badge" time="0.016507661">
         </testcase>
-        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; is hidden for a deployment that does not require verification" time="0.028021279">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; turns red once the link is used up" time="0.002093451">
         </testcase>
-    </testsuite>
-    <testsuite name="src/components/settings/ApiKeysSection.test.tsx" timestamp="2026-12-10T09:49:08.490Z" hostname="vm" tests="7" failures="0" errors="0" skipped="0" time="0.738278934">
-        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; lists keys with prefix, scopes and status, never a secret" time="0.180867499">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows the real count when the limit was lowered below the uses" time="0.002264847">
         </testcase>
-        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; shows an empty state" time="0.039278462">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows both for a password-protected one-time link" time="0.006758549">
         </testcase>
-        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; creates a key: form → shown once → confirm clears it and adds the row" time="0.208168266">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows &quot;Disabled by moderator&quot; with the reason on hover" time="0.002095308">
         </testcase>
-        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; validates the form before calling the API" time="0.099094286">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; shows the moderator badge even for an otherwise ordinary link" time="0.001782066">
         </testcase>
-        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; shows the server error when creating fails" time="0.064652699">
-        </testcase>
-        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; revoking asks for confirmation first" time="0.074328001">
-        </testcase>
-        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; cancelling the revoke dialog keeps the key" time="0.065441783">
+        <testcase classname="src/components/AccessBadges.test.tsx" name="AccessBadges &gt; appears in the dashboard rows" time="0.08950418">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/settings/SecuritySection.test.tsx" timestamp="2026-12-10T09:49:08.491Z" hostname="vm" tests="7" failures="0" errors="0" skipped="0" time="1.155026457">
-        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → change password &gt; checks the new password locally" time="0.398799687">
+    <testsuite name="src/components/CreateKeyDialog.test.tsx" timestamp="2026-12-15T09:12:25.730Z" hostname="vm" tests="3" failures="0" errors="0" skipped="0" time="0.225432425">
+        <testcase classname="src/components/CreateKeyDialog.test.tsx" name="CreateKeyDialog &gt; hands the row (without the secret) to onCreated only after &quot;I have saved it&quot;" time="0.178067688">
         </testcase>
-        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → change password &gt; changes it and clears the form" time="0.222543618">
+        <testcase classname="src/components/CreateKeyDialog.test.tsx" name="CreateKeyDialog &gt; Cancel and Escape close the form step" time="0.025077787">
         </testcase>
-        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → change password &gt; shows a wrong current password without logging out" time="0.18717547">
-        </testcase>
-        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; walks setup → confirm → recovery codes shown once" time="0.093908542">
-        </testcase>
-        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; keeps 2FA off and shows the error on a wrong code" time="0.064628499">
-        </testcase>
-        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; turns 2FA off with password and code" time="0.11661637">
-        </testcase>
-        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; shows a wrong password or code on disable" time="0.069628401">
+        <testcase classname="src/components/CreateKeyDialog.test.tsx" name="CreateKeyDialog &gt; defaults to read-only access and a 90 day expiry" time="0.02102365">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/AccountPages.test.tsx" timestamp="2026-12-10T09:49:08.493Z" hostname="vm" tests="12" failures="0" errors="0" skipped="0" time="0.907679734">
-        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; posts the token once and confirms" time="0.062393562">
+    <testsuite name="src/components/FlagBadge.test.tsx" timestamp="2026-12-15T09:12:25.730Z" hostname="vm" tests="6" failures="0" errors="0" skipped="0" time="0.134544076">
+        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; renders nothing for a link that is not flagged" time="0.010749194">
         </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; removes the token from the address bar once it has been read" time="0.018542244">
+        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; shows a danger badge with the reason in the tooltip and for screen readers" time="0.008815287">
         </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; shows the server message for a bad link" time="0.041770403">
+        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; falls back to a generic reason" time="0.002927672">
         </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; does not call the API without a token" time="0.016217627">
+        <testcase classname="src/components/FlagBadge.test.tsx" name="FlagBadge &gt; renders a server reason as text, never as markup" time="0.002272142">
         </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="forgot password page &gt; validates the address before calling the API" time="0.08587215">
+        <testcase classname="src/components/FlagBadge.test.tsx" name="flagged links in the app &gt; marks only the flagged row on the dashboard" time="0.079478701">
         </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="forgot password page &gt; shows a neutral confirmation" time="0.087961646">
-        </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="forgot password page &gt; shows the rate limit message" time="0.075826979">
-        </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; asks for a new link when the token is missing" time="0.008133886">
-        </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; checks length and confirmation locally" time="0.097883804">
-        </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; resets and points to login" time="0.148504833">
-        </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; removes the token from the address bar but still sends it" time="0.14097064">
-        </testcase>
-        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; shows an expired link with a way to request another" time="0.121113892">
+        <testcase classname="src/components/FlagBadge.test.tsx" name="flagged links in the app &gt; shows the badge on the stats page" time="0.028699689">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/AdminReports.test.tsx" timestamp="2026-12-10T09:49:08.494Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.542877428">
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; lists groups with counts, categories, owner and sample text" time="0.144899813">
+    <testsuite name="src/components/LinkActions.test.tsx" timestamp="2026-12-15T09:12:25.732Z" hostname="vm" tests="27" failures="0" errors="0" skipped="0" time="2.386341976">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; edit dialog submits a PATCH and updates the row" time="0.357491067">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; expands a group to the individual reports" time="0.061113735">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; can set and clear an expiry" time="0.227225356">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; dismisses a group and reloads the queue" time="0.05693697">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; shows a server validation error and keeps the dialog open" time="0.133073881">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; asks for a reason before disabling" time="0.137590674">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; rejects a non-http URL without calling the API" time="0.105355154">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; re-enables a disabled link" time="0.03899465">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the edit dialog sends nothing" time="0.090895685">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; has no disable button for a code that is not a link" time="0.025951629">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; delete confirm calls DELETE and removes the row" time="0.064636066">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; explains the two-factor requirement with a link to Settings" time="0.025850391">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; cancelling the delete confirm does nothing" time="0.049983328">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; tells a non-admin they are not an admin" time="0.016969699">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; Escape closes the delete confirm" time="0.052521686">
         </testcase>
-        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; loads more with the cursor" time="0.03260851">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; opens a menu with QR, Edit and Delete, and toggles aria-expanded" time="0.06372326">
         </testcase>
-    </testsuite>
-    <testsuite name="src/pages/Bulk.test.tsx" timestamp="2026-12-10T09:49:08.496Z" hostname="vm" tests="6" failures="0" errors="0" skipped="0" time="0.751547938">
-        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; is linked from the header and requires login" time="0.168504716">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; Escape closes the menu and returns focus to the button" time="0.044074734">
         </testcase>
-        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; redirects anonymous users to login" time="0.02148281">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; choosing Edit closes the menu and opens the dialog" time="0.047252037">
         </testcase>
-        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; previews pasted URLs, skips invalid ones and shows per-row results" time="0.290931719">
+        <testcase classname="src/components/LinkActions.test.tsx" name="dashboard edit / delete &gt; actions menu &gt; an outside click closes the menu" time="0.047934181">
         </testcase>
-        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; reads an uploaded CSV and sends alias, days and the chosen domain" time="0.106885232">
+        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; edits the link from the stats page" time="0.114705294">
         </testcase>
-        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; flags the reserved alias metrics in the preview and does not send that row" time="0.046725875">
+        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; deleting from the stats page navigates to the dashboard" time="0.041174405">
         </testcase>
-        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; shows a request error and keeps the preview" time="0.1151303">
+        <testcase classname="src/components/LinkActions.test.tsx" name="stats page edit / delete &gt; cancelling delete on the stats page stays put" time="0.03184302">
         </testcase>
-    </testsuite>
-    <testsuite name="src/pages/Dashboard.test.tsx" timestamp="2026-12-10T09:49:08.497Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.735560253">
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows stat cards from the loaded list" time="0.171856368">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; sets a click limit and the row shows the uses badge" time="0.070131161">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows placeholders in the stat cards when there are no links" time="0.045176478">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; emptying the field removes the limit with an explicit null" time="0.054741595">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; lists my links from the API" time="0.058026304">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; does not send an unchanged limit" time="0.112939224">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; has an Export CSV download pointing at the export endpoint" time="0.033718823">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;0&quot; without calling the API" time="0.068435136">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows an empty state" time="0.026891603">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;2.5&quot; without calling the API" time="0.088579083">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; paginates with limit/offset" time="0.113786102">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;many&quot; without calling the API" time="0.07110673">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; searches and sorts by clicks or date client-side" time="0.201426922">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects max clicks &quot;1000001&quot; without calling the API" time="0.075960857">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects to login when the links request returns 401" time="0.050265602">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; sets a password on a link without one" time="0.084441129">
         </testcase>
-        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects anonymous visitors to login without loading links" time="0.032408878">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; rejects a short password" time="0.069511357">
         </testcase>
-    </testsuite>
-    <testsuite name="src/pages/Domains.test.tsx" timestamp="2026-12-10T09:49:08.498Z" hostname="vm" tests="15" failures="0" errors="0" skipped="0" time="1.398840311">
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; is linked from the header and lists domains with DNS instructions" time="0.212409776">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; keeps an existing password unless asked" time="0.051844166">
         </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; redirects to login when logged out" time="0.028135108">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; changes an existing password" time="0.097585349">
         </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; adds a domain" time="0.105220284">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; shows the error when adding fails" time="0.10544262">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; verify success marks the domain verified and hides the DNS records" time="0.056271808">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; verify failure shows the server message" time="0.040617359">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; deletes a domain after confirming" time="0.057602364">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; cancel sends nothing" time="0.047661561">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; 409 asks a second explicit confirmation, then deletes with delete_links=true" time="0.061755924">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; cancelling the second confirmation keeps the domain and its links" time="0.049711656">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; offers the primary host and only verified domains, and sends domain_id" time="0.15785761">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; the primary host sends no domain_id" time="0.135898156">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; is hidden without verified custom domains" time="0.024456451">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="dashboard with custom domains &gt; shows each link&apos;s domain and passes domain_id to stats, edit, delete and QR" time="0.262351592">
-        </testcase>
-        <testcase classname="src/pages/Domains.test.tsx" name="dashboard with custom domains &gt; the stats page passes ?domain_id= to its requests and keeps it when changing range" time="0.051138923">
+        <testcase classname="src/components/LinkActions.test.tsx" name="edit dialog: max clicks and password &gt; removes an existing password with an explicit null" time="0.066609132">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/LinkStats.test.tsx" timestamp="2026-12-10T09:49:08.500Z" hostname="vm" tests="7" failures="0" errors="0" skipped="0" time="0.579245716">
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; renders totals, the chart and breakdowns" time="0.205209984">
+    <testsuite name="src/components/QrCode.test.tsx" timestamp="2026-12-15T09:12:25.738Z" hostname="vm" tests="3" failures="0" errors="0" skipped="0" time="0.337719017">
+        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows a preview and downloads SVG and PNG" time="0.158172145">
         </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; switches the range" time="0.162318826">
+        <testcase classname="src/components/QrCode.test.tsx" name="QR on the stats page &gt; shows an error when the QR request fails" time="0.040471761">
         </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; reads the range from the URL" time="0.048418848">
-        </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; shows not found for a link that is not mine" time="0.02210085">
-        </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; redirects anonymous visitors to login" time="0.029891226">
-        </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; is linked from dashboard rows" time="0.060563156">
-        </testcase>
-        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats privacy note &gt; says what the stats are built from" time="0.048183777">
+        <testcase classname="src/components/QrCode.test.tsx" name="QR on the dashboard &gt; toggles a QR panel per row with download buttons" time="0.137634392">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/LoginMfa.test.tsx" timestamp="2026-12-10T09:49:08.501Z" hostname="vm" tests="5" failures="0" errors="0" skipped="0" time="0.98289156">
-        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; asks for a code, then loads the account state from /me" time="0.365455056">
+    <testsuite name="src/components/ShortenForm.test.tsx" timestamp="2026-12-15T09:12:25.739Z" hostname="vm" tests="14" failures="0" errors="0" skipped="0" time="1.916122747">
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; offers a password field that browsers will not fill with the account password" time="0.209732662">
         </testcase>
-        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; accepts a recovery code through the toggle" time="0.24372003">
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; sends password and max_clicks when set, then clears them" time="0.178195477">
         </testcase>
-        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; shows a wrong code and stays on the step" time="0.188137724">
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; sends neither when left empty (unlimited, no password)" time="0.09468008">
         </testcase>
-        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; returns to the password step when the pending login expired" time="0.158246809">
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects a password that is too short without calling the API" time="0.111273632">
         </testcase>
-        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; links to the forgot-password page" time="0.025294941">
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects a password that is too long without calling the API" time="0.435908471">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; counts characters like the server (an emoji is one)" time="0.115190821">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;0&quot;" time="0.113084551">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;1000001&quot;" time="0.120828882">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;1.5&quot;" time="0.103172081">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;-3&quot;" time="0.0896937">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; rejects max clicks &quot;ten&quot;" time="0.101902474">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; accepts the largest limit" time="0.105944851">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm access options &gt; reopens the options to show which hidden field is wrong" time="0.124962519">
+        </testcase>
+        <testcase classname="src/components/ShortenForm.test.tsx" name="ShortenForm privacy hint &gt; explains what is collected and links to the privacy page" time="0.009673629">
         </testcase>
     </testsuite>
-    <testsuite name="src/pages/Privacy.test.tsx" timestamp="2026-12-10T09:49:08.502Z" hostname="vm" tests="2" failures="0" errors="0" skipped="0" time="0.18953108">
-        <testcase classname="src/pages/Privacy.test.tsx" name="privacy page &gt; renders logged out, with a footer link" time="0.131780771">
+    <testsuite name="src/components/VerifyBanner.test.tsx" timestamp="2026-12-15T09:12:25.742Z" hostname="vm" tests="4" failures="0" errors="0" skipped="0" time="0.300349968">
+        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; shows for an unverified user and resends" time="0.189989983">
         </testcase>
-        <testcase classname="src/pages/Privacy.test.tsx" name="privacy page &gt; renders logged in, with a sidebar link" time="0.056124451">
+        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; shows the rate limit message" time="0.055328739">
         </testcase>
-    </testsuite>
-    <testsuite name="src/pages/Report.test.tsx" timestamp="2026-12-10T09:49:08.503Z" hostname="vm" tests="4" failures="0" errors="0" skipped="0" time="0.321666248">
-        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; prefills the short link from ?url= and submits the report" time="0.230487107">
+        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; is hidden for a verified user" time="0.026774663">
         </testcase>
-        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; counts the details and caps them at 1000 characters" time="0.040550315">
-        </testcase>
-        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; has a honeypot people cannot reach, and sends it empty" time="0.013291799">
-        </testcase>
-        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; shows a friendly message when rate limited" time="0.035531596">
+        <testcase classname="src/components/VerifyBanner.test.tsx" name="verify banner &gt; is hidden for a deployment that does not require verification" time="0.026796637">
         </testcase>
     </testsuite>
-    <testsuite name="src/theme.test.tsx" timestamp="2026-12-10T09:49:08.503Z" hostname="vm" tests="6" failures="0" errors="0" skipped="0" time="0.224461468">
-        <testcase classname="src/theme.test.tsx" name="theme switch &gt; renders a labelled radio group defaulting to System" time="0.090237697">
+    <testsuite name="src/components/settings/ApiKeysSection.test.tsx" timestamp="2026-12-15T09:12:25.743Z" hostname="vm" tests="7" failures="0" errors="0" skipped="0" time="0.568812019">
+        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; lists keys with prefix, scopes and status, never a secret" time="0.120239092">
         </testcase>
-        <testcase classname="src/theme.test.tsx" name="theme switch &gt; shows icons with tooltips instead of visible text labels" time="0.020702689">
+        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; shows an empty state" time="0.029192473">
         </testcase>
-        <testcase classname="src/theme.test.tsx" name="theme switch &gt; Dark sets data-theme and stores it; System removes both" time="0.071038168">
+        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; creates a key: form → shown once → confirm clears it and adds the row" time="0.166973123">
         </testcase>
-        <testcase classname="src/theme.test.tsx" name="theme switch &gt; restores the stored choice on load" time="0.008841684">
+        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; validates the form before calling the API" time="0.092195732">
         </testcase>
-        <testcase classname="src/theme.test.tsx" name="theme switch &gt; does not crash when storage throws" time="0.022285804">
+        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; shows the server error when creating fails" time="0.050735503">
         </testcase>
-        <testcase classname="src/theme.test.tsx" name="Modal &gt; renders in a body-level backdrop with the wrapping classes and a long URL" time="0.00948156">
+        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; revoking asks for confirmation first" time="0.047311729">
+        </testcase>
+        <testcase classname="src/components/settings/ApiKeysSection.test.tsx" name="Settings → API keys &gt; cancelling the revoke dialog keeps the key" time="0.060665192">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/settings/SecuritySection.test.tsx" timestamp="2026-12-15T09:12:25.745Z" hostname="vm" tests="7" failures="0" errors="0" skipped="0" time="1.027037846">
+        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → change password &gt; checks the new password locally" time="0.324271391">
+        </testcase>
+        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → change password &gt; changes it and clears the form" time="0.211222309">
+        </testcase>
+        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → change password &gt; shows a wrong current password without logging out" time="0.172656791">
+        </testcase>
+        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; walks setup → confirm → recovery codes shown once" time="0.09103143">
+        </testcase>
+        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; keeps 2FA off and shows the error on a wrong code" time="0.06460129">
+        </testcase>
+        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; turns 2FA off with password and code" time="0.096170721">
+        </testcase>
+        <testcase classname="src/components/settings/SecuritySection.test.tsx" name="settings → two-factor authentication &gt; shows a wrong password or code on disable" time="0.065375149">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/AccountPages.test.tsx" timestamp="2026-12-15T09:12:25.747Z" hostname="vm" tests="12" failures="0" errors="0" skipped="0" time="0.851605024">
+        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; posts the token once and confirms" time="0.078533337">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; removes the token from the address bar once it has been read" time="0.022085058">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; shows the server message for a bad link" time="0.034285377">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="verify email page &gt; does not call the API without a token" time="0.011334244">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="forgot password page &gt; validates the address before calling the API" time="0.094982527">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="forgot password page &gt; shows a neutral confirmation" time="0.091626077">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="forgot password page &gt; shows the rate limit message" time="0.074025786">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; asks for a new link when the token is missing" time="0.006516425">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; checks length and confirmation locally" time="0.083479393">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; resets and points to login" time="0.119274134">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; removes the token from the address bar but still sends it" time="0.116884865">
+        </testcase>
+        <testcase classname="src/pages/AccountPages.test.tsx" name="reset password page &gt; shows an expired link with a way to request another" time="0.116255943">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/AdminReports.test.tsx" timestamp="2026-12-15T09:12:25.749Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.455992267">
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; lists groups with counts, categories, owner and sample text" time="0.107684705">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; expands a group to the individual reports" time="0.067809787">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; dismisses a group and reloads the queue" time="0.036943938">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; asks for a reason before disabling" time="0.10439205">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; re-enables a disabled link" time="0.03190379">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; has no disable button for a code that is not a link" time="0.01795007">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; explains the two-factor requirement with a link to Settings" time="0.032752264">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; tells a non-admin they are not an admin" time="0.018762677">
+        </testcase>
+        <testcase classname="src/pages/AdminReports.test.tsx" name="admin report queue &gt; loads more with the cursor" time="0.036284606">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/Bulk.test.tsx" timestamp="2026-12-15T09:12:25.751Z" hostname="vm" tests="6" failures="0" errors="0" skipped="0" time="0.636485172">
+        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; is linked from the header and requires login" time="0.129259839">
+        </testcase>
+        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; redirects anonymous users to login" time="0.019958379">
+        </testcase>
+        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; previews pasted URLs, skips invalid ones and shows per-row results" time="0.229051367">
+        </testcase>
+        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; reads an uploaded CSV and sends alias, days and the chosen domain" time="0.103338492">
+        </testcase>
+        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; flags the reserved alias metrics in the preview and does not send that row" time="0.04529326">
+        </testcase>
+        <testcase classname="src/pages/Bulk.test.tsx" name="bulk page &gt; shows a request error and keeps the preview" time="0.108318006">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/Dashboard.test.tsx" timestamp="2026-12-15T09:12:25.752Z" hostname="vm" tests="9" failures="0" errors="0" skipped="0" time="0.554346257">
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows stat cards from the loaded list" time="0.138685681">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows placeholders in the stat cards when there are no links" time="0.034713505">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; lists my links from the API" time="0.040299265">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; has an Export CSV download pointing at the export endpoint" time="0.01518168">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; shows an empty state" time="0.022871637">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; paginates with limit/offset" time="0.102477367">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; searches and sorts by clicks or date client-side" time="0.154920884">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects to login when the links request returns 401" time="0.028526294">
+        </testcase>
+        <testcase classname="src/pages/Dashboard.test.tsx" name="dashboard &gt; redirects anonymous visitors to login without loading links" time="0.01519187">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/Domains.test.tsx" timestamp="2026-12-15T09:12:25.754Z" hostname="vm" tests="15" failures="0" errors="0" skipped="0" time="1.239346943">
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; is linked from the header and lists domains with DNS instructions" time="0.154951819">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; redirects to login when logged out" time="0.028294">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; adds a domain" time="0.09863856">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; shows the error when adding fails" time="0.127382494">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; verify success marks the domain verified and hides the DNS records" time="0.038328168">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; verify failure shows the server message" time="0.037517149">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; deletes a domain after confirming" time="0.056298451">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; cancel sends nothing" time="0.044196313">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; 409 asks a second explicit confirmation, then deletes with delete_links=true" time="0.058241728">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="domains page &gt; cancelling the second confirmation keeps the domain and its links" time="0.048803501">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; offers the primary host and only verified domains, and sends domain_id" time="0.165020021">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; the primary host sends no domain_id" time="0.120834201">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="shorten form domain picker &gt; is hidden without verified custom domains" time="0.024487039">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="dashboard with custom domains &gt; shows each link&apos;s domain and passes domain_id to stats, edit, delete and QR" time="0.198847205">
+        </testcase>
+        <testcase classname="src/pages/Domains.test.tsx" name="dashboard with custom domains &gt; the stats page passes ?domain_id= to its requests and keeps it when changing range" time="0.035607348">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/LinkStats.test.tsx" timestamp="2026-12-15T09:12:25.757Z" hostname="vm" tests="7" failures="0" errors="0" skipped="0" time="0.439131317">
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; renders totals, the chart and breakdowns" time="0.14547153">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; switches the range" time="0.143161862">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; reads the range from the URL" time="0.029486382">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; shows not found for a link that is not mine" time="0.019690361">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; redirects anonymous visitors to login" time="0.022098263">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats page &gt; is linked from dashboard rows" time="0.046197901">
+        </testcase>
+        <testcase classname="src/pages/LinkStats.test.tsx" name="link stats privacy note &gt; says what the stats are built from" time="0.031522206">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/LoginMfa.test.tsx" timestamp="2026-12-15T09:12:25.758Z" hostname="vm" tests="5" failures="0" errors="0" skipped="0" time="0.845169338">
+        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; asks for a code, then loads the account state from /me" time="0.31577715">
+        </testcase>
+        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; accepts a recovery code through the toggle" time="0.217684782">
+        </testcase>
+        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; shows a wrong code and stays on the step" time="0.151089612">
+        </testcase>
+        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; returns to the password step when the pending login expired" time="0.140440601">
+        </testcase>
+        <testcase classname="src/pages/LoginMfa.test.tsx" name="login with two-factor authentication &gt; links to the forgot-password page" time="0.01883335">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/Privacy.test.tsx" timestamp="2026-12-15T09:12:25.759Z" hostname="vm" tests="2" failures="0" errors="0" skipped="0" time="0.155887555">
+        <testcase classname="src/pages/Privacy.test.tsx" name="privacy page &gt; renders logged out, with a footer link" time="0.103198492">
+        </testcase>
+        <testcase classname="src/pages/Privacy.test.tsx" name="privacy page &gt; renders logged in, with a sidebar link" time="0.051415212">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/Report.test.tsx" timestamp="2026-12-15T09:12:25.760Z" hostname="vm" tests="4" failures="0" errors="0" skipped="0" time="0.320376081">
+        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; prefills the short link from ?url= and submits the report" time="0.227784166">
+        </testcase>
+        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; counts the details and caps them at 1000 characters" time="0.031762877">
+        </testcase>
+        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; has a honeypot people cannot reach, and sends it empty" time="0.021219172">
+        </testcase>
+        <testcase classname="src/pages/Report.test.tsx" name="report page &gt; shows a friendly message when rate limited" time="0.038324164">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/theme.test.tsx" timestamp="2026-12-15T09:12:25.761Z" hostname="vm" tests="6" failures="0" errors="0" skipped="0" time="0.163728249">
+        <testcase classname="src/theme.test.tsx" name="theme switch &gt; renders a labelled radio group defaulting to System" time="0.065100276">
+        </testcase>
+        <testcase classname="src/theme.test.tsx" name="theme switch &gt; shows icons with tooltips instead of visible text labels" time="0.00631411">
+        </testcase>
+        <testcase classname="src/theme.test.tsx" name="theme switch &gt; Dark sets data-theme and stores it; System removes both" time="0.054578589">
+        </testcase>
+        <testcase classname="src/theme.test.tsx" name="theme switch &gt; restores the stored choice on load" time="0.005283002">
+        </testcase>
+        <testcase classname="src/theme.test.tsx" name="theme switch &gt; does not crash when storage throws" time="0.019196479">
+        </testcase>
+        <testcase classname="src/theme.test.tsx" name="Modal &gt; renders in a body-level backdrop with the wrapping classes and a long URL" time="0.011902728">
         </testcase>
     </testsuite>
 </testsuites>
