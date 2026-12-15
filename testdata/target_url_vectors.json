@@ -57,6 +57,20 @@
     {"url": "https://mylocalhost/", "ok": true},
     {"url": "https://127.0.0.1.example.com/", "ok": true},
     {"url": "https://10.example.com/", "ok": true},
-    {"url": "https://sub.example.co.uk/a/b?c=d", "ok": true}
+    {"url": "https://sub.example.co.uk/a/b?c=d", "ok": true},
+    {"url": "http://127.0.0.1\u00ad/", "ok": false, "reason": "local"},
+    {"url": "http://local\u00adhost/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\u200b/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\u2060/", "ok": false, "reason": "local"},
+    {"url": "http://localhost\ufe0f/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\u180b/", "ok": false, "reason": "local"},
+    {"url": "http://localhost\u200d/", "ok": false, "reason": "local"},
+    {"url": "http://LOCALHOST\u00ad./", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\ufeff/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\u034f/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\u200c/", "ok": false, "reason": "local"},
+    {"url": "https://b\u00fccher.example/", "ok": true},
+    {"url": "https://xn--bcher-kva.example/", "ok": true},
+    {"url": "https://exa\u00admple.com/", "ok": true}
   ]
 }

@@ -120,7 +120,9 @@ export function validateUrl(url: string): string | undefined {
   if (!url) return 'URL is required'
   let u: URL
   try {
-    u = new URL(url)
+    // UTS46 deletes ZWNJ/ZWJ like the other ignorable code points (Python does, see
+    // service._check_target_host) but Node's URL throws on them, so drop them from the authority.
+    u = new URL(url.replace(/^([^:/?#]+:\/\/[^/?#]*)/, (m) => m.replace(/[\u200c\u200d]/g, '')))
     if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) throw new Error()
   } catch {
     return 'not an http(s) URL'

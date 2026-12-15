@@ -3,6 +3,7 @@ import logging
 import re
 import secrets
 import string
+import stringprep
 import unicodedata
 from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
@@ -86,7 +87,10 @@ def _check_target_host(raw_netloc: str, hostname: str) -> None:
     # goes to paypal.com there while urlsplit sees host evil.example: refuse both characters.
     if "@" in raw_netloc or "\\" in raw_netloc:
         raise LinkError(422, "url must not contain a username or password")
-    host = unicodedata.normalize("NFKC", unquote(hostname)).lower()  # browsers decode both
+    # Browsers (UTS46) delete "mapped to nothing" code points (soft hyphen, zero-width space,
+    # variation selectors, ...) before looking at the host, so `local\u00adhost` is localhost.
+    host = "".join(c for c in unquote(hostname) if not stringprep.in_table_b1(c))
+    host = unicodedata.normalize("NFKC", host).casefold()
     for dot in "\u3002\uff0e\uff61":
         host = host.replace(dot, ".")
     host = host.rstrip(".")
