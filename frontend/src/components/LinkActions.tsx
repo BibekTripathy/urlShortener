@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { deleteLink, updateLink, type Link, type UpdateLinkInput } from '../api'
+import { maxClicksProblem, passwordProblem } from '../linkLimits'
 import { shortHost } from '../links'
 
 /** ISO timestamp -> value for <input type="datetime-local"> (local time, minute precision). */
@@ -27,17 +28,6 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
     </div>,
     document.body,
   )
-}
-
-// Same limits as the API (backend/app/schemas.py) and the create form, for instant feedback.
-const PW_MIN = 4
-const PW_MAX = 128
-const MAX_CLICKS = 1_000_000
-
-/** null if the password is acceptable. Code points, like the server's len(): an emoji is one. */
-function passwordProblem(password: string): string | null {
-  const n = Array.from(password).length
-  return n < PW_MIN || n > PW_MAX ? `Password must be ${PW_MIN}–${PW_MAX} characters.` : null
 }
 
 /** What the password control does on Save. Links that have one can keep, change or drop it. */
@@ -73,8 +63,9 @@ function EditDialog({ link, onClose, onSaved }: {
 
     // Max clicks: empty = unlimited, sent as an explicit null, but only if there was a limit.
     const rawMax = maxClicks.trim()
-    if (rawMax && (!/^\d+$/.test(rawMax) || Number(rawMax) < 1 || Number(rawMax) > MAX_CLICKS)) {
-      setError(`Max clicks must be a whole number from 1 to ${MAX_CLICKS.toLocaleString('en-US')}, or empty for unlimited.`)
+    const maxProblem = maxClicksProblem(rawMax, ', or empty for unlimited.')
+    if (maxProblem) {
+      setError(maxProblem)
       return
     }
     const newMax = rawMax ? Number(rawMax) : null

@@ -1,28 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { createLink, listDomains, type Link } from '../api'
+import { maxClicksProblem, passwordProblem } from '../linkLimits'
 
 interface DomainChoice { id: number; hostname: string }
-
-// Mirrors the API's limits (backend/app/schemas.py: LINK_PASSWORD_MIN/MAX, MAX_CLICKS_LIMIT)
-// so a mistake shows at once, before a round trip; the server still validates everything.
-const PW_MIN = 4
-const PW_MAX = 128
-const MAX_CLICKS = 1_000_000
 
 type AccessField = 'password' | 'maxClicks'
 
 /** The first problem with the access options, or null. */
 function accessProblem(password: string, maxClicks: string): { field: AccessField; message: string } | null {
-  // Count code points like the server (Python len), not UTF-16 units: an emoji is one.
-  const pwLength = Array.from(password).length
-  if (password && (pwLength < PW_MIN || pwLength > PW_MAX)) {
-    return { field: 'password', message: `Password must be ${PW_MIN}–${PW_MAX} characters.` }
-  }
-  const n = maxClicks.trim()
-  if (n && (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > MAX_CLICKS)) {
-    return { field: 'maxClicks', message: `Max clicks must be a whole number from 1 to ${MAX_CLICKS.toLocaleString('en-US')}.` }
-  }
+  const pwProblem = password ? passwordProblem(password) : null
+  if (pwProblem) return { field: 'password', message: pwProblem }
+  const maxProblem = maxClicksProblem(maxClicks.trim(), '.')
+  if (maxProblem) return { field: 'maxClicks', message: maxProblem }
   return null
 }
 
