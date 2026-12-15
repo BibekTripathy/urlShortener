@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -150,11 +151,11 @@ func TestQRWritesFile(t *testing.T) {
 
 	svg := filepath.Join(t.TempDir(), "code.svg")
 	h.run("qr", "abc123", "--out", svg, "--domain", "2")
-	if q := h.reqs[1].RawQuery; q != "domain_id=2&format=svg" {
+	if q := h.requests()[1].RawQuery; q != "domain_id=2&format=svg" {
 		t.Errorf("svg query = %q", q)
 	}
 	h.run("qr", "abc123", "--out", svg, "--format", "png")
-	if q := h.reqs[2].RawQuery; q != "format=png" {
+	if q := h.requests()[2].RawQuery; q != "format=png" {
 		t.Errorf("explicit format query = %q", q)
 	}
 }
@@ -190,7 +191,7 @@ func TestExportToStdoutAndFile(t *testing.T) {
 	if code != 0 || out != csv {
 		t.Errorf("stdout export: exit %d %q", code, out)
 	}
-	r := h.reqs[0]
+	r := h.only()
 	if r.Method != "GET" || r.Path != "/api/v1/links/export.csv" {
 		t.Errorf("request = %s %s", r.Method, r.Path)
 	}
@@ -359,7 +360,7 @@ func TestBulkChunksAtServerLimit(t *testing.T) {
 		json.NewDecoder(r.Body).Decode(&req)
 		var res []string
 		for i := range req.Items {
-			res = append(res, `{"index":`+itoa(i)+`,"ok":true,"link":`+linkJSON+`}`)
+			res = append(res, `{"index":`+strconv.Itoa(i)+`,"ok":true,"link":`+linkJSON+`}`)
 		}
 		io.WriteString(w, `{"results":[`+strings.Join(res, ",")+`]}`)
 	}
@@ -368,7 +369,7 @@ func TestBulkChunksAtServerLimit(t *testing.T) {
 		t.Fatalf("exit %d %s", code, e)
 	}
 	sizes := []int{}
-	for _, r := range h.reqs {
+	for _, r := range h.requests() {
 		var b struct{ Items []any }
 		json.Unmarshal(r.Body, &b)
 		sizes = append(sizes, len(b.Items))
@@ -378,8 +379,6 @@ func TestBulkChunksAtServerLimit(t *testing.T) {
 	}
 	mustContain(t, out, "250 created, 0 failed")
 }
-
-func itoa(i int) string { b, _ := json.Marshal(i); return string(b) }
 
 func TestBulkServerErrorStopsWithItsExitCode(t *testing.T) {
 	h := newHarness(t)

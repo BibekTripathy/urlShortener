@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -92,6 +93,14 @@ func (h *harness) run(args ...string) (code int, stdout, stderr string) {
 	return code, out.String(), errb.String()
 }
 
+// login answers the verification call with an empty link list, feeds the test key on stdin
+// and runs `shrt auth login`.
+func (h *harness) login() (code int, out, errOut string) {
+	h.reply(200, `{"items":[],"total":0}`)
+	h.stdin = testKey + "\n"
+	return h.run("auth", "login")
+}
+
 func (h *harness) only() rec {
 	h.t.Helper()
 	h.mu.Lock()
@@ -102,6 +111,13 @@ func (h *harness) only() rec {
 	return h.reqs[0]
 }
 
+// requests returns a copy of the recorded requests, taken under the lock.
+func (h *harness) requests() []rec {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]rec(nil), h.reqs...)
+}
+
 func (h *harness) count() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -109,6 +125,19 @@ func (h *harness) count() int {
 }
 
 func (h *harness) configFile() string { return filepath.Join(h.xdg, "shrt", "config.json") }
+
+// readConfig loads the saved config file: a missing or unreadable file fails the test at
+// once, while a file that is not valid JSON is returned as the error.
+func (h *harness) readConfig() (Config, error) {
+	h.t.Helper()
+	b, err := os.ReadFile(h.configFile())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var cfg Config
+	err = json.Unmarshal(b, &cfg)
+	return cfg, err
+}
 
 // assertBearer checks what every call must look like: the Bearer key and nothing that would
 // make the server treat the request as a cookie session.
@@ -138,5 +167,13 @@ func mustContain(t *testing.T, s string, subs ...string) {
 		if !strings.Contains(s, sub) {
 			t.Errorf("output missing %q:\n%s", sub, s)
 		}
+	}
+}
+
+// assertNoKey fails with msg if the full test key appears in the given output.
+func assertNoKey(t *testing.T, msg, output string) {
+	t.Helper()
+	if strings.Contains(output, testKey) {
+		t.Error(msg)
 	}
 }

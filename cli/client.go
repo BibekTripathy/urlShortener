@@ -12,6 +12,22 @@ import (
 	"time"
 )
 
+// api resolves the credentials (usage errors must already have been reported by the caller,
+// since auth failures come after them) and performs one authenticated request.
+func (a *app) api(method, path string, q url.Values, body any) ([]byte, error) {
+	r, err := a.requireAuth()
+	if err != nil {
+		return nil, err
+	}
+	return a.newClient(r).Do(method, path, q, body)
+}
+
+// linkPath is the API path of one link, with the code escaped, plus an optional suffix such
+// as "/stats".
+func linkPath(code, suffix string) string {
+	return "/api/v1/links/" + url.PathEscape(code) + suffix
+}
+
 // Client talks to /api/v1 with a Bearer key. It has no cookie jar and sends no
 // X-Requested-With header: the server only demands CSRF protection for cookie sessions, and a
 // CLI that quietly sent a cookie would hit the "cookie and key together" 400.
@@ -21,7 +37,7 @@ type Client struct {
 	http *http.Client
 }
 
-func (a *app) newClient(r resolved) *Client {
+func (a *app) newClient(r Config) *Client {
 	if host := cleartextHost(r.BaseURL); host != "" {
 		// stderr, so scripts that parse stdout (--json, export) are unaffected.
 		fmt.Fprintf(a.io.Stderr, "warning: sending the API key to %s over plain HTTP; use an https:// base URL\n", host)

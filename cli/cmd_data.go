@@ -2,34 +2,28 @@ package main
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 )
 
 func setupStats(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.days, "days", "7", "window: 7, 30 or 90 days")
-	fs.IntVar(&lf.domain, "domain", 0, "numeric domain id")
+	addDomainFlag(fs, "numeric domain id")
 }
 
 func setupQR(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.out, "out", "", "file to write (required; - for stdout)")
 	fs.IntVar(&lf.size, "size", 0, "image size in pixels (64-2048; server default 256)")
 	fs.StringVar(&lf.format, "format", "", "svg or png (default: from the file extension, else svg)")
-	fs.IntVar(&lf.domain, "domain", 0, "numeric domain id")
+	addDomainFlag(fs, "numeric domain id")
 }
 
 func setupExport(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.out, "out", "", "file to write (default: stdout)")
 }
 
@@ -48,13 +42,9 @@ func runStats(a *app, fs *flag.FlagSet, args []string) error {
 	default:
 		return usageErrorf("--days must be 7, 30 or 90")
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
 	q := domainQuery(lf.domain)
 	q.Set("days", lf.days)
-	raw, err := a.newClient(r).Do("GET", "/api/v1/links/"+url.PathEscape(pos[0])+"/stats", q, nil)
+	raw, err := a.api("GET", linkPath(pos[0], "/stats"), q, nil)
 	if err != nil {
 		return err
 	}
@@ -77,12 +67,12 @@ func runStats(a *app, fs *flag.FlagSet, args []string) error {
 		OS        []bucket `json:"os"`
 		Sources   []bucket `json:"sources"`
 	}
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return fmt.Errorf("unexpected response: %w", err)
+	if err := decodeBody(raw, &s); err != nil {
+		return err
 	}
 	w := a.io.Stdout
 	fmt.Fprintf(w, "%s: %d human clicks in the last %d days (%d bot clicks excluded)\n", s.Code, s.Total, s.Days, s.Bots)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	tw := newTable(w)
 	fmt.Fprintln(tw, "\nDATE\tCLICKS")
 	for _, d := range s.ByDay {
 		fmt.Fprintf(tw, "%s\t%d\n", d.Date, d.Count)
@@ -95,7 +85,7 @@ func runStats(a *app, fs *flag.FlagSet, args []string) error {
 		if len(sec.rows) == 0 {
 			continue
 		}
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := newTable(w)
 		fmt.Fprintf(tw, "\n%s\tCLICKS\n", sec.title)
 		for _, b := range sec.rows {
 			fmt.Fprintf(tw, "%s\t%d\n", b.Name, b.Count)
@@ -127,16 +117,12 @@ func runQR(a *app, fs *flag.FlagSet, args []string) error {
 	if lf.size != 0 && (lf.size < 64 || lf.size > 2048) {
 		return usageErrorf("--size must be between 64 and 2048")
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
 	q := domainQuery(lf.domain)
 	q.Set("format", format)
 	if lf.size != 0 {
 		q.Set("size", strconv.Itoa(lf.size))
 	}
-	raw, err := a.newClient(r).Do("GET", "/api/v1/links/"+url.PathEscape(pos[0])+"/qr", q, nil)
+	raw, err := a.api("GET", linkPath(pos[0], "/qr"), q, nil)
 	if err != nil {
 		return err
 	}
@@ -351,8 +337,8 @@ func runBulk(a *app, fs *flag.FlagSet, args []string) error {
 				} `json:"error"`
 			} `json:"results"`
 		}
-		if err := json.Unmarshal(raw, &resp); err != nil {
-			return fmt.Errorf("unexpected response: %w", err)
+		if err := decodeBody(raw, &resp); err != nil {
+			return err
 		}
 		for _, res := range resp.Results {
 			if res.Index < 0 || res.Index >= end-start {
@@ -386,7 +372,7 @@ func printBulk(a *app, reports []bulkReport) (failed int) {
 		a.printJSON(map[string]any{"results": reports, "created": len(reports) - failed, "failed": failed})
 		return failed
 	}
-	tw := tabwriter.NewWriter(a.io.Stdout, 0, 0, 2, ' ', 0)
+	tw := newTable(a.io.Stdout)
 	fmt.Fprintln(tw, "LINE\tRESULT\tDETAIL")
 	for _, r := range reports {
 		if r.OK {

@@ -13,9 +13,7 @@ func TestWarnsWhenTheKeyWouldTravelOverPlainHTTP(t *testing.T) {
 	h.env["SHRT_BASE_URL"] = "http://shrt.invalid" // never resolves: only the warning matters
 	_, _, errOut := h.run("list")
 	mustContain(t, errOut, "warning", "plain HTTP")
-	if strings.Contains(errOut, testKey) {
-		t.Error("the key was printed")
-	}
+	assertNoKey(t, "the key was printed", errOut)
 }
 
 func TestNoCleartextWarningForLoopbackOrHTTPS(t *testing.T) {

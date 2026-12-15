@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"runtime"
@@ -11,10 +10,8 @@ import (
 
 func TestLoginReadsKeyFromStdinVerifiesAndSaves(t *testing.T) {
 	h := newHarness(t)
-	h.reply(200, `{"items":[],"total":0}`)
 	delete(h.env, "SHRT_API_KEY")
-	h.stdin = testKey + "\n"
-	code, out, errOut := h.run("auth", "login")
+	code, out, errOut := h.login()
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
@@ -23,15 +20,9 @@ func TestLoginReadsKeyFromStdinVerifiesAndSaves(t *testing.T) {
 		t.Errorf("verification call = %s %s?%s", r.Method, r.Path, r.RawQuery)
 	}
 	assertBearer(t, r)
-	if strings.Contains(out+errOut, testKey) {
-		t.Error("the full key was printed")
-	}
-	var cfg Config
-	b, err := os.ReadFile(h.configFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, &cfg); err != nil || cfg.APIKey != testKey || cfg.BaseURL != h.srv.URL {
+	assertNoKey(t, "the full key was printed", out+errOut)
+	cfg, err := h.readConfig()
+	if err != nil || cfg.APIKey != testKey || cfg.BaseURL != h.srv.URL {
 		t.Errorf("config = %+v (%v)", cfg, err)
 	}
 }
@@ -45,9 +36,7 @@ func TestLoginRefusesKeyOnTheCommandLine(t *testing.T) {
 	if code != exitUsage || h.count() != 0 {
 		t.Errorf("exit %d, requests %d", code, h.count())
 	}
-	if strings.Contains(out+errOut, testKey) {
-		t.Error("the key from argv was echoed back")
-	}
+	assertNoKey(t, "the key from argv was echoed back", out+errOut)
 	if _, err := os.Stat(h.configFile()); err == nil {
 		t.Error("config was written")
 	}
@@ -66,9 +55,7 @@ func TestLoginHiddenPromptOnTerminal(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	mustContain(t, errOut, "API key:")
-	if strings.Contains(out+errOut, testKey) {
-		t.Error("key echoed")
-	}
+	assertNoKey(t, "key echoed", out+errOut)
 	assertBearer(t, h.only())
 }
 
@@ -107,9 +94,7 @@ func TestConfigPermissions(t *testing.T) {
 		t.Skip("POSIX modes")
 	}
 	h := newHarness(t)
-	h.reply(200, `{"items":[],"total":0}`)
-	h.stdin = testKey + "\n"
-	if code, _, e := h.run("auth", "login"); code != 0 {
+	if code, _, e := h.login(); code != 0 {
 		t.Fatal(e)
 	}
 	fi, err := os.Stat(h.configFile())

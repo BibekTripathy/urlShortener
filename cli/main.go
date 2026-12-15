@@ -76,8 +76,8 @@ type command struct {
 
 var errHelp = errors.New("help requested")
 
-func run(io IO, args []string) int {
-	a := &app{io: io}
+func run(streams IO, args []string) int {
+	a := &app{io: streams}
 	// Global flags before the subcommand (`shrt --json list`). They are registered again on
 	// each subcommand's FlagSet, so `shrt list --json` works too.
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") && args[0] != "-" {
@@ -127,10 +127,11 @@ func run(io IO, args []string) int {
 		return a.fail(usageErrorf("unknown command %q (try `shrt help`)", name))
 	}
 	fs := flag.NewFlagSet("shrt "+name, flag.ContinueOnError)
-	fs.SetOutput(io2discard{})
+	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
 	fs.BoolVar(&a.json, "json", a.json, "machine-readable output (errors become JSON on stderr)")
 	fs.StringVar(&a.baseURL, "base-url", a.baseURL, "API base URL (overrides SHRT_BASE_URL and the config file)")
+	lf = linkFlags{}
 	if cmd.setup != nil {
 		cmd.setup(a, fs)
 	}
@@ -146,10 +147,6 @@ func run(io IO, args []string) int {
 	}
 	return exitOK
 }
-
-type io2discard struct{}
-
-func (io2discard) Write(p []byte) (int, error) { return len(p), nil }
 
 func splitFlag(arg string) (name, val string, hasVal bool) {
 	arg = strings.TrimLeft(arg, "-")
