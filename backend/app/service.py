@@ -9,6 +9,7 @@ from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import unquote, urlsplit
 
+import idna
 from sqlalchemy import delete, func, literal_column, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -123,6 +124,19 @@ def _map_host(hostname: str) -> str:
     return host.rstrip(".")
 
 
+def _idna_form(host: str) -> str:
+    """A host as a browser resolves it (UTS46, non-transitional), as lower-case ASCII, for
+    comparing with own hosts: `bücher.example` and `xn--bcher-kva.example` are one host, but
+    `straße.example` is not `strasse.example`. Falls back to `_map_host` when it cannot encode."""
+    cleaned = "".join(c for c in unquote(host) if not _ignorable(c))
+    for dot in "\u3002\uff0e\uff61":
+        cleaned = cleaned.replace(dot, ".")
+    try:
+        return idna.encode(cleaned.rstrip("."), uts46=True, transitional=False).decode("ascii").lower()
+    except (idna.IDNAError, UnicodeError):
+        return _map_host(host)
+
+
 def _check_target_host(raw_netloc: str, hostname: str) -> None:
     """Reject deceptive (userinfo) and local/private link targets; no DNS lookups."""
     # `\` is treated as `/` by browsers for http(s), so `https://paypal.com\@evil.example`
@@ -169,7 +183,7 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
         except ValueError:
             raise LinkError(422, "url must be an absolute http(s) URL") from None
     hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
-    if _map_host(hostname) in {h.lower().rstrip(".") for h in hosts}:
+    if _idna_form(hostname) in {_idna_form(h) for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
     if username is not None or password is not None:
         raise LinkError(422, "url must not contain a username or password")
