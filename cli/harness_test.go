@@ -154,3 +154,11 @@ func mustContain(t *testing.T, s string, subs ...string) {
 		}
 	}
 }
+
+// assertNoKey fails with msg if the full test key appears in the given output.
+func assertNoKey(t *testing.T, msg, output string) {
+	t.Helper()
+	if strings.Contains(output, testKey) {
+		t.Error(msg)
+	}
+}

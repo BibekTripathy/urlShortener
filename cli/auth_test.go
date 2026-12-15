@@ -22,9 +22,7 @@ func TestLoginReadsKeyFromStdinVerifiesAndSaves(t *testing.T) {
 		t.Errorf("verification call = %s %s?%s", r.Method, r.Path, r.RawQuery)
 	}
 	assertBearer(t, r)
-	if strings.Contains(out+errOut, testKey) {
-		t.Error("the full key was printed")
-	}
+	assertNoKey(t, "the full key was printed", out+errOut)
 	cfg, err := h.readConfig()
 	if err != nil || cfg.APIKey != testKey || cfg.BaseURL != h.srv.URL {
 		t.Errorf("config = %+v (%v)", cfg, err)
@@ -40,9 +38,7 @@ func TestLoginRefusesKeyOnTheCommandLine(t *testing.T) {
 	if code != exitUsage || h.count() != 0 {
 		t.Errorf("exit %d, requests %d", code, h.count())
 	}
-	if strings.Contains(out+errOut, testKey) {
-		t.Error("the key from argv was echoed back")
-	}
+	assertNoKey(t, "the key from argv was echoed back", out+errOut)
 	if _, err := os.Stat(h.configFile()); err == nil {
 		t.Error("config was written")
 	}
@@ -61,9 +57,7 @@ func TestLoginHiddenPromptOnTerminal(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	mustContain(t, errOut, "API key:")
-	if strings.Contains(out+errOut, testKey) {
-		t.Error("key echoed")
-	}
+	assertNoKey(t, "key echoed", out+errOut)
 	assertBearer(t, h.only())
 }
 
