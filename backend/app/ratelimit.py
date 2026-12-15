@@ -29,7 +29,19 @@ def too_many_requests(limiter: Limiter, detail: str) -> HTTPException:
 
 async def allow_all(limiter: Limiter, keys: list[str]) -> bool:
     """True only if every bucket in `keys` has room. Stops at the first refusal, so put the
-    narrowest bucket first: a throttled key then does not spend the owner's budget."""
+    narrowest bucket first: a throttled key then does not spend the owner's budget.
+
+    Known and accepted: with `[key:{id}, user:{id}]` an API-key call spends the key bucket
+    first and is then refused by the user bucket, so the key bucket pays for a refused call.
+    Why that is fine:
+    - the key bucket is only spent that way once the owner's bucket is already exhausted, so
+      the caller is over budget anyway;
+    - the cost is bounded to one window (60 s) of extra throttling for that key;
+    - refunding would need a non-atomic peek-then-spend, or a new Lua path in
+      `RedisRateLimiter` that checks all buckets and only then records;
+    - the narrowest-first order still guarantees the reverse: a throttled key never spends
+      the owner's budget.
+    Pinned by tests/test_allow_all.py."""
     for key in keys:
         if not await limiter.allow(key):
             return False

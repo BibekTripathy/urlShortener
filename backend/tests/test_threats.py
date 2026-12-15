@@ -138,7 +138,7 @@ async def test_create_rejects_urlhaus_url_in_any_spelling(tc):
     await seed_urlhaus(tc.app, "http://evil.example/payload.exe")
     for spelling in ("http://evil.example/payload.exe",
                      "HTTP://EVIL.example:80/payload.exe#x",
-                     "http://someone@evil.example./payload.exe"):
+                     "http://evil.example./payload.exe"):
         r = await tc.post(LINKS, json={"url": spelling})
         assert r.status_code == 422, spelling
         assert r.json()["detail"] == (

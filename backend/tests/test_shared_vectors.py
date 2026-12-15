@@ -27,7 +27,7 @@ from app.clicks import ClickEvent, click_event
 from app.domains import request_host
 from app.resolve import redirect_to
 from app.schemas import ALIAS_RE, RESERVED
-from app.service import is_expired
+from app.service import LinkError, is_expired, validate_url
 from app.useragent import parse_ua
 
 TESTDATA = Path(__file__).resolve().parents[2] / "testdata"
@@ -152,3 +152,29 @@ def test_reserved_aliases_match_the_shared_list():
     assert reserved == sorted(reserved)
     assert len(reserved) == len(set(reserved))
     assert RESERVED == set(reserved)
+
+
+# --- target URL vectors: shared with frontend/src/bulk.ts (checked by bulk.test.ts) ---
+
+TARGETS = json.loads((TESTDATA / "target_url_vectors.json").read_text())["vectors"]
+TARGET_MESSAGES = {
+    "userinfo": "url must not contain a username or password",
+    "local": "url must not point to a local or private address",
+    "invalid": "url must be an absolute http(s) URL",
+}
+
+
+def test_target_vectors_cover_every_reason():
+    assert len(TARGETS) >= 40
+    assert {v.get("reason") for v in TARGETS} == {None, *TARGET_MESSAGES}
+
+
+@pytest.mark.parametrize("v", TARGETS, ids=_ids(TARGETS, "url"))
+def test_target_url(v):
+    try:
+        validate_url(v["url"], 2048, "s.bibektripathy.com")
+    except LinkError as e:
+        assert not v["ok"], f"{v['url']} was rejected: {e.detail}"
+        assert (e.status, e.detail) == (422, TARGET_MESSAGES[v["reason"]])
+    else:
+        assert v["ok"], f"{v['url']} should have been rejected"

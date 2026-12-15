@@ -81,13 +81,61 @@ export function rowsFromPaste(text: string): BulkRow[] {
     .map((url, i) => ({ line: i + 1, url, alias: '', days: '' }))
 }
 
-function validateUrl(url: string): string | undefined {
+const USERINFO_ERROR = 'url must not contain a username or password'
+const LOCAL_ERROR = 'url must not point to a local or private address'
+
+/** [network, prefix length] ranges that Python's `ipaddress` calls loopback/private/link-local/
+ *  unspecified (same list as backend/app/service.py, whose answers testdata/target_url_vectors.json
+ *  pins for both sides). */
+const PRIVATE_V4: [number, number][] = [
+  [0x00000000, 8], [0x0a000000, 8], [0x7f000000, 8], [0xa9fe0000, 16], [0xac100000, 12],
+  [0xc0000000, 29], [0xc00000aa, 31], [0xc0000200, 24], [0xc0a80000, 16], [0xc6120000, 15],
+  [0xc6336400, 24], [0xcb007100, 24], [0xf0000000, 4],
+]
+
+function isLocalV4(n: number): boolean {
+  return PRIVATE_V4.some(([net, bits]) => n >>> (32 - bits) === net >>> (32 - bits))
+}
+
+/** `host` is the WHATWG-normalised IPv6 text without brackets (compressed, lower case). */
+function isLocalV6(host: string): boolean {
+  const [head, tail] = host.split('::')
+  const h = head ? head.split(':') : []
+  const t = tail === undefined ? [] : tail ? tail.split(':') : []
+  const groups = (tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t])
+    .map((g) => parseInt(g, 16))
+  if (groups.length !== 8 || groups.some(Number.isNaN)) return true
+  const first = groups[0]!
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    return isLocalV4(groups[6]! * 65536 + groups[7]!) // ::ffff:a.b.c.d is a.b.c.d
+  }
+  if (groups.slice(0, 7).every((g) => g === 0) && groups[7]! <= 1) return true // :: and ::1
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80
+    || (first === 0x2001 && groups[1] === 0xdb8) || first === 0x2002
+    || (first === 0x100 && groups.slice(1, 4).every((g) => g === 0))
+}
+
+/** Same rules as backend `service.validate_url` (the server stays the authority). */
+export function validateUrl(url: string): string | undefined {
   if (!url) return 'URL is required'
+  let u: URL
   try {
-    const u = new URL(url)
+    u = new URL(url)
     if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) throw new Error()
   } catch {
     return 'not an http(s) URL'
+  }
+  // Raw netloc like Python's urlsplit (up to the first / ? #). A backslash is a slash to
+  // browsers, so `paypal.com\@evil.example` shows one host and goes to another.
+  const netloc = /^[^:/?#]+:\/\/([^/?#]*)/.exec(url)?.[1] ?? ''
+  if (u.username || u.password || /[@\\]/.test(netloc)) return USERINFO_ERROR
+  const host = u.hostname.replace(/\.$/, '')
+  if (host === 'localhost' || host.endsWith('.localhost')) return LOCAL_ERROR
+  if (host.startsWith('[')) {
+    if (isLocalV6(host.slice(1, -1))) return LOCAL_ERROR
+  } else if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const [a, b, c, d] = host.split('.').map(Number) as [number, number, number, number]
+    if (isLocalV4(((a * 256 + b) * 256 + c) * 256 + d)) return LOCAL_ERROR
   }
 }
 

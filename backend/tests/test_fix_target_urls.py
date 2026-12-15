@@ -1,0 +1,69 @@
+"""Bug 3: link targets with userinfo (deceptive host) or a local/private host are refused on
+create, bulk create and PATCH. Cases come from testdata/target_url_vectors.json (shared with
+the frontend's Bulk preview)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+LINKS = "/api/v1/links"
+BULK = "/api/v1/links/bulk"
+VECTORS = json.loads(
+    (Path(__file__).resolve().parents[2] / "testdata" / "target_url_vectors.json").read_text()
+)["vectors"]
+MESSAGES = {
+    "userinfo": "url must not contain a username or password",
+    "local": "url must not point to a local or private address",
+    "invalid": "url must be an absolute http(s) URL",
+}
+REJECTED = [v for v in VECTORS if not v["ok"]]
+ALLOWED = [v for v in VECTORS if v["ok"]]
+IDS = [f"{i}-{v['url']}"[:70] for i, v in enumerate(VECTORS)]
+REJECTED_IDS = [f"{i}-{v['url']}"[:70] for i, v in enumerate(REJECTED)]
+
+
+@pytest.mark.parametrize("v", REJECTED, ids=REJECTED_IDS)
+async def test_create_rejects(auth_client, v):
+    r = await auth_client.post(LINKS, json={"url": v["url"]})
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"] == MESSAGES[v["reason"]]
+
+
+@pytest.mark.parametrize("v", ALLOWED, ids=[f"{i}-{v['url']}"[:70] for i, v in enumerate(ALLOWED)])
+async def test_create_allows(auth_client, v):
+    r = await auth_client.post(LINKS, json={"url": v["url"]})
+    assert r.status_code == 201, r.text
+
+
+async def test_bulk_rejects_per_row_and_still_creates_the_rest(auth_client):
+    bad = [v for v in REJECTED]
+    items = [{"url": "https://ok.example/first"}]
+    items += [{"url": v["url"]} for v in bad]
+    items += [{"url": "https://ok.example/last"}]
+    r = await auth_client.post(BULK, json={"items": items})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["created"], body["failed"]) == (2, len(bad))
+    results = body["results"]
+    assert results[0]["ok"] and results[-1]["ok"]
+    for v, res in zip(bad, results[1:-1], strict=True):
+        assert not res["ok"], v
+        assert (res["error"]["status"], res["error"]["detail"]) == (422, MESSAGES[v["reason"]])
+
+
+@pytest.mark.parametrize("v", REJECTED, ids=REJECTED_IDS)
+async def test_patch_rejects_and_leaves_link_unchanged(auth_client, v):
+    code = (await auth_client.post(LINKS, json={"url": "https://before.example/x"})).json()["code"]
+    r = await auth_client.patch(f"{LINKS}/{code}", json={"url": v["url"]})
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"] == MESSAGES[v["reason"]]
+    got = (await auth_client.get(f"{LINKS}/{code}")).json()
+    assert got["url"] == "https://before.example/x"
+
+
+async def test_patch_to_a_public_url_still_works(auth_client):
+    code = (await auth_client.post(LINKS, json={"url": "https://before.example/x"})).json()["code"]
+    r = await auth_client.patch(f"{LINKS}/{code}", json={"url": "https://8.8.8.8/dns"})
+    assert r.status_code == 200, r.text
+    assert r.json()["url"] == "https://8.8.8.8/dns"
