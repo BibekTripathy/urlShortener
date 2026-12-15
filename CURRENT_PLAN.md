@@ -1,4 +1,4 @@
-# urlShortener — current plan (as of 2026-12-10)
+# urlShortener — current plan (as of 2026-12-15)
 
 ## Where things stand
 
@@ -7,6 +7,7 @@
 - **`main`:** the production branch, tagged `v0.2.3`. It replaces the v0.1 prototype that it held before.
 - **M8:** merged into `dev` and live. Open: the manual checks in CHECKLIST.
 - **Privacy notice:** ships in v0.2.3: the `/app/privacy` page, its links and the docs (see CHECKLIST, "Privacy notice (v0.2.3)").
+- **Dedup cleanup (no behaviour change), on `dev`:** a refactor series (`c46281e..beeba55`) that removes duplicated helpers in the backend, frontend, redirector and CLI, moves the link and domain routes to `routes_links.py`, and adds shared vectors for short codes and cache keys. Tests: backend 1116 passed (2 skipped), frontend 214, redirector 52, CLI 53. See CHECKLIST, "Dedup cleanup (no behaviour change)", and the skipped items below.
 
 **Deploys.** Two Vercel projects, both linked to `BibekTripathy/urlShortener` and using the same `vercel.json`: `urlshortener` (production) builds only `main` and serves `s.bibektripathy.com`; `urlshortener-dev` (dev website, created 2026-12-10) builds `dev` and serves `shrtdev.bibektripathy.com`. The release flow: bump the version on `dev`, fast-forward `main` to `dev`, then tag `vX.Y.Z` on `main`. The production branch of `urlshortener` is `main`, already set: a push to `main` built and went live automatically. See README, [Two projects: production and dev](README.md#two-projects-production-and-dev).
 
@@ -246,3 +247,19 @@ BF4: checklist clean-up.
 ## Resend delivery hardening (follow-up to M8)
 
 A follow-up to M8, live in production with M8 (v0.2.1, 2026-12-10). In `backend/app/email.py`: up to 3 attempts per email with backoff on transient errors (network, timeouts, 429 rate limit, 409 concurrent, 5xx), `retry-after` honoured and capped at 5 s, one `Idempotency-Key` per email reused across retries, and non-retryable errors (quota 429s, 400/401/403/404/405/422, 409 invalid) failing fast. One WARNING per retry on `shrt.email`. Documented in README `### Email (A)` and CHECKLIST `## Resend delivery hardening`. Manual check after promotion: one reset email from production, confirmed in the Resend log.
+
+---
+
+## Dedup cleanup (no behaviour change)
+
+Done on `dev` (`c46281e..beeba55`). Items and IDs are in CHECKLIST, "Dedup cleanup (no behaviour change)". Skipped on purpose, do not redo (reasons in CHECKLIST):
+
+- Backend: B6, B8, B13, B15, B17.
+- Frontend: F2, F4, F9.
+- Redirector: G1, G4.
+- CLI: C3, C9, C10.
+- Not covered by the shared vectors: the nginx request-ID pattern (low).
+
+## Open bugs
+
+- **B14 (open, do not fix): the short URL is built two ways.** `routes_links.short_url` (formerly `main.short_url`) returns `base_url.rstrip('/') + "/" + code` for the primary host, so a path in `BASE_URL` is kept, and it uses the `BASE_URL` scheme for custom domains (http in local dev). `moderation.short_url_for` (`backend/app/moderation.py`) returns `scheme://host/code`, which drops a `BASE_URL` path, and always uses https for custom domains. Public output can therefore differ, for example admin reports and emails versus API responses, when `BASE_URL` has a path or in local http dev.

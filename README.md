@@ -189,7 +189,7 @@ browser ──► nginx (web)
 
 - **Routing:** nginx sends every `/[A-Za-z0-9_-]{3,32}` path to the Go redirector as a short code (Vercel: straight to the API); exact locations keep `/healthz`, `/metrics`, `/docs`, `/redoc` and `/openapi.json` on the API (`metrics` is a reserved alias like `docs`; nginx also forwards a valid client `X-Request-ID`, else its own `$request_id`, to the API and the redirector). nginx sets `X-Forwarded-For` to the TCP peer (`$remote_addr`), never appending a client-supplied value, so clients can't choose the IP the per-IP rate limits see; the redirector appends its own peer and the API (uvicorn) takes the leftmost entry. All frontend pages live under `/app/*` (client-side routing with `react-router` v7; `/app` redirects to `/app/dashboard`, `/` is the landing page, unknown pages show a "not found" page; see [Using the app](#using-the-app)). nginx matches `location = /app` and `location ^~ /app/` (not a bare `^~ /app`, which would also catch codes like `/apple`) and serves `index.html` with `Cache-Control: no-cache`. The alias `app` is therefore reserved (case-insensitive), like `api` and `docs`.
 
-- **Backend** (`backend/`): Python (3.14 in the Docker image; `requires-python >=3.13`), FastAPI, SQLAlchemy 2 async, Alembic, Postgres / SQLite, Redis / in-memory LRU cache.
+- **Backend** (`backend/`): Python (3.14 in the Docker image; `requires-python >=3.13`), FastAPI, SQLAlchemy 2 async, Alembic, Postgres / SQLite, Redis / in-memory LRU cache. `backend/app/main.py` wires the routers together; the link and domain routes are in `routes_links.py`, and auth, account, keys, reports and admin each have their own `routes_*.py` module.
 - **Frontend** (`frontend/`): Vite, React 19, TypeScript, plain CSS with its own colour tokens for a light and a dark theme (`frontend/src/index.css`). A System / Light / Dark switch picks the theme; the choice is stored in `localStorage` (see [Using the app](#using-the-app)).
 - **Go redirector** (`redirector/`): the Docker-only fast path described under [Performance](#performance) and [Go redirector](#go-redirector).
 - **Go CLI** (`cli/`): [`shrt`](#command-line-tool-c).
@@ -348,6 +348,10 @@ entry stays. The one visit already in flight may still get the old answer, as if
 arrived a moment earlier. Deleting a custom domain still drops its keys by prefix, so in that
 rare race one former link can live on until the TTL; it is the owner's own target, and on
 Vercel the domain is detached anyway.
+
+In code, every write after a change goes through `resolve.cache_link` (a `set`); a cache miss fills
+the key with an `add` in `resolve.py`'s lookup. Two places delete keys instead: the threat rescan, only when its own
+write fails, and deleting a custom domain, which drops its keys by prefix.
 
 ### Bulk creation and CSV export
 
@@ -1527,7 +1531,9 @@ does not run the linters (CI does). Run one suite on its own:
 Backend tests use a temporary SQLite database and fakeredis; the Redis rate-limiter tests need
 `lupa` (a dev dependency) so fakeredis can run Lua. `testdata/` holds JSON vectors shared between
 languages: `redirect_vectors.json`, `request_id_vectors.json` and `useragent_vectors.json` are read
-by both the Python tests and the Go redirector tests, so the two implementations cannot drift apart. `reserved_aliases.json` is shared by the Python tests and the frontend (vitest) tests, so the reserved-alias lists in the backend and the Bulk page cannot drift apart either.
+by both the Python tests and the Go redirector tests, so the two implementations cannot drift apart.
+`redirect_vectors.json` also holds `short_codes` (the short-code shape, `[A-Za-z0-9_-]{3,32}`, ASCII only)
+and `redis_keys` (the link cache key `l2:<host>:<code>` and the click-buffer key names). `reserved_aliases.json` is shared by the Python tests and the frontend (vitest) tests, so the reserved-alias lists in the backend and the Bulk page cannot drift apart either.
 
 ### Lint and format
 

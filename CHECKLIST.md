@@ -77,7 +77,7 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] Password hash/verify with Argon2 in a thread; length 8–128
 - [x] JWT encode/decode (HS256, `sub`, `exp`)
 - [x] Cookie helper: `shrt_session`, httpOnly, SameSite=Lax, Path=/, Secure per config
-- [x] `current_user` dependency (`backend/app/main.py`; no separate `optional_user` exists)
+- [x] `current_user` dependency (now `require_user` / `RequireUser` in `backend/app/access.py`; no separate `optional_user` exists)
 - [x] CSRF check: cookie-auth mutating requests need `X-Requested-With: XMLHttpRequest` else 403
 
 **Endpoints**
@@ -451,3 +451,71 @@ If a test fails: log it in `results/DEVLOG.md` (test, error, root cause) **befor
 - [x] `main` fast-forwarded to `bbe3765`
 - [x] tag `v0.2.3` pushed (annotated, by BibekTripathy, on `bbe3765`, the commit production runs)
 - [x] production deployed from `main` and verified (`dpl_B3diXSrUWgccRXDueBXp3u7pEXE9`, `bbe3765`: `/healthz` 200, `/app/privacy` serves the privacy bundle `index-BHQb9msT.js`, unknown code 404, no runtime errors; rollback target is the v0.2.2 deployment `dpl_GkfXUeqbgRrE4guWJfQz6QgS94gq`)
+
+---
+
+## Dedup cleanup (no behaviour change)
+
+Merged to `dev` as a refactor series (`c46281e..beeba55`). Every item is a refactor or a test helper; no API, UI or CLI behaviour changed. Tests after the series: backend 1116 passed (2 skipped), frontend 214, redirector 52, CLI 53; ruff, oxlint, build and go vet clean. No test failed, so no DEVLOG entry.
+
+**Backend**
+- [x] Link and domain routes moved from `main.py` to `routes_links.py`, mounted right after `GET /healthz` with the same route order (S1)
+- [x] `AppContext` gains `scheme` and `cname_target` (S1)
+- [x] Every link cache write goes through `resolve.cache_link` (B1)
+- [x] `service.is_expired` uses `models.as_utc` (B2)
+- [x] `ratelimit.charge_all` (every bucket charged, no short-circuit) for auth and account MFA limits; `allow_all` unchanged (B3)
+- [x] One rate-limit guard for the link routes (B4)
+- [x] `account_emails.send_verification` for register and resend (B5)
+- [x] `crypto.sha256_hex` behind `apikeys.hash_key` and `tokens.hash_token` (B7)
+- [x] Unused constants removed: models `TOKEN_KINDS`, `REPORT_CATEGORIES`, `REPORT_STATUSES`; schemas `REPORT_CATEGORIES` (B9)
+- [x] Moderation uses `crypto.REPORT_IP_PURPOSE` (B10)
+- [x] Dead re-exports dropped from `main.py` (B11)
+- [x] `ClickBuffer.pending_many` (one Redis HMGET): one read per link-list page and per 200 CSV rows (B16)
+
+**Frontend**
+- [x] `ConfirmDialog` for the delete-link and revoke-key dialogs; `Modal` moved to `components/Modal.tsx` (F1)
+- [x] `linkLimits.ts` shared by the create and edit forms (F3)
+- [x] `errorText.ts` for the shared error fallback (F5)
+- [x] One `json()` helper for JSON request bodies (F6)
+- [x] `useDomainChoices` hook for the domain picker (F7)
+- [x] `getQr` shares `request()`'s fetch and error path (F8)
+- [x] `shortHost()` in `links.ts` for scheme stripping (F10)
+- [x] Unused CSS rules removed (F11)
+- [x] Exports that nothing imports dropped (F12)
+
+**Redirector (Go)**
+- [x] `warnThrottled` helper for throttled warnings (G2)
+- [x] Fixture's API-proxy setup shared by the tests (G3)
+
+**CLI (Go)**
+- [x] `a.api` and `linkPath` for authenticated link requests (C1)
+- [x] `decodeBody` for response decoding (C2)
+- [x] `readPasswordStdin` shared by create and edit (C4)
+- [x] `addDomainFlag` and one `linkFlags` reset (C5)
+- [x] `newTable` helper for tabwriter setup (C6)
+- [x] `io.Discard` used (C7)
+- [x] `Config` reused instead of the `resolved` struct (C8)
+
+**Tests and vectors**
+- [x] Shared vectors for short codes, link cache keys and click-buffer keys, run by the Go and Python tests (V1)
+- [x] `h.login` helper (T1)
+- [x] `assertNoKey` helper (T2)
+- [x] `h.readConfig` helper (T3)
+- [x] `strconv.Itoa` in the data tests (T4)
+- [x] Data race fixed in `cli/data_test.go`: unlocked `h.reqs` reads use the locked accessors (T5)
+
+**Skipped on purpose (do not redo)**
+- B6: `_send_reset` vs `email._send_quietly`, because the log line would change
+- B8: owner-check helpers, because they raise different exception types
+- B13: `utcnow` wrapper
+- B15: validators
+- B17: bulk refresh N+1, not measured
+- F2: `useLoad` hook
+- F4: per-page auth gate, deliberate
+- F9: date formatters, because invalid dates format differently
+- G1: mirror functions on the hot path
+- G4
+- C3: output switch
+- C9: `maskKey` output differs (`shrt_abcdef01_***` vs the login message `shrt_abcdef01***`)
+- C10: help text is pinned by a test
+- Not covered by the vectors: the nginx request-ID pattern (low)
