@@ -102,6 +102,7 @@ class Batch:
 class ClickBuffer(Protocol):
     async def record(self, event: ClickEvent) -> None: ...
     async def pending(self, link_id: int) -> int: ...
+    async def pending_many(self, link_ids: list[int]) -> dict[int, int]: ...
     async def drain(self) -> Batch: ...
 
 
@@ -117,6 +118,10 @@ class MemoryClickBuffer:
 
     async def pending(self, link_id: int) -> int:
         return self._c[link_id]
+
+    async def pending_many(self, link_ids: list[int]) -> dict[int, int]:
+        # Counter[k] on a missing key returns 0 without inserting it.
+        return {i: self._c[i] for i in link_ids}
 
     async def drain(self) -> Batch:
         batch = Batch(self._events, dict(self._c))
@@ -141,6 +146,13 @@ class RedisClickBuffer:
 
     async def pending(self, link_id: int) -> int:
         return int(await self._r.hget(PENDING, str(link_id)) or 0)
+
+    async def pending_many(self, link_ids: list[int]) -> dict[int, int]:
+        """One HMGET for the whole page instead of one HGET per link."""
+        if not link_ids:
+            return {}
+        values = await self._r.hmget(PENDING, [str(i) for i in link_ids])
+        return {i: int(v or 0) for i, v in zip(link_ids, values, strict=True)}
 
     async def drain(self) -> Batch:
         async with self._r.pipeline(transaction=True) as p:

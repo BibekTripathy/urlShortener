@@ -413,17 +413,26 @@ def create_app(
             yield flush_buf()
             # Own session: the request's session may be closed while the body streams.
             async with db.sessionmaker() as s:
-                n = 0
+                chunk: list[Link] = []
+
+                async def write_chunk() -> None:
+                    # One pending read per chunk (a flush), not one per link.
+                    pending = await clicks.pending_many([link.id for link in chunk])
+                    for link in chunk:
+                        out = to_out(link, pending[link.id])
+                        writer.writerow([
+                            csv_safe(out.short_url), csv_safe(out.code), csv_safe(out.domain),
+                            csv_safe(out.url), out.clicks, csv_safe(as_utc(out.created_at)),
+                            csv_safe(as_utc(out.expires_at)),
+                        ])
+                    chunk.clear()
+
                 async for link in service.iter_links(s, user_id):
-                    out = to_out(link, await clicks.pending(link.id))
-                    writer.writerow([
-                        csv_safe(out.short_url), csv_safe(out.code), csv_safe(out.domain),
-                        csv_safe(out.url), out.clicks, csv_safe(as_utc(out.created_at)),
-                        csv_safe(as_utc(out.expires_at)),
-                    ])
-                    n += 1
-                    if n % 200 == 0:
+                    chunk.append(link)
+                    if len(chunk) == 200:
+                        await write_chunk()
                         yield flush_buf()
+                await write_chunk()
             yield flush_buf()
 
         return StreamingResponse(
@@ -443,7 +452,8 @@ def create_app(
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> LinkList:
         links, total = await service.list_links(s, principal.user.id, limit, offset)
-        items = [to_out(link, await clicks.pending(link.id)) for link in links]
+        pending = await clicks.pending_many([link.id for link in links])
+        items = [to_out(link, pending[link.id]) for link in links]
         return LinkList(items=items, total=total)
 
     async def check_url(s: AsyncSession, url: str) -> None:
