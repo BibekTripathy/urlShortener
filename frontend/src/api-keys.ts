@@ -1,5 +1,5 @@
 // API keys (M8 B): cookie-session CRUD under /api/v1/keys. A key itself can never call these.
-import { request } from './api'
+import { json, request } from './api'
 
 export const API_KEY_SCOPES = ['links:read', 'links:write', 'stats:read'] as const
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number]
@@ -46,7 +46,7 @@ export const MAX_ACTIVE_KEYS = 25
 export const listApiKeys = () => request<ApiKey[]>('/api/v1/keys')
 
 export const createApiKey = (input: CreateApiKeyInput) =>
-  request<CreatedApiKey>('/api/v1/keys', { method: 'POST', body: JSON.stringify(input) })
+  json<CreatedApiKey>('POST', '/api/v1/keys', input)
 
 export const revokeApiKey = (id: number) =>
   request<null>(`/api/v1/keys/${id}`, { method: 'DELETE' })

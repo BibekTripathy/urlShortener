@@ -1,5 +1,5 @@
 // Abuse reports: the public report call and the admin moderation queue (M8 D).
-import { request } from './api'
+import { json, request } from './api'
 
 export const REPORT_CATEGORIES = ['phishing', 'malware', 'spam', 'illegal', 'other'] as const
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number]
@@ -17,9 +17,7 @@ export interface ReportInput {
 
 /** Always resolves for a well-formed report (the server answers 202 whatever it did with it). */
 export const submitReport = (input: ReportInput) =>
-  request<Record<string, never>>('/api/v1/reports', {
-    method: 'POST', body: JSON.stringify(input), redirectOn401: false,
-  })
+  json<Record<string, never>>('POST', '/api/v1/reports', input, { redirectOn401: false })
 
 export interface ReportGroup {
   host: string
@@ -79,14 +77,12 @@ export const getReportDetail = (host: string, code: string) =>
   request<ReportDetail>(`/api/v1/admin/reports/${encodeURIComponent(host)}/${encodeURIComponent(code)}`)
 
 export const dismissReports = (host: string, code: string) =>
-  request<{ updated: number }>('/api/v1/admin/reports/dismiss', {
-    method: 'POST', body: JSON.stringify({ host, code }),
-  })
+  json<{ updated: number }>('POST', '/api/v1/admin/reports/dismiss', { host, code })
 
 export const disableLink = (linkId: number, reason: string) =>
-  request<{ link_id: number; disabled_at: string }>(`/api/v1/admin/links/${linkId}/disable`, {
-    method: 'POST', body: JSON.stringify({ reason }),
-  })
+  json<{ link_id: number; disabled_at: string }>(
+    'POST', `/api/v1/admin/links/${linkId}/disable`, { reason },
+  )
 
 export const enableLink = (linkId: number) =>
   request<{ link_id: number }>(`/api/v1/admin/links/${linkId}/enable`, { method: 'POST' })
