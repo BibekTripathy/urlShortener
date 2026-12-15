@@ -104,6 +104,15 @@ type redirectVectors struct {
 		ReferrerHost *string `json:"referrer_host"`
 		Source       *string
 	}
+	ShortCodes []struct {
+		Code  string
+		Valid bool
+	} `json:"short_codes"`
+	RedisKeys struct {
+		LinkKeys []struct{ Host, Code, Key string } `json:"link_keys"`
+		Events   string                             `json:"click_events"`
+		Pending  string                             `json:"click_pending"`
+	} `json:"redis_keys"`
 	PythonWhitespace []rune `json:"python_whitespace"`
 }
 
@@ -111,6 +120,33 @@ func loadRedirectVectors(t *testing.T) redirectVectors {
 	var v redirectVectors
 	loadVectors(t, "redirect_vectors.json", &v)
 	return v
+}
+
+func TestShortCodeVectors(t *testing.T) {
+	v := loadRedirectVectors(t)
+	if len(v.ShortCodes) < 20 {
+		t.Fatalf("only %d short code vectors loaded", len(v.ShortCodes))
+	}
+	for _, c := range v.ShortCodes {
+		if got := isShortCode(c.Code); got != c.Valid {
+			t.Errorf("isShortCode(%q) = %v, want %v", c.Code, got, c.Valid)
+		}
+	}
+}
+
+func TestRedisKeyVectors(t *testing.T) {
+	v := loadRedirectVectors(t).RedisKeys
+	if len(v.LinkKeys) < 2 || v.Events == "" || v.Pending == "" {
+		t.Fatalf("redis key vectors not loaded: %+v", v)
+	}
+	for _, k := range v.LinkKeys {
+		if got := cacheKey(k.Host, k.Code); got != k.Key {
+			t.Errorf("cacheKey(%q, %q) = %q, want %q", k.Host, k.Code, got, k.Key)
+		}
+	}
+	if clickEventsKey != v.Events || clickPendingKey != v.Pending {
+		t.Errorf("click keys = %q, %q; want %q, %q", clickEventsKey, clickPendingKey, v.Events, v.Pending)
+	}
 }
 
 func TestHostVectors(t *testing.T) {
