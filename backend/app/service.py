@@ -103,6 +103,26 @@ def _is_local_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return False
 
 
+def _ignorable(c: str) -> bool:
+    """Code points UTS46 (browsers, Node) deletes from a host: all format characters (Cf, which
+    includes U+00AD, U+200B-200D, U+2060-2064, U+FEFF, U+1BCA0-1BCA3), the combining grapheme
+    joiner and the Mongolian/variation selectors (Mn, so not Cf), and the old RFC 3454 B.1."""
+    return (unicodedata.category(c) == "Cf" or stringprep.in_table_b1(c) or c == "\u034f"
+            or "\u180b" <= c <= "\u180f" or "\ufe00" <= c <= "\ufe0f"
+            or "\U000e0100" <= c <= "\U000e01ef")
+
+
+def _map_host(hostname: str) -> str:
+    """The host as a browser sees it (no DNS): percent-decoded, ignorable code points deleted
+    (`local\u00adhost` is localhost), NFKC + casefold, ideographic dots as dots, no trailing dot.
+    Only used for checks; the stored URL is never rewritten."""
+    host = "".join(c for c in unquote(hostname) if not _ignorable(c))
+    host = unicodedata.normalize("NFKC", host).casefold()
+    for dot in "\u3002\uff0e\uff61":
+        host = host.replace(dot, ".")
+    return host.rstrip(".")
+
+
 def _check_target_host(raw_netloc: str, hostname: str) -> None:
     """Reject deceptive (userinfo) and local/private link targets; no DNS lookups."""
     # `\` is treated as `/` by browsers for http(s), so `https://paypal.com\@evil.example`
@@ -111,13 +131,7 @@ def _check_target_host(raw_netloc: str, hostname: str) -> None:
         raise LinkError(422, "url must not contain a username or password")
     if "\\" in raw_netloc:
         raise LinkError(422, "url must be an absolute http(s) URL")
-    # Browsers (UTS46) delete "mapped to nothing" code points (soft hyphen, zero-width space,
-    # variation selectors, ...) before looking at the host, so `local\u00adhost` is localhost.
-    host = "".join(c for c in unquote(hostname) if not stringprep.in_table_b1(c))
-    host = unicodedata.normalize("NFKC", host).casefold()
-    for dot in "\u3002\uff0e\uff61":
-        host = host.replace(dot, ".")
-    host = host.rstrip(".")
+    host = _map_host(hostname)
     local = LinkError(422, "url must not point to a local or private address")
     if host == "localhost" or host.endswith(".localhost"):
         raise local
@@ -142,12 +156,20 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
     try:  # urlsplit and .hostname raise ValueError for malformed brackets (`http://[::1`)
         parts = urlsplit(url)
         hostname, username, password = parts.hostname, parts.username, parts.password
+        _ = parts.port  # ValueError for a non-numeric or out-of-range port; browsers refuse those
     except ValueError:
         raise LinkError(422, "url must be an absolute http(s) URL") from None
     if parts.scheme not in ("http", "https") or not hostname:
         raise LinkError(422, "url must be an absolute http(s) URL")
+    if "[" in parts.netloc:  # a bracketed host must be a plain IPv6 literal (no IPvFuture, no zone)
+        try:
+            if "%" in hostname:
+                raise ValueError
+            ipaddress.IPv6Address(hostname)
+        except ValueError:
+            raise LinkError(422, "url must be an absolute http(s) URL") from None
     hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
-    if hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
+    if _map_host(hostname) in {h.lower().rstrip(".") for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
     if username is not None or password is not None:
         raise LinkError(422, "url must not contain a username or password")

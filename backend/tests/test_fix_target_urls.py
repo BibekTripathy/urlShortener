@@ -68,3 +68,41 @@ async def test_patch_to_a_public_url_still_works(auth_client):
     r = await auth_client.patch(f"{LINKS}/{code}", json={"url": "https://8.8.8.8/dns"})
     assert r.status_code == 200, r.text
     assert r.json()["url"] == "https://8.8.8.8/dns"
+
+
+# The service's own host (the test app's BASE_URL is http://sho.rt) in spellings a browser maps
+# back to it: shortening these would be a redirect loop.
+OWN_HOST_SPELLINGS = [
+    "http://sho­.rt/x",
+    "http://sho。rt/x",
+    "http://sho．rt/x",
+    "http://sho.rt⁤/x",
+    "http://sho󠄀.rt/x",
+    "http://sh%6f.rt/x",
+    "http://SHO.RT./x",
+    "http://ｓｈｏ.ｒｔ/x",
+]
+LOOP_MESSAGE = "cannot shorten links to this service"
+
+
+@pytest.mark.parametrize("url", OWN_HOST_SPELLINGS)
+async def test_own_host_spellings_are_a_loop_on_create(auth_client, url):
+    r = await auth_client.post(LINKS, json={"url": url})
+    assert (r.status_code, r.json()["detail"]) == (422, LOOP_MESSAGE)
+
+
+async def test_own_host_spellings_are_a_loop_in_bulk_and_patch(auth_client):
+    r = await auth_client.post(BULK, json={"items": [{"url": u} for u in OWN_HOST_SPELLINGS]})
+    assert r.status_code == 200, r.text
+    assert r.json()["failed"] == len(OWN_HOST_SPELLINGS)
+    assert {x["error"]["detail"] for x in r.json()["results"]} == {LOOP_MESSAGE}
+    code = (await auth_client.post(LINKS, json={"url": "https://before.example/x"})).json()["code"]
+    for url in OWN_HOST_SPELLINGS:
+        r = await auth_client.patch(f"{LINKS}/{code}", json={"url": url})
+        assert (r.status_code, r.json()["detail"]) == (422, LOOP_MESSAGE), url
+    assert (await auth_client.get(f"{LINKS}/{code}")).json()["url"] == "https://before.example/x"
+
+
+async def test_hosts_that_only_contain_the_own_host_are_fine(auth_client):
+    for url in ("https://sho.rt.example.com/x", "https://xsho.rt/x", "https://sho.rtx/x"):
+        assert (await auth_client.post(LINKS, json={"url": url})).status_code == 201, url
