@@ -17,7 +17,7 @@ from .access import RequireUser, set_session_cookie
 from .config import RESET_TOKEN_TTL_SECONDS, VERIFY_TOKEN_TTL_SECONDS
 from .context import AppContext, Ctx, Session
 from .models import RecoveryCode, User
-from .ratelimit import too_many_requests
+from .ratelimit import charge_all
 from .schemas import (
     ChangePasswordIn,
     ForgotPasswordIn,
@@ -35,14 +35,6 @@ router = APIRouter(prefix="/api/v1/auth", tags=["account"])
 log = logging.getLogger("shrt.account")
 
 BAD_LINK = "invalid or expired link"
-TOO_MANY = "too many attempts, try again later"
-
-
-async def _charge(limiter, *keys: str) -> None:
-    """Charge every bucket (no short-circuit) so neither can be probed on its own."""
-    results = [await limiter.allow(k) for k in keys]
-    if not all(results):
-        raise too_many_requests(limiter, TOO_MANY)
 
 
 # --- email verification --------------------------------------------------------------------
@@ -68,7 +60,7 @@ async def resend_verification(
     background: BackgroundTasks,
 ) -> dict:
     user = principal.user
-    await _charge(
+    await charge_all(
         ctx.email_limiter, f"resend:user:{user.id}", f"resend:ip:{ctx.client_ip(request)}"
     )
     if user.email_verified_at is None:  # already verified: same 202, nothing to send
@@ -101,7 +93,7 @@ async def _send_reset(ctx: AppContext, address: str) -> None:
 async def forgot_password(
     body: ForgotPasswordIn, request: Request, ctx: Ctx, background: BackgroundTasks
 ) -> dict:
-    await _charge(
+    await charge_all(
         ctx.email_limiter, f"forgot:ip:{ctx.client_ip(request)}", f"forgot:email:{body.email}"
     )
     background.add_task(_send_reset, ctx, body.email)
@@ -139,7 +131,7 @@ async def change_password(
     background: BackgroundTasks,
 ) -> UserOut:
     user = principal.user
-    await _charge(ctx.auth_limiter, f"pwchange:user:{user.id}")
+    await charge_all(ctx.auth_limiter, f"pwchange:user:{user.id}")
     if not await auth.verify_password(user.password_hash, body.current_password):
         # 403, not 401: the SPA treats any 401 as "session expired" and logs out.
         raise HTTPException(403, "current password is incorrect")
@@ -176,7 +168,7 @@ async def totp_enable(
     background: BackgroundTasks,
 ) -> TotpEnableOut:
     user = principal.user
-    await _charge(ctx.auth_limiter, f"mfa:user:{user.id}", f"mfa:ip:{ctx.client_ip(request)}")
+    await charge_all(ctx.auth_limiter, f"mfa:user:{user.id}", f"mfa:ip:{ctx.client_ip(request)}")
     if user.totp_enabled_at is not None:
         raise HTTPException(409, "two-factor authentication is already enabled")
     secret = totp.stored_secret(ctx.settings, user)
@@ -205,7 +197,7 @@ async def totp_disable(
 ) -> Response:
     """Needs the password AND a current code: a stolen session alone cannot remove 2FA."""
     user = principal.user
-    await _charge(ctx.auth_limiter, f"mfa:user:{user.id}", f"mfa:ip:{ctx.client_ip(request)}")
+    await charge_all(ctx.auth_limiter, f"mfa:user:{user.id}", f"mfa:ip:{ctx.client_ip(request)}")
     if user.totp_enabled_at is None:
         raise HTTPException(409, "two-factor authentication is not enabled")
     if not await auth.verify_password(user.password_hash, body.password):

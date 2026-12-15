@@ -12,7 +12,7 @@ from .access import RequireUser, clear_session_cookie, set_session_cookie
 from .config import VERIFY_TOKEN_TTL_SECONDS
 from .context import Ctx, Session
 from .models import User, as_utc
-from .ratelimit import too_many_requests
+from .ratelimit import charge_all, too_many_requests
 from .schemas import (
     LoginIn,
     MeOut,
@@ -29,10 +29,9 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 async def check_auth_rate(ctx: Ctx, endpoint: str, request: Request, email: str) -> None:
     # Both buckets are always charged, so neither can be probed independently.
-    by_ip = await ctx.auth_limiter.allow(f"{endpoint}:ip:{ctx.client_ip(request)}")
-    by_email = await ctx.auth_limiter.allow(f"{endpoint}:email:{email}")
-    if not (by_ip and by_email):
-        raise too_many_requests(ctx.auth_limiter, "too many attempts, try again later")
+    await charge_all(
+        ctx.auth_limiter, f"{endpoint}:ip:{ctx.client_ip(request)}", f"{endpoint}:email:{email}"
+    )
 
 
 @router.post("/register", status_code=201, response_model=UserOut)
