@@ -81,9 +81,7 @@ func (s *redirector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if err := recordClick(ctx, s.rdb, newClickEvent(*link.ID, r, now)); err != nil {
 		// Losing one analytics event is better than failing (or delaying) a redirect.
-		if n, ok := s.writeErrors.allow(now); ok {
-			s.log.Warn("click write failed; redirect served anyway", "err", err, "link_id", *link.ID, "suppressed", n, "request_id", rid)
-		}
+		s.warnThrottled(s.writeErrors, now, "click write failed; redirect served anyway", err, rid, "link_id", *link.ID)
 	}
 
 	// Same response as Python's resolve.redirect_to: 302, Location quoted like Starlette,
@@ -95,6 +93,17 @@ func (s *redirector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// about the link, only that a cache hit was served by Go.
 	h.Set("X-Served-By", "redirector")
 	w.WriteHeader(http.StatusFound) // empty body, Content-Length: 0, like Starlette
+}
+
+// warnThrottled logs a rate-limited warning: err, then any extra attrs, then how many
+// occurrences were suppressed since the last line, then the request ID.
+func (s *redirector) warnThrottled(t *throttle, now time.Time, msg string, err error, rid string, extra ...any) {
+	n, ok := t.allow(now)
+	if !ok {
+		return
+	}
+	attrs := append([]any{"err", err}, extra...)
+	s.log.Warn(msg, append(attrs, "suppressed", n, "request_id", rid)...)
 }
 
 // lookup returns the cached entry when this request may take the fast path.
@@ -117,9 +126,7 @@ func (s *redirector) lookup(r *http.Request) (cachedLink, bool) {
 	raw, err := s.rdb.Get(ctx, cacheKey(host, code)).Bytes()
 	if err != nil {
 		if !errors.Is(err, redis.Nil) { // redis.Nil is a plain cache miss
-			if n, ok := s.readErrors.allow(s.now()); ok {
-				s.log.Warn("redis read failed; proxying to the API", "err", err, "suppressed", n, "request_id", r.Header.Get(requestIDHeader))
-			}
+			s.warnThrottled(s.readErrors, s.now(), "redis read failed; proxying to the API", err, r.Header.Get(requestIDHeader))
 		}
 		return cachedLink{}, false
 	}
