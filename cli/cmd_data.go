@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,13 +45,9 @@ func runStats(a *app, fs *flag.FlagSet, args []string) error {
 	default:
 		return usageErrorf("--days must be 7, 30 or 90")
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
 	q := domainQuery(lf.domain)
 	q.Set("days", lf.days)
-	raw, err := a.newClient(r).Do("GET", "/api/v1/links/"+url.PathEscape(pos[0])+"/stats", q, nil)
+	raw, err := a.api("GET", linkPath(pos[0], "/stats"), q, nil)
 	if err != nil {
 		return err
 	}
@@ -125,16 +120,12 @@ func runQR(a *app, fs *flag.FlagSet, args []string) error {
 	if lf.size != 0 && (lf.size < 64 || lf.size > 2048) {
 		return usageErrorf("--size must be between 64 and 2048")
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
 	q := domainQuery(lf.domain)
 	q.Set("format", format)
 	if lf.size != 0 {
 		q.Set("size", strconv.Itoa(lf.size))
 	}
-	raw, err := a.newClient(r).Do("GET", "/api/v1/links/"+url.PathEscape(pos[0])+"/qr", q, nil)
+	raw, err := a.api("GET", linkPath(pos[0], "/qr"), q, nil)
 	if err != nil {
 		return err
 	}

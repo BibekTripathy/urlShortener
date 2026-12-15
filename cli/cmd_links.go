@@ -111,11 +111,7 @@ func runCreate(a *app, fs *flag.FlagSet, args []string) error {
 		}
 		body["password"] = pw
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
-	raw, err := a.newClient(r).Do("POST", "/api/v1/links", nil, body)
+	raw, err := a.api("POST", "/api/v1/links", nil, body)
 	if err != nil {
 		return err
 	}
@@ -145,12 +141,8 @@ func runList(a *app, fs *flag.FlagSet, args []string) error {
 	if err := nonNegative("offset", lf.offset); err != nil {
 		return err
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
 	q := url.Values{"limit": {strconv.Itoa(lf.limit)}, "offset": {strconv.Itoa(lf.offset)}}
-	raw, err := a.newClient(r).Do("GET", "/api/v1/links", q, nil)
+	raw, err := a.api("GET", "/api/v1/links", q, nil)
 	if err != nil {
 		return err
 	}
@@ -175,11 +167,7 @@ func runInfo(a *app, fs *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
-	raw, err := a.newClient(r).Do("GET", "/api/v1/links/"+url.PathEscape(pos[0]), domainQuery(lf.domain), nil)
+	raw, err := a.api("GET", linkPath(pos[0], ""), domainQuery(lf.domain), nil)
 	if err != nil {
 		return err
 	}
@@ -243,11 +231,7 @@ func runEdit(a *app, fs *flag.FlagSet, args []string) error {
 	if len(body) == 0 {
 		return usageErrorf("nothing to change: pass at least one of --url, --expires-at, --no-expiry, --max-clicks, --no-max-clicks, --password-stdin, --remove-password")
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
-	raw, err := a.newClient(r).Do("PATCH", "/api/v1/links/"+url.PathEscape(pos[0]), domainQuery(lf.domain), body)
+	raw, err := a.api("PATCH", linkPath(pos[0], ""), domainQuery(lf.domain), body)
 	if err != nil {
 		return err
 	}
@@ -259,11 +243,7 @@ func runDelete(a *app, fs *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := a.requireAuth()
-	if err != nil {
-		return err
-	}
-	if _, err := a.newClient(r).Do("DELETE", "/api/v1/links/"+url.PathEscape(pos[0]), domainQuery(lf.domain), nil); err != nil {
+	if _, err := a.api("DELETE", linkPath(pos[0], ""), domainQuery(lf.domain), nil); err != nil {
 		return err
 	}
 	if a.json {
