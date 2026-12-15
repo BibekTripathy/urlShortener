@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
 import type { Link } from '../api'
-import { linkKey, statsPath } from '../links'
+import { linkKey, shortHost, statsPath } from '../links'
 import { AccessBadges } from './AccessBadges'
 import { CopyButton } from './CopyButton'
 import { FlagBadge } from './FlagBadge'
@@ -41,7 +41,7 @@ export function LinkList({
                   <td>
                     <div className="short-cell">
                       <a href={l.short_url} target="_blank" rel="noreferrer" className="short">
-                        {l.short_url.replace(/^https?:\/\//, '')}
+                        {shortHost(l.short_url)}
                       </a>
                       <CopyButton text={l.short_url} />
                       <FlagBadge link={l} />

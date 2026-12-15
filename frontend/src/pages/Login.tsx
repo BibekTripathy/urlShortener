@@ -4,6 +4,7 @@ import { ApiError } from '../api'
 import { useAuth } from '../useAuth'
 import { AuthForm } from '../components/AuthForm'
 import { validateLogin } from '../validation'
+import { errorText } from '../errorText'
 
 interface LoginState { from?: string; expired?: boolean; loggedOut?: boolean }
 
@@ -78,7 +79,7 @@ function MfaStep({ onSubmit, onRestart }: {
         return
       }
       setError(err instanceof ApiError && err.status === 401
-        ? 'Invalid code.' : err instanceof Error ? err.message : 'Something went wrong')
+        ? 'Invalid code.' : errorText(err))
       setBusy(false)
     }
   }

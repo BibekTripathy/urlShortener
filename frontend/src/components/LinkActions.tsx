@@ -1,6 +1,9 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { deleteLink, updateLink, type Link, type UpdateLinkInput } from '../api'
+import { ConfirmDialog } from './ConfirmDialog'
+import { Modal } from './Modal'
+import { maxClicksProblem, passwordProblem } from '../linkLimits'
+import { shortHost } from '../links'
 
 /** ISO timestamp -> value for <input type="datetime-local"> (local time, minute precision). */
 function toLocalInput(iso: string | null): string {
@@ -9,34 +12,6 @@ function toLocalInput(iso: string | null): string {
   if (Number.isNaN(d.getTime())) return ''
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-  // Portaled to <body> so it centers in the viewport and doesn't inherit table-cell styles.
-  return createPortal(
-    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div role="dialog" aria-modal="true" aria-label={label} className="modal card">
-        {children}
-      </div>
-    </div>,
-    document.body,
-  )
-}
-
-// Same limits as the API (backend/app/schemas.py) and the create form, for instant feedback.
-const PW_MIN = 4
-const PW_MAX = 128
-const MAX_CLICKS = 1_000_000
-
-/** null if the password is acceptable. Code points, like the server's len(): an emoji is one. */
-function passwordProblem(password: string): string | null {
-  const n = Array.from(password).length
-  return n < PW_MIN || n > PW_MAX ? `Password must be ${PW_MIN}–${PW_MAX} characters.` : null
 }
 
 /** What the password control does on Save. Links that have one can keep, change or drop it. */
@@ -72,8 +47,9 @@ function EditDialog({ link, onClose, onSaved }: {
 
     // Max clicks: empty = unlimited, sent as an explicit null, but only if there was a limit.
     const rawMax = maxClicks.trim()
-    if (rawMax && (!/^\d+$/.test(rawMax) || Number(rawMax) < 1 || Number(rawMax) > MAX_CLICKS)) {
-      setError(`Max clicks must be a whole number from 1 to ${MAX_CLICKS.toLocaleString('en-US')}, or empty for unlimited.`)
+    const maxProblem = maxClicksProblem(rawMax, ', or empty for unlimited.')
+    if (maxProblem) {
+      setError(maxProblem)
       return
     }
     const newMax = rawMax ? Number(rawMax) : null
@@ -123,7 +99,7 @@ function EditDialog({ link, onClose, onSaved }: {
   return (
     <Modal label={`Edit ${link.code}`} onClose={onClose}>
       <form className="stack" onSubmit={submit} noValidate>
-        <h3>Edit {link.short_url.replace(/^https?:\/\//, '')}</h3>
+        <h3>Edit {shortHost(link.short_url)}</h3>
         <label>
           Destination URL
           <input ref={urlRef} type="url" value={url} onChange={(e) => setUrl(e.target.value)} required />
@@ -189,35 +165,21 @@ function EditDialog({ link, onClose, onSaved }: {
 function DeleteDialog({ link, onClose, onDeleted }: {
   link: Link; onClose: () => void; onDeleted: (code: string) => void
 }) {
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const short = link.short_url.replace(/^https?:\/\//, '')
-  const confirm = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await deleteLink(link.code, link.domain_id)
-      onDeleted(link.code)
-    } catch (err) {
-      setError((err as Error).message)
-      setBusy(false)
-    }
-  }
   return (
-    <Modal label={`Delete ${link.code}`} onClose={onClose}>
-      <h3>Delete {short}?</h3>
-      <p className="hint">
-        The short link stops working (visitors get “410 Gone”) and its stats are hidden.
-        The code stays reserved and can't be reused.
-      </p>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="row actions">
-        <button type="button" className="danger" disabled={busy} onClick={confirm}>
-          {busy ? 'Deleting…' : 'Delete'}
-        </button>
-        <button type="button" className="ghost" onClick={onClose} autoFocus>Cancel</button>
-      </div>
-    </Modal>
+    <ConfirmDialog
+      label={`Delete ${link.code}`}
+      heading={<>Delete {shortHost(link.short_url)}?</>}
+      confirmLabel="Delete"
+      busyLabel="Deleting…"
+      onClose={onClose}
+      onConfirm={async () => {
+        await deleteLink(link.code, link.domain_id)
+        onDeleted(link.code)
+      }}
+    >
+      The short link stops working (visitors get “410 Gone”) and its stats are hidden.
+      The code stays reserved and can't be reused.
+    </ConfirmDialog>
   )
 }
 

@@ -7,6 +7,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from '../../validation'
 import { useAuth } from '../../useAuth'
 import { CopyButton } from '../CopyButton'
 import './SecuritySection.css'
+import { errorText } from '../../errorText'
 
 export default function SecuritySection() {
   return (
@@ -41,7 +42,7 @@ function ChangePassword() {
       setDone(true)
       setCurrent(''); setNext(''); setConfirm('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
@@ -96,7 +97,7 @@ function TwoFactor() {
     try {
       await action()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

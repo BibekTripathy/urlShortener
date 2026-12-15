@@ -4,7 +4,7 @@ import {
   type ApiKey, type ApiKeyScope, type CreatedApiKey,
 } from '../api-keys'
 import { CopyButton } from './CopyButton'
-import { Modal } from './LinkActions'
+import { Modal } from './Modal'
 
 const noop = () => {}
 

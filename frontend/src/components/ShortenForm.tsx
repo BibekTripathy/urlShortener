@@ -1,28 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { createLink, listDomains, type Link } from '../api'
-
-interface DomainChoice { id: number; hostname: string }
-
-// Mirrors the API's limits (backend/app/schemas.py: LINK_PASSWORD_MIN/MAX, MAX_CLICKS_LIMIT)
-// so a mistake shows at once, before a round trip; the server still validates everything.
-const PW_MIN = 4
-const PW_MAX = 128
-const MAX_CLICKS = 1_000_000
+import { createLink, type Link } from '../api'
+import { maxClicksProblem, passwordProblem } from '../linkLimits'
+import { useDomainChoices } from '../useDomainChoices'
+import { errorText } from '../errorText'
 
 type AccessField = 'password' | 'maxClicks'
 
 /** The first problem with the access options, or null. */
 function accessProblem(password: string, maxClicks: string): { field: AccessField; message: string } | null {
-  // Count code points like the server (Python len), not UTF-16 units: an emoji is one.
-  const pwLength = Array.from(password).length
-  if (password && (pwLength < PW_MIN || pwLength > PW_MAX)) {
-    return { field: 'password', message: `Password must be ${PW_MIN}–${PW_MAX} characters.` }
-  }
-  const n = maxClicks.trim()
-  if (n && (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > MAX_CLICKS)) {
-    return { field: 'maxClicks', message: `Max clicks must be a whole number from 1 to ${MAX_CLICKS.toLocaleString('en-US')}.` }
-  }
+  const pwProblem = password ? passwordProblem(password) : null
+  if (pwProblem) return { field: 'password', message: pwProblem }
+  const maxProblem = maxClicksProblem(maxClicks.trim(), '.')
+  if (maxProblem) return { field: 'maxClicks', message: maxProblem }
   return null
 }
 
@@ -36,23 +26,7 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [invalid, setInvalid] = useState<AccessField | null>(null)
   const [busy, setBusy] = useState(false)
-  // Primary host first, then my verified custom domains (unverified ones can't be used).
-  const [domains, setDomains] = useState<DomainChoice[]>([])
-  const [domainId, setDomainId] = useState<number | null>(null)
-
-  useEffect(() => {
-    let live = true
-    listDomains().then(
-      (d) => {
-        if (!live) return
-        setDomains([d.primary, ...d.items.filter((x) => x.verified)])
-        setDomainId(d.primary.id)
-      },
-      () => { /* no picker: links go on the primary host */ },
-    )
-    return () => { live = false }
-  }, [])
-  const primaryId = domains[0]?.id
+  const { domains, domainId, setDomainId, chosenDomainId } = useDomainChoices()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -71,7 +45,7 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
         url: url.trim(),
         alias: alias.trim() || undefined,
         expires_in_days: days ? Number(days) : undefined,
-        domain_id: domainId !== null && domainId !== primaryId ? domainId : undefined,
+        domain_id: chosenDomainId,
         // Only sent when set. The password is not trimmed: spaces are valid characters.
         password: password || undefined,
         max_clicks: maxClicks.trim() ? Number(maxClicks.trim()) : undefined,
@@ -83,7 +57,7 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
       setPassword('')
       setMaxClicks('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

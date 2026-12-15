@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { useMemo, useState, type ChangeEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { createLinksBulk, listDomains, type BulkItemResult } from '../api'
+import { createLinksBulk, type BulkItemResult } from '../api'
 import { BULK_MAX, checkRows, rowsFromCsv, rowsFromPaste, toCsv, type BulkRow } from '../bulk'
 import { saveBlob } from '../download'
 import { useAuth } from '../useAuth'
+import { errorText } from '../errorText'
+import { useDomainChoices } from '../useDomainChoices'
 
-interface DomainChoice { id: number; hostname: string }
 interface Outcome { row: BulkRow; result: BulkItemResult }
 
 export default function Bulk() {
@@ -14,25 +15,10 @@ export default function Bulk() {
   const [paste, setPaste] = useState('')
   // An uploaded CSV replaces the pasted text until it is cleared.
   const [csv, setCsv] = useState<{ name: string; rows: BulkRow[] } | null>(null)
-  const [domains, setDomains] = useState<DomainChoice[]>([])
-  const [domainId, setDomainId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outcomes, setOutcomes] = useState<Outcome[] | null>(null)
-
-  useEffect(() => {
-    if (!user) return
-    let live = true
-    listDomains().then(
-      (d) => {
-        if (!live) return
-        setDomains([d.primary, ...d.items.filter((x) => x.verified)])
-        setDomainId(d.primary.id)
-      },
-      () => { /* no picker: links go on the primary host */ },
-    )
-    return () => { live = false }
-  }, [user])
+  const { domains, domainId, setDomainId, chosenDomainId } = useDomainChoices(user)
 
   const rows = useMemo(() => checkRows(csv ? csv.rows : rowsFromPaste(paste)), [csv, paste])
   const valid = rows.filter((r) => !r.errors.length)
@@ -51,18 +37,16 @@ export default function Bulk() {
   const submit = async () => {
     setError(null)
     setBusy(true)
-    const primaryId = domains[0]?.id
-    const domain = domainId !== null && domainId !== primaryId ? domainId : undefined
     try {
       const res = await createLinksBulk(valid.map((r) => ({
         url: r.url,
         alias: r.alias || undefined,
         expires_in_days: r.days ? Number(r.days) : undefined,
-        domain_id: domain,
+        domain_id: chosenDomainId,
       })))
       setOutcomes(res.results.map((result) => ({ row: valid[result.index], result })))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

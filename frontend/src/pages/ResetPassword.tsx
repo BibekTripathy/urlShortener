@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { resetPassword } from '../api-account'
 import { useUrlToken } from '../useUrlToken'
 import { PASSWORD_MAX, PASSWORD_MIN } from '../validation'
+import { errorText } from '../errorText'
 
 export default function ResetPassword() {
   const token = useUrlToken()
@@ -26,7 +27,7 @@ export default function ResetPassword() {
       await resetPassword(token, password)
       setDone(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

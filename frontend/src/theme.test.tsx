@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ThemeSwitch } from './components/ThemeSwitch'
-import { Modal } from './components/LinkActions'
+import { Modal } from './components/Modal'
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme')

@@ -4,7 +4,7 @@ import { EXPORT_CSV_URL, listLinks, type Link, type LinkPage } from '../api'
 import { useAuth } from '../useAuth'
 import { LinkList } from '../components/LinkList'
 import { ShortenForm } from '../components/ShortenForm'
-import { linkKey } from '../links'
+import { linkKey, shortHost } from '../links'
 
 export const PAGE_SIZE = 20
 
@@ -58,7 +58,7 @@ export default function Dashboard() {
   }
 
   const onCreated = (l: Link) => {
-    setNotice(`Created ${l.short_url.replace(/^https?:\/\//, '')}.`)
+    setNotice(`Created ${shortHost(l.short_url)}.`)
     if (page > 0) { setPage(0); return } // the first page reloads and includes the new link
     setData((d) => ({
       items: [l, ...(d?.items.filter((x) => linkKey(x) !== linkKey(l)) ?? [])],

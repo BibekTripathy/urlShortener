@@ -3,7 +3,7 @@ import {
   MAX_ACTIVE_KEYS, keyStatus, listApiKeys, revokeApiKey, type ApiKey,
 } from '../../api-keys'
 import CreateKeyDialog from '../CreateKeyDialog'
-import { Modal } from '../LinkActions'
+import { ConfirmDialog } from '../ConfirmDialog'
 import './ApiKeysSection.css'
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : null)
@@ -11,33 +11,20 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : 
 function RevokeDialog({ apiKey, onClose, onRevoked }: {
   apiKey: ApiKey; onClose: () => void; onRevoked: (id: number) => void
 }) {
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const confirm = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await revokeApiKey(apiKey.id)
-      onRevoked(apiKey.id)
-    } catch (err) {
-      setError((err as Error).message)
-      setBusy(false)
-    }
-  }
   return (
-    <Modal label={`Revoke ${apiKey.name}`} onClose={onClose}>
-      <h3>Revoke “{apiKey.name}”?</h3>
-      <p className="hint">
-        Anything using <code>shrt_{apiKey.prefix}_…</code> stops working immediately. This can't be undone.
-      </p>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="row actions">
-        <button type="button" className="danger" disabled={busy} onClick={confirm}>
-          {busy ? 'Revoking…' : 'Revoke'}
-        </button>
-        <button type="button" className="ghost" onClick={onClose} autoFocus>Cancel</button>
-      </div>
-    </Modal>
+    <ConfirmDialog
+      label={`Revoke ${apiKey.name}`}
+      heading={<>Revoke “{apiKey.name}”?</>}
+      confirmLabel="Revoke"
+      busyLabel="Revoking…"
+      onClose={onClose}
+      onConfirm={async () => {
+        await revokeApiKey(apiKey.id)
+        onRevoked(apiKey.id)
+      }}
+    >
+      Anything using <code>shrt_{apiKey.prefix}_…</code> stops working immediately. This can't be undone.
+    </ConfirmDialog>
   )
 }
 

@@ -1,7 +1,7 @@
 /** Bulk creation helpers: CSV parsing, row validation and the results CSV. */
 
 export const BULK_MAX = 100
-export const MAX_DAYS = 3650
+const MAX_DAYS = 3650
 const ALIAS_RE = /^[A-Za-z0-9_-]{3,32}$/
 // Must match the backend's schemas.RESERVED. testdata/reserved_aliases.json is the shared
 // copy; bulk.test.ts and backend/tests/test_shared_vectors.py each check their list against it.
@@ -81,7 +81,7 @@ export function rowsFromPaste(text: string): BulkRow[] {
     .map((url, i) => ({ line: i + 1, url, alias: '', days: '' }))
 }
 
-export function validateUrl(url: string): string | undefined {
+function validateUrl(url: string): string | undefined {
   if (!url) return 'URL is required'
   try {
     const u = new URL(url)
@@ -91,13 +91,13 @@ export function validateUrl(url: string): string | undefined {
   }
 }
 
-export function validateAlias(alias: string): string | undefined {
+function validateAlias(alias: string): string | undefined {
   if (!alias) return
   if (!ALIAS_RE.test(alias)) return "alias must be 3-32 letters, digits, '-' or '_'"
   if (RESERVED.has(alias.toLowerCase())) return 'alias is reserved'
 }
 
-export function validateDays(days: string): string | undefined {
+function validateDays(days: string): string | undefined {
   if (!days) return
   const n = Number(days)
   if (!/^\d+$/.test(days) || n < 1 || n > MAX_DAYS) return `days must be a whole number 1-${MAX_DAYS}`

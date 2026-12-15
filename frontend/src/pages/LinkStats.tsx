@@ -12,6 +12,7 @@ import { FlagBadge } from '../components/FlagBadge'
 import { LinkActions } from '../components/LinkActions'
 import { LineChart } from '../components/LineChart'
 import { QrCode } from '../components/QrCode'
+import { shortHost } from '../links'
 import { useAuth } from '../useAuth'
 
 const parseDomainId = (v: string | null): number | undefined => {
@@ -98,7 +99,7 @@ export default function LinkStatsPage() {
         <div className="card row title">
           <div className="meta">
             <a href={link.short_url} target="_blank" rel="noreferrer" className="short">
-              {link.short_url.replace(/^https?:\/\//, '')}
+              {shortHost(link.short_url)}
             </a>
             <span className="long" title={link.url}>{link.url}</span>
             <span className="link-badges">

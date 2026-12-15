@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { forgotPassword } from '../api-account'
 import { validateEmail } from '../validation'
+import { errorText } from '../errorText'
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('')
@@ -21,7 +22,7 @@ export default function ForgotPassword() {
       await forgotPassword(email.trim())
       setSent(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }
