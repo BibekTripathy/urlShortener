@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     max_url_length: int = 2048
     cache_ttl_seconds: int = 3600
     cache_max_items: int = 10_000
+    # Worker processes of this deployment (the WORKERS variable backend/Dockerfile and
+    # docker-compose already use for `uvicorn --workers`). Only read to notice that several
+    # processes may run without a shared Redis (see memory_cache_ttl_multi_seconds).
+    workers: int = 1
+    # TTL of the in-process redirect cache when several instances may run without Redis
+    # (VERCEL, or WORKERS > 1): an edit or delete only updates the instance that handled it,
+    # so the others must forget their copy quickly. Ignored with Redis (shared cache).
+    memory_cache_ttl_multi_seconds: int = 5
     rate_limit_per_minute: int = 30
     # create_all at startup (tests/dev). None = on, except on Vercel.
     auto_create_tables: bool | None = None

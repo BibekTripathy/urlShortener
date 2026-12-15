@@ -93,7 +93,17 @@ def create_app(
         report_limiter = RedisRateLimiter(redis, settings.report_rate_limit_per_hour, hour)
         clicks = RedisClickBuffer(redis)
     else:
-        cache = MemoryCache(settings.cache_max_items, settings.cache_ttl_seconds)
+        cache_ttl = settings.cache_ttl_seconds
+        if settings.vercel or settings.workers > 1:
+            # Several instances, no shared cache: an edit/delete only reaches the instance
+            # that handled it, so keep each in-process entry short-lived.
+            cache_ttl = settings.memory_cache_ttl_multi_seconds
+            log.warning(
+                "several instances may run without Redis: the in-process cache uses a short "
+                "TTL (%ss) and rate limits are per instance (set REDIS_URL to share them)",
+                cache_ttl,
+            )
+        cache = MemoryCache(settings.cache_max_items, cache_ttl)
         limiter = MemoryRateLimiter(settings.rate_limit_per_minute)
         auth_limiter = MemoryRateLimiter(settings.login_rate_limit_per_minute)
         email_limiter = MemoryRateLimiter(settings.email_rate_limit_per_hour, hour)
