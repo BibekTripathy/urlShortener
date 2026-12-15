@@ -102,12 +102,9 @@ func runCreate(a *app, fs *flag.FlagSet, args []string) error {
 		body["domain_id"] = lf.domain
 	}
 	if lf.passwordStdin {
-		pw, err := a.readSecret("Link password: ")
+		pw, err := a.readPasswordStdin("Link password: ")
 		if err != nil {
 			return err
-		}
-		if pw == "" {
-			return usageErrorf("--password-stdin got an empty password")
 		}
 		body["password"] = pw
 	}
@@ -116,6 +113,18 @@ func runCreate(a *app, fs *flag.FlagSet, args []string) error {
 		return err
 	}
 	return a.showLink(raw)
+}
+
+// readPasswordStdin reads the --password-stdin value and rejects an empty one.
+func (a *app) readPasswordStdin(prompt string) (string, error) {
+	pw, err := a.readSecret(prompt)
+	if err != nil {
+		return "", err
+	}
+	if pw == "" {
+		return "", usageErrorf("--password-stdin got an empty password")
+	}
+	return pw, nil
 }
 
 func (a *app) showLink(raw []byte) error {
@@ -216,12 +225,9 @@ func runEdit(a *app, fs *flag.FlagSet, args []string) error {
 		return usageErrorf("use either --password-stdin or --remove-password")
 	}
 	if lf.passwordStdin {
-		pw, err := a.readSecret("New link password: ")
+		pw, err := a.readPasswordStdin("New link password: ")
 		if err != nil {
 			return err
-		}
-		if pw == "" {
-			return usageErrorf("--password-stdin got an empty password")
 		}
 		body["password"] = pw
 	}
