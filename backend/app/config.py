@@ -3,7 +3,7 @@ import secrets
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -41,16 +41,16 @@ class Settings(BaseSettings):
     # Worker processes of this deployment (the WORKERS variable backend/Dockerfile and
     # docker-compose already use for `uvicorn --workers`). Only read to notice that several
     # processes may run without a shared Redis (see memory_cache_ttl_multi_seconds).
-    workers: int = 1
+    workers: int = Field(1, ge=1)
     # TTL of the in-process redirect cache when several instances may run without Redis
     # (VERCEL, or WORKERS > 1): an edit or delete only updates the instance that handled it,
     # so the others must forget their copy quickly. Ignored with Redis (shared cache).
-    memory_cache_ttl_multi_seconds: int = 5
+    memory_cache_ttl_multi_seconds: int = Field(5, gt=0)
     rate_limit_per_minute: int = 30
     # Global budget of password-unlock attempts per link per minute, on top of the per-client
     # one (LOGIN_RATE_LIMIT_PER_MINUTE): link passwords can be 4 characters, so many client
     # addresses together must not be able to brute-force one link.
-    unlock_link_rate_limit_per_minute: int = 30
+    unlock_link_rate_limit_per_minute: int = Field(30, gt=0)
     # create_all at startup (tests/dev). None = on, except on Vercel.
     auto_create_tables: bool | None = None
     # `python -m app.init_db` (the Docker entrypoint) runs Alembic when this is on.
@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     click_flush_seconds: float = 2.0
     # Cap of the Redis click-event list (analytics rows waiting to be flushed). Past it the
     # OLDEST events are dropped; links.clicks totals stay exact (they use separate counters).
-    click_events_max: int = 100_000
+    click_events_max: int = Field(100_000, gt=0)
     # Accounts / sessions
     secret_key: str = ""
     session_days: int = 7
