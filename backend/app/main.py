@@ -93,7 +93,7 @@ def create_app(
         email_limiter = RedisRateLimiter(redis, settings.email_rate_limit_per_hour, hour)
         report_limiter = RedisRateLimiter(redis, settings.report_rate_limit_per_hour, hour)
         unlock_limiter = RedisRateLimiter(redis, settings.unlock_link_rate_limit_per_minute)
-        clicks = RedisClickBuffer(redis)
+        clicks = RedisClickBuffer(redis, settings.click_events_max)
     else:
         cache_ttl = settings.cache_ttl_seconds
         if settings.vercel or settings.workers > 1:

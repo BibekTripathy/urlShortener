@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # flusher needed: serverless). None = "direct" on Vercel, "buffered" elsewhere.
     click_mode: Literal["buffered", "direct"] | None = None
     click_flush_seconds: float = 2.0
+    # Cap of the Redis click-event list (analytics rows waiting to be flushed). Past it the
+    # OLDEST events are dropped; links.clicks totals stay exact (they use separate counters).
+    click_events_max: int = 100_000
     # Accounts / sessions
     secret_key: str = ""
     session_days: int = 7
