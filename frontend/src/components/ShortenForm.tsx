@@ -1,10 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { createLink, listDomains, type Link } from '../api'
+import { createLink, type Link } from '../api'
 import { maxClicksProblem, passwordProblem } from '../linkLimits'
+import { useDomainChoices } from '../useDomainChoices'
 import { errorText } from '../errorText'
-
-interface DomainChoice { id: number; hostname: string }
 
 type AccessField = 'password' | 'maxClicks'
 
@@ -27,23 +26,7 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [invalid, setInvalid] = useState<AccessField | null>(null)
   const [busy, setBusy] = useState(false)
-  // Primary host first, then my verified custom domains (unverified ones can't be used).
-  const [domains, setDomains] = useState<DomainChoice[]>([])
-  const [domainId, setDomainId] = useState<number | null>(null)
-
-  useEffect(() => {
-    let live = true
-    listDomains().then(
-      (d) => {
-        if (!live) return
-        setDomains([d.primary, ...d.items.filter((x) => x.verified)])
-        setDomainId(d.primary.id)
-      },
-      () => { /* no picker: links go on the primary host */ },
-    )
-    return () => { live = false }
-  }, [])
-  const primaryId = domains[0]?.id
+  const { domains, domainId, setDomainId, chosenDomainId } = useDomainChoices()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -62,7 +45,7 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
         url: url.trim(),
         alias: alias.trim() || undefined,
         expires_in_days: days ? Number(days) : undefined,
-        domain_id: domainId !== null && domainId !== primaryId ? domainId : undefined,
+        domain_id: chosenDomainId,
         // Only sent when set. The password is not trimmed: spaces are valid characters.
         password: password || undefined,
         max_clicks: maxClicks.trim() ? Number(maxClicks.trim()) : undefined,
