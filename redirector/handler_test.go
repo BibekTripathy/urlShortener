@@ -112,11 +112,17 @@ func (f *fixture) newRedirector(rdb redis.Cmdable, timeout time.Duration) *redir
 	}))
 	f.t.Cleanup(api.Close)
 	apiURL, _ := url.Parse(api.URL)
-	log := slog.New(slog.NewJSONHandler(&f.logs, nil))
+	log := f.newLogger()
 	s := newRedirector(rdb, newAPIProxy(apiURL, log), timeout, log)
 	s.now = func() time.Time { return testNow }
 	return s
 }
+
+// newLogger returns a JSON logger that writes to the fixture's log buffer.
+func (f *fixture) newLogger() *slog.Logger { return slog.New(slog.NewJSONHandler(&f.logs, nil)) }
+
+// setAPI points the redirector's API proxy at u, logging into the fixture's buffer.
+func (f *fixture) setAPI(u *url.URL) { f.srv.api = newAPIProxy(u, f.newLogger()) }
 
 // do sends a request as nginx would: from the nginx container's address, with the client
 // address in X-Forwarded-For.
@@ -610,7 +616,7 @@ func TestWarnAndErrorLinesCarryTheRequestID(t *testing.T) {
 func TestProxyFailureLineCarriesTheRequestID(t *testing.T) {
 	f := newFixture(t)
 	dead, _ := url.Parse("http://127.0.0.1:1")
-	f.srv.api = newAPIProxy(dead, slog.New(slog.NewJSONHandler(&f.logs, nil)))
+	f.setAPI(dead)
 	w := f.do("GET", "/missing", "sho.rt", withID(goodID), "")
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("status %d, want 502", w.Code)
