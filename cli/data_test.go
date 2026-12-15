@@ -151,11 +151,11 @@ func TestQRWritesFile(t *testing.T) {
 
 	svg := filepath.Join(t.TempDir(), "code.svg")
 	h.run("qr", "abc123", "--out", svg, "--domain", "2")
-	if q := h.reqs[1].RawQuery; q != "domain_id=2&format=svg" {
+	if q := h.requests()[1].RawQuery; q != "domain_id=2&format=svg" {
 		t.Errorf("svg query = %q", q)
 	}
 	h.run("qr", "abc123", "--out", svg, "--format", "png")
-	if q := h.reqs[2].RawQuery; q != "format=png" {
+	if q := h.requests()[2].RawQuery; q != "format=png" {
 		t.Errorf("explicit format query = %q", q)
 	}
 }
@@ -191,7 +191,7 @@ func TestExportToStdoutAndFile(t *testing.T) {
 	if code != 0 || out != csv {
 		t.Errorf("stdout export: exit %d %q", code, out)
 	}
-	r := h.reqs[0]
+	r := h.only()
 	if r.Method != "GET" || r.Path != "/api/v1/links/export.csv" {
 		t.Errorf("request = %s %s", r.Method, r.Path)
 	}
@@ -369,7 +369,7 @@ func TestBulkChunksAtServerLimit(t *testing.T) {
 		t.Fatalf("exit %d %s", code, e)
 	}
 	sizes := []int{}
-	for _, r := range h.reqs {
+	for _, r := range h.requests() {
 		var b struct{ Items []any }
 		json.Unmarshal(r.Body, &b)
 		sizes = append(sizes, len(b.Items))

@@ -111,6 +111,13 @@ func (h *harness) only() rec {
 	return h.reqs[0]
 }
 
+// requests returns a copy of the recorded requests, taken under the lock.
+func (h *harness) requests() []rec {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]rec(nil), h.reqs...)
+}
+
 func (h *harness) count() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
