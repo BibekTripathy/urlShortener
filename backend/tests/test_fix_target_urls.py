@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import login_as, make_client, make_settings
+from test_domains import FakeResolver, verified_domain
 
 LINKS = "/api/v1/links"
 BULK = "/api/v1/links/bulk"
@@ -106,3 +108,34 @@ async def test_own_host_spellings_are_a_loop_in_bulk_and_patch(auth_client):
 async def test_hosts_that_only_contain_the_own_host_are_fine(auth_client):
     for url in ("https://sho.rt.example.com/x", "https://xsho.rt/x", "https://sho.rtx/x"):
         assert (await auth_client.post(LINKS, json={"url": url})).status_code == 201, url
+
+
+# --- own hosts are compared in IDNA (UTS46) form, like a browser resolves them ---------------
+
+async def test_unicode_spelling_of_a_punycode_custom_domain_is_a_loop(auth_client):
+    dns = FakeResolver()
+    auth_client.app.state.resolver = dns
+    await verified_domain(auth_client, dns, "xn--bcher-kva.example")
+    for url in ("https://b\u00fccher.example/x", "https://B\u00dcCHER.example/x",
+                "https://xn--bcher-kva.example/x", "https://b\u00fc\u00adcher.example/x"):
+        r = await auth_client.post(LINKS, json={"url": url})
+        assert (r.status_code, r.json()["detail"]) == (422, LOOP_MESSAGE), url
+    assert (await auth_client.post(LINKS, json={"url": "https://bucher.example/x"})).status_code == 201
+
+
+async def test_punycode_spelling_of_a_unicode_own_host_is_a_loop(tmp_path):
+    async with make_client(make_settings(tmp_path, base_url="https://b\u00fccher.example")) as c:
+        await login_as(c)
+        for url in ("https://xn--bcher-kva.example/x", "https://b\u00fccher.example/x"):
+            r = await c.post(LINKS, json={"url": url})
+            assert (r.status_code, r.json()["detail"]) == (422, LOOP_MESSAGE), url
+
+
+async def test_sharp_s_is_not_the_double_s_host(tmp_path):
+    """Casefolding would turn straße into strasse; browsers resolve it to xn--strae-oqa."""
+    async with make_client(make_settings(tmp_path, base_url="https://strasse.example")) as c:
+        await login_as(c)
+        for url in ("https://stra\u00dfe.example/", "https://\u03c3\u03c2.example/"):
+            assert (await c.post(LINKS, json={"url": url})).status_code == 201, url
+        r = await c.post(LINKS, json={"url": "https://STRASSE.example/"})
+        assert (r.status_code, r.json()["detail"]) == (422, LOOP_MESSAGE)
