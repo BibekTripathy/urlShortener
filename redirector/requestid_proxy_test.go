@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,7 +17,7 @@ func TestProxiedResponseCarriesOneRequestIDHeader(t *testing.T) {
 	}))
 	t.Cleanup(echo.Close)
 	u, _ := url.Parse(echo.URL)
-	f.srv.api = newAPIProxy(u, slog.New(slog.NewJSONHandler(&f.logs, nil)))
+	f.setAPI(u)
 	w := f.do("GET", "/missing", "sho.rt", withID(goodID), "")
 	if got := w.Header().Values("X-Request-ID"); len(got) != 1 || got[0] != goodID {
 		t.Errorf("X-Request-ID values = %q, want exactly [%q]", got, goodID)

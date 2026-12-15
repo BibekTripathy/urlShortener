@@ -21,11 +21,12 @@ from pathlib import Path
 import pytest
 from starlette.requests import Request
 
-from app.cache import CachedLink, _dump, _load
+from app import clicks
+from app.cache import PREFIX, CachedLink, _dump, _load, link_key
 from app.clicks import ClickEvent, click_event
 from app.domains import request_host
 from app.resolve import redirect_to
-from app.schemas import RESERVED
+from app.schemas import ALIAS_RE, RESERVED
 from app.service import is_expired
 from app.useragent import parse_ua
 
@@ -53,6 +54,23 @@ def test_vector_files_are_not_empty():
 @pytest.mark.parametrize("v", UA, ids=_ids(UA))
 def test_user_agent(v):
     assert tuple(parse_ua(v["ua"])) == (v["device"], v["browser"], v["os"])
+
+
+@pytest.mark.parametrize("v", RV["short_codes"], ids=_ids(RV["short_codes"], "code"))
+def test_short_code_shape(v):
+    """ALIAS_RE (the request-path check in resolve.py and the alias rule in schemas.py) is the
+    mirror of Go's isShortCode. Reserved words are a separate, Python-only rule: not covered."""
+    assert bool(ALIAS_RE.fullmatch(v["code"])) is v["valid"]
+
+
+@pytest.mark.parametrize("v", RV["redis_keys"]["link_keys"], ids=_ids(RV["redis_keys"]["link_keys"], "key"))
+def test_link_cache_key(v):
+    assert PREFIX + link_key(v["host"], v["code"]) == v["key"]
+
+
+def test_click_buffer_keys():
+    assert clicks.EVENTS == RV["redis_keys"]["click_events"]
+    assert clicks.PENDING == RV["redis_keys"]["click_pending"]
 
 
 @pytest.mark.parametrize("v", RV["host"], ids=_ids(RV["host"], "raw"))
