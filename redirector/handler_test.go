@@ -637,3 +637,81 @@ func TestProxyFailureLineCarriesTheRequestID(t *testing.T) {
 		t.Errorf("no 'proxy to API failed' line: %s", f.logs.String())
 	}
 }
+
+// --- click list cap (bug 5b) ------------------------------------------------------------------
+
+func TestClickEventsListIsCapped(t *testing.T) {
+	f := newFixture(t)
+	f.srv.clickEventsMax = 3
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 42))
+
+	for i := 1; i <= 5; i++ {
+		w := f.do("GET", "/abc?src=n"+strconv.Itoa(i), "sho.rt", nil, "")
+		if w.Code != http.StatusFound {
+			t.Fatalf("click %d: status %d, want the redirect", i, w.Code)
+		}
+	}
+
+	events := f.events()
+	if len(events) != 3 {
+		t.Fatalf("list length %d, want 3 (the cap): %v", len(events), events)
+	}
+	for i, want := range []string{"n3", "n4", "n5"} { // the newest three, oldest first
+		if !strings.Contains(events[i], `"source":"`+want+`"`) {
+			t.Errorf("events[%d] = %s, want source %s", i, events[i], want)
+		}
+	}
+	if got := f.pending("42"); got != "5" {
+		t.Errorf("pending[42] = %q, want 5: links.clicks totals must stay exact", got)
+	}
+	if got := f.srv.droppedClicks.Load(); got != 2 {
+		t.Errorf("dropped counter = %d, want 2", got)
+	}
+	var warns []map[string]any
+	for _, l := range f.logLines() {
+		if l["msg"] == "click events dropped: buffer full" {
+			warns = append(warns, l)
+		}
+	}
+	if len(warns) != 1 {
+		t.Fatalf("%d drop warnings inside the throttle window, want 1: %v", len(warns), f.logLines())
+	}
+	w := warns[0]
+	if w["level"] != "WARN" || w["dropped"] != float64(1) || w["max"] != float64(3) || w["request_id"] == nil || w["request_id"] == "" {
+		t.Errorf("warning fields: %v", w)
+	}
+}
+
+func TestClickEventsUnderTheCapDropNothing(t *testing.T) {
+	f := newFixture(t)
+	f.srv.clickEventsMax = 3
+	f.redis.Set("l2:sho.rt:abc", plainEntry("https://example.com/", 42))
+	for i := 0; i < 3; i++ {
+		f.do("GET", "/abc", "sho.rt", nil, "")
+	}
+	if n := len(f.events()); n != 3 || f.srv.droppedClicks.Load() != 0 {
+		t.Errorf("%d events, %d dropped; want 3 and 0", n, f.srv.droppedClicks.Load())
+	}
+}
+
+func TestLoadConfigClickEventsMax(t *testing.T) {
+	t.Setenv("API_URL", "")
+	t.Setenv("REDIS_TIMEOUT", "")
+	t.Setenv("CLICK_EVENTS_MAX", "")
+	c, err := loadConfig()
+	if err != nil || c.clickEventsMax != 100000 {
+		t.Fatalf("default: %+v %v, want 100000", c, err)
+	}
+	t.Setenv("CLICK_EVENTS_MAX", "250")
+	if c, err = loadConfig(); err != nil || c.clickEventsMax != 250 {
+		t.Fatalf("250: %+v %v", c, err)
+	}
+	for _, bad := range []string{"0", "-1", "abc", "1.5"} {
+		t.Setenv("CLICK_EVENTS_MAX", bad)
+		_, err := loadConfig()
+		want := "CLICK_EVENTS_MAX must be a positive integer like 100000 (got \"" + bad + "\")"
+		if err == nil || err.Error() != want {
+			t.Errorf("CLICK_EVENTS_MAX=%q: err %v, want %q", bad, err, want)
+		}
+	}
+}

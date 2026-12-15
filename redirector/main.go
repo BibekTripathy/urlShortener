@@ -12,6 +12,7 @@
 //	API_URL        the Python API                         default http://localhost:8000
 //	REDIS_URL      the Redis the API uses                 default redis://localhost:6379/0
 //	REDIS_TIMEOUT  per-operation Redis budget (Go format) default 100ms
+//	CLICK_EVENTS_MAX  cap of the Redis click-event list    default 100000
 //
 // Logs are JSON lines on stdout. Every request carries an X-Request-ID (the valid inbound one,
 // else a fresh random one), forwarded to the API and echoed in the response; the warn / error
@@ -32,6 +33,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -43,7 +45,11 @@ type config struct {
 	apiURL       *url.URL
 	redisURL     string
 	redisTimeout time.Duration
+
+	clickEventsMax int64
 }
+
+const defaultClickEventsMax = 100000 // same default as the Python setting click_events_max
 
 func loadConfig() (config, error) {
 	c := config{
@@ -57,6 +63,9 @@ func loadConfig() (config, error) {
 	c.apiURL = api
 	if c.redisTimeout, err = time.ParseDuration(getenv("REDIS_TIMEOUT", "100ms")); err != nil || c.redisTimeout <= 0 {
 		return c, fmt.Errorf("REDIS_TIMEOUT must be a positive duration like 100ms (got %q)", os.Getenv("REDIS_TIMEOUT"))
+	}
+	if c.clickEventsMax, err = strconv.ParseInt(getenv("CLICK_EVENTS_MAX", strconv.Itoa(defaultClickEventsMax)), 10, 64); err != nil || c.clickEventsMax <= 0 {
+		return c, fmt.Errorf("CLICK_EVENTS_MAX must be a positive integer like 100000 (got %q)", os.Getenv("CLICK_EVENTS_MAX"))
 	}
 	return c, nil
 }
@@ -124,9 +133,11 @@ func run(cfg config, log *slog.Logger) error {
 	}
 	defer rdb.Close()
 
+	handler := newRedirector(rdb, newAPIProxy(cfg.apiURL, log), cfg.redisTimeout, log)
+	handler.clickEventsMax = cfg.clickEventsMax
 	srv := &http.Server{
 		Addr:    cfg.listenAddr,
-		Handler: newRedirector(rdb, newAPIProxy(cfg.apiURL, log), cfg.redisTimeout, log),
+		Handler: handler,
 		// Slow-client protection; nginx buffers in front of us, but keep sane bounds anyway.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -145,7 +156,7 @@ func run(cfg config, log *slog.Logger) error {
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("redirector listening", "addr", cfg.listenAddr, "api", cfg.apiURL.String(),
-			"redis_timeout", cfg.redisTimeout.String())
+			"redis_timeout", cfg.redisTimeout.String(), "click_events_max", cfg.clickEventsMax)
 		errc <- srv.ListenAndServe()
 	}()
 

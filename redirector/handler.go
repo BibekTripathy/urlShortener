@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -32,6 +33,10 @@ type redirector struct {
 
 	readErrors  *throttle // Redis read failures (each one is also a proxied request)
 	writeErrors *throttle // click write failures (the redirect is still served)
+	dropWarns   *throttle // click events dropped because the Redis list is full
+
+	clickEventsMax int64        // cap of the Redis click list (CLICK_EVENTS_MAX)
+	droppedClicks  atomic.Int64 // click events dropped by the cap since start
 }
 
 func newRedirector(rdb redis.Cmdable, api http.Handler, redisTimeout time.Duration, log *slog.Logger) *redirector {
@@ -39,6 +44,9 @@ func newRedirector(rdb redis.Cmdable, api http.Handler, redisTimeout time.Durati
 		rdb: rdb, api: api, redisTimeout: redisTimeout, now: time.Now, log: log,
 		readErrors:  &throttle{every: 10 * time.Second},
 		writeErrors: &throttle{every: 10 * time.Second},
+		dropWarns:   &throttle{every: 10 * time.Second},
+
+		clickEventsMax: defaultClickEventsMax,
 	}
 }
 
@@ -79,7 +87,16 @@ func (s *redirector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// clicked, so the write is not tied to its connection, only to our own timeout.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), s.redisTimeout)
 	defer cancel()
-	if err := recordClick(ctx, s.rdb, newClickEvent(*link.ID, r, now)); err != nil {
+	dropped, err := recordClick(ctx, s.rdb, newClickEvent(*link.ID, r, now), s.clickEventsMax)
+	if dropped > 0 {
+		// The list is full (flusher stopped, or CLICK_MODE=direct): the oldest events went.
+		// links.clicks is unaffected; only analytics rows are lost.
+		s.droppedClicks.Add(dropped)
+		if n, ok := s.dropWarns.allow(now); ok {
+			s.log.Warn("click events dropped: buffer full", "dropped", dropped, "max", s.clickEventsMax, "total_dropped", s.droppedClicks.Load(), "suppressed", n, "request_id", rid)
+		}
+	}
+	if err != nil {
 		// Losing one analytics event is better than failing (or delaying) a redirect.
 		s.warnThrottled(s.writeErrors, now, "click write failed; redirect served anyway", err, rid, "link_id", *link.ID)
 	}
