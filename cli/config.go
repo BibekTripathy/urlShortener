@@ -83,20 +83,14 @@ func saveConfig(getenv func(string) string, c Config) error {
 	return os.Rename(tmp.Name(), p)
 }
 
-// resolved is the effective settings for one invocation.
-type resolved struct {
-	APIKey  string
-	BaseURL string
-}
-
-// resolve applies the precedence: flag > environment > config file. (The key has no flag on
+// resolve returns the effective settings for one invocation, applying the precedence: flag > environment > config file. (The key has no flag on
 // purpose: argv ends up in shell history and in `ps`.)
-func (a *app) resolve() (resolved, error) {
+func (a *app) resolve() (Config, error) {
 	cfg, err := loadConfig(a.io.Getenv)
 	if err != nil {
-		return resolved{}, err
+		return Config{}, err
 	}
-	r := resolved{APIKey: cfg.APIKey, BaseURL: cfg.BaseURL}
+	r := cfg
 	if v := a.io.Getenv("SHRT_API_KEY"); v != "" {
 		r.APIKey = strings.TrimSpace(v)
 	}
@@ -124,7 +118,7 @@ func normalizeBase(raw string) (string, error) {
 }
 
 // requireAuth is resolve() plus the checks every API command needs.
-func (a *app) requireAuth() (resolved, error) {
+func (a *app) requireAuth() (Config, error) {
 	r, err := a.resolve()
 	if err != nil {
 		return r, err

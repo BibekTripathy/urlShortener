@@ -37,7 +37,7 @@ type Client struct {
 	http *http.Client
 }
 
-func (a *app) newClient(r resolved) *Client {
+func (a *app) newClient(r Config) *Client {
 	if host := cleartextHost(r.BaseURL); host != "" {
 		// stderr, so scripts that parse stdout (--json, export) are unaffected.
 		fmt.Fprintf(a.io.Stderr, "warning: sending the API key to %s over plain HTTP; use an https:// base URL\n", host)
