@@ -107,8 +107,10 @@ def _check_target_host(raw_netloc: str, hostname: str) -> None:
     """Reject deceptive (userinfo) and local/private link targets; no DNS lookups."""
     # `\` is treated as `/` by browsers for http(s), so `https://paypal.com\@evil.example`
     # goes to paypal.com there while urlsplit sees host evil.example: refuse both characters.
-    if "@" in raw_netloc or "\\" in raw_netloc:
+    if "@" in raw_netloc:
         raise LinkError(422, "url must not contain a username or password")
+    if "\\" in raw_netloc:
+        raise LinkError(422, "url must be an absolute http(s) URL")
     # Browsers (UTS46) delete "mapped to nothing" code points (soft hyphen, zero-width space,
     # variation selectors, ...) before looking at the host, so `local\u00adhost` is localhost.
     host = "".join(c for c in unquote(hostname) if not stringprep.in_table_b1(c))
@@ -137,15 +139,19 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
     """`own_hosts`: the primary host plus every verified custom domain (redirect loops)."""
     if len(url) > max_len:
         raise LinkError(422, f"url longer than {max_len} characters")
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    try:  # urlsplit and .hostname raise ValueError for malformed brackets (`http://[::1`)
+        parts = urlsplit(url)
+        hostname, username, password = parts.hostname, parts.username, parts.password
+    except ValueError:
+        raise LinkError(422, "url must be an absolute http(s) URL") from None
+    if parts.scheme not in ("http", "https") or not hostname:
         raise LinkError(422, "url must be an absolute http(s) URL")
     hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
-    if parts.hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
+    if hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
-    if parts.username is not None or parts.password is not None:
+    if username is not None or password is not None:
         raise LinkError(422, "url must not contain a username or password")
-    _check_target_host(parts.netloc, parts.hostname)
+    _check_target_host(parts.netloc, hostname)
 
 
 def is_expired(expires_at: datetime | None) -> bool:

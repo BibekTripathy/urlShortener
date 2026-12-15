@@ -142,7 +142,8 @@ export function validateUrl(url: string): string | undefined {
   // Raw netloc like Python's urlsplit (up to the first / ? #). A backslash is a slash to
   // browsers, so `paypal.com\@evil.example` shows one host and goes to another.
   const netloc = /^[^:/?#]+:\/\/([^/?#]*)/.exec(url)?.[1] ?? ''
-  if (u.username || u.password || /[@\\]/.test(netloc)) return USERINFO_ERROR
+  if (u.username || u.password || netloc.includes('@')) return USERINFO_ERROR
+  if (netloc.includes('\\')) return 'not an http(s) URL'
   const host = u.hostname.replace(/\.$/, '')
   if (host === 'localhost' || host.endsWith('.localhost')) return LOCAL_ERROR
   if (host.startsWith('[')) {

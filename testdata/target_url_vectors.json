@@ -8,7 +8,7 @@
     {"url": "https://@evil.example", "ok": false, "reason": "userinfo"},
     {"url": "https://:@evil.example", "ok": false, "reason": "userinfo"},
     {"url": "https://paypal.com\\@evil.example", "ok": false, "reason": "userinfo"},
-    {"url": "https://paypal.com\\evil.example", "ok": false, "reason": "userinfo"},
+    {"url": "https://paypal.com\\evil.example", "ok": false, "reason": "invalid"},
     {"url": "http://localhost", "ok": false, "reason": "local"},
     {"url": "http://LOCALHOST:8080/x", "ok": false, "reason": "local"},
     {"url": "http://localhost./x", "ok": false, "reason": "local"},
@@ -158,6 +158,12 @@
     {"url": "http://[64:ff9b::808:808]/", "ok": true},
     {"url": "http://[::ffff:0:808:808]/", "ok": true},
     {"url": "http://[::ffff:192.0.1.1]/", "ok": true},
-    {"url": "http://[2001:4860:4860::8888]/", "ok": true}
+    {"url": "http://[2001:4860:4860::8888]/", "ok": true},
+    {"url": "https://example.com\\path", "ok": false, "reason": "invalid"},
+    {"url": "http://[::1", "ok": false, "reason": "invalid"},
+    {"url": "http://[::1\u00ad]/", "ok": false, "reason": "invalid"},
+    {"url": "http://[::1]x/", "ok": false, "reason": "invalid"},
+    {"url": "http://[zz]/", "ok": false, "reason": "invalid"},
+    {"url": "https://example.com/a\\b", "ok": true}
   ]
 }
