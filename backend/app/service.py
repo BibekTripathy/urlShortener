@@ -161,7 +161,7 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
     if parts.scheme not in ("http", "https") or not hostname:
         raise LinkError(422, "url must be an absolute http(s) URL")
     hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
-    if hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
+    if _map_host(hostname) in {h.lower().rstrip(".") for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
     if username is not None or password is not None:
         raise LinkError(422, "url must not contain a username or password")
