@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import {
-  changePassword, totpDisable, totpEnable, totpSetup, type TotpSetup,
+  changePassword, revokeAllSessions, totpDisable, totpEnable, totpSetup, type TotpSetup,
 } from '../../api-account'
 import { saveBlob } from '../../download'
 import { PASSWORD_MAX, PASSWORD_MIN } from '../../validation'
@@ -15,6 +15,7 @@ export default function SecuritySection() {
       <h2 id="security-heading">Security</h2>
       <ChangePassword />
       <TwoFactor />
+      <LogOutEverywhere />
     </section>
   )
 }
@@ -71,6 +72,40 @@ function ChangePassword() {
       {error && <p role="alert" className="error">{error}</p>}
       {done && <p role="status" className="notice">Password changed. Other devices were logged out.</p>}
     </form>
+  )
+}
+
+function LogOutEverywhere() {
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    setDone(false)
+    setError(null)
+    setBusy(true)
+    try {
+      await revokeAllSessions()
+      setDone(true)
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card stack" role="group" aria-labelledby="logout-all-heading">
+      <h3 id="logout-all-heading">Log out everywhere</h3>
+      <p className="hint">Signs out every other browser and device. You stay signed in here.</p>
+      <div className="row">
+        <button type="button" className="danger" onClick={submit} disabled={busy}>
+          {busy ? 'Logging out…' : 'Log out everywhere'}
+        </button>
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+      {done && <p role="status" className="notice">Other devices were logged out.</p>}
+    </div>
   )
 }
 

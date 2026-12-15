@@ -22,6 +22,9 @@ export const resetPassword = (token: string, password: string) =>
 export const changePassword = (current_password: string, new_password: string) =>
   post<BasicUser>('/change-password', { current_password, new_password })
 
+/** Signs out every other browser and device; this one gets a fresh cookie in the response. */
+export const revokeAllSessions = () => post<null>('/sessions/revoke-all')
+
 export interface TotpSetup {
   secret: string
   otpauth_uri: string

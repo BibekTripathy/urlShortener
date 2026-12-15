@@ -12,7 +12,8 @@ Runs `alembic upgrade head`. Databases created before migrations existed (no
 - `links.deleted_at` too, no `domains` (pre-M5 dev DB)   -> stamp 0004, then upgrade
 - `domains` too, no `threat_urls` (pre-M7 dev DB)        -> stamp 0005, then upgrade
 - `threat_urls` too, no `users.email_verified_at` (M7 dev DB) -> stamp 0006, then upgrade
-- `users.email_verified_at` too (a current dev DB from create_all) -> stamp head
+- `users.email_verified_at` too, no `users.sessions_valid_after` -> stamp 0007, then upgrade
+- `users.sessions_valid_after` too (a current dev DB from create_all) -> stamp head
 
 Revision 0005 seeds the primary domain from BASE_URL; the app re-checks that row against
 the current BASE_URL at every startup (service.ensure_primary_domain).
@@ -82,9 +83,12 @@ async def migrate(url: str, attempts: int = 30) -> str:
         # tells an M8 create_all DB (stamp head) from an M7 one (stamp 0006, so 0007 adds the
         # new columns; its table creation tolerates tables create_all already made).
         if "uses" in link_cols:
-            if "email_verified_at" in user_cols:
+            if "sessions_valid_after" in user_cols:
                 await asyncio.to_thread(command.stamp, cfg, "head")
                 action = "stamped head"
+            elif "email_verified_at" in user_cols:
+                await asyncio.to_thread(command.stamp, cfg, "0007")
+                action = "stamped 0007, upgraded"
             else:
                 await asyncio.to_thread(command.stamp, cfg, "0006")
                 action = "stamped 0006, upgraded"

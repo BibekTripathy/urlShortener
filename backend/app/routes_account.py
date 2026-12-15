@@ -142,6 +142,20 @@ async def change_password(
     return user_out(user)
 
 
+@router.post("/sessions/revoke-all", status_code=204)
+async def revoke_all_sessions(principal: RequireUser, ctx: Ctx, s: Session) -> Response:
+    """"Log out everywhere": every cookie issued before now stops working (cookie-only route,
+    so CSRF applies and an API key is a 401). This device gets a fresh cookie in the same
+    response and stays signed in."""
+    user = principal.user
+    await charge_all(ctx.auth_limiter, f"revoke:user:{user.id}")
+    user.sessions_valid_after = datetime.now(UTC)
+    await s.commit()
+    out = Response(status_code=204)
+    set_session_cookie(out, user, ctx.settings)
+    return out
+
+
 # --- two-factor authentication -------------------------------------------------------------
 
 @router.post("/2fa/setup", response_model=TotpSetupOut)
@@ -161,8 +175,8 @@ async def totp_setup(principal: RequireUser, ctx: Ctx, s: Session) -> TotpSetupO
 
 @router.post("/2fa/enable", response_model=TotpEnableOut)
 async def totp_enable(
-    body: TotpEnableIn, principal: RequireUser, request: Request, ctx: Ctx, s: Session,
-    background: BackgroundTasks,
+    body: TotpEnableIn, principal: RequireUser, request: Request, response: Response, ctx: Ctx,
+    s: Session, background: BackgroundTasks,
 ) -> TotpEnableOut:
     user = principal.user
     await charge_all(ctx.auth_limiter, f"mfa:user:{user.id}", f"mfa:ip:{ctx.client_ip(request)}")
@@ -176,13 +190,19 @@ async def totp_enable(
     # `totp_enabled_at IS NULL` guard makes concurrent confirmations enable exactly once.
     result = await s.execute(
         update(User).where(User.id == user.id, User.totp_enabled_at.is_(None))
-        .values(totp_enabled_at=datetime.now(UTC), totp_last_step=step)
+        .values(
+            totp_enabled_at=datetime.now(UTC), totp_last_step=step,
+            # Turning 2FA on logs every other session out: one that predates the second factor
+            # (e.g. an attacker's) must not survive it. This device gets a fresh cookie below.
+            sessions_valid_after=datetime.now(UTC),
+        )
     )
     if result.rowcount != 1:
         await s.rollback()
         raise HTTPException(409, "two-factor authentication is already enabled")
     codes = await totp.replace_recovery_codes(s, user.id)
     await s.commit()
+    set_session_cookie(response, user, ctx.settings)
     email.send_in_background(background, ctx.email, account_emails.totp_enabled_email(user.email))
     return TotpEnableOut(recovery_codes=codes)
 

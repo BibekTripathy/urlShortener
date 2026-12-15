@@ -100,8 +100,11 @@ async def test_init_db_stamps_head_for_current_dev_db(tmp_path):
     # A dev DB built by create_all with the current models: everything present, stamp head.
     path, url, _ = _urls(tmp_path)
     with sqlite3.connect(path) as conn:
-        # `users.email_verified_at` is the M8 sentinel (see init_db.migrate).
-        conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email_verified_at TEXT)")
+        # `users.sessions_valid_after` is the newest sentinel (see init_db.migrate).
+        conn.execute(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY, email_verified_at TEXT, "
+            "sessions_valid_after TEXT)"
+        )
         conn.execute(
             "CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT, uses INT)"
         )
@@ -473,6 +476,39 @@ M8_USER_COLUMNS = {
     "email_verified_at", "password_changed_at", "is_admin", "totp_secret_enc",
     "totp_enabled_at", "totp_last_step",
 }
+async def test_init_db_pre_revocation_create_all_db_is_stamped_0007_and_gets_the_column(tmp_path):
+    # A dev DB built by create_all before `users.sessions_valid_after` existed has
+    # email_verified_at, so stamping head would skip 0008 and the app would crash on the column.
+    path, url, sync_url = _urls(tmp_path)
+    await asyncio.to_thread(command.upgrade, alembic_config(url), "0007")
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE alembic_version")
+    assert "sessions_valid_after" not in _columns(sync_url, "users")
+    assert await migrate(url) == "stamped 0007, upgraded"
+    assert _version(path) == _head() == "0008"
+    assert "sessions_valid_after" in _columns(sync_url, "users")
+
+
+def test_upgrade_0008_adds_a_nullable_column_and_downgrades(tmp_path):
+    path, url, sync_url = _urls(tmp_path)
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0007")
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO users (email, password_hash, created_at) VALUES ('a@example.com', 'x', '2026-01-01')"
+        )
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT sessions_valid_after FROM users").fetchone() == (None,)
+        # The previous release's INSERT names no new column and must keep working.
+        conn.execute(
+            "INSERT INTO users (email, password_hash, created_at) VALUES ('b@example.com', 'x', '2026-01-01')"
+        )
+    command.downgrade(cfg, "0007")  # development only
+    assert "sessions_valid_after" not in _columns(sync_url, "users")
+    command.upgrade(cfg, "head")
+
+
 M8_TABLES = {"api_keys", "user_tokens", "recovery_codes", "reports"}
 
 
@@ -504,7 +540,7 @@ def test_upgrade_0007_backfills_verification_and_is_additive(tmp_path):
             [("a@example.com", "2026-01-02 03:04:05"), ("b@example.com", "2026-02-03 04:05:06")],
         )
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0007")
     assert _version(path) == "0007"
     with sqlite3.connect(path) as conn:
         # Existing users count as verified from the day they registered; nobody is admin.

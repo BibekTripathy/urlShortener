@@ -122,3 +122,25 @@ describe('settings → two-factor authentication', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('password or code is incorrect')
   })
 })
+
+describe('settings → log out everywhere', () => {
+  const URL = 'POST /api/v1/auth/sessions/revoke-all'
+
+  it('calls the API and confirms', async () => {
+    const fetchMock = mockApi({ 'GET /api/v1/auth/me': [200, user], [URL]: [204, null] })
+    renderAt('/app/settings')
+    expect(await screen.findByText(/Signs out every other browser and device/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Log out everywhere' }))
+    expect(await screen.findByText('Other devices were logged out.')).toBeInTheDocument()
+    expect(callsTo(fetchMock, URL)).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'Security' })).toBeInTheDocument()
+  })
+
+  it('shows the error and stays on the page', async () => {
+    mockApi({ 'GET /api/v1/auth/me': [200, user], [URL]: [429, { detail: 'too many attempts' }] })
+    renderAt('/app/settings')
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out everywhere' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('too many attempts')
+    expect(screen.queryByText('Other devices were logged out.')).not.toBeInTheDocument()
+  })
+})

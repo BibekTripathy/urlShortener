@@ -52,6 +52,11 @@ class User(Base):
     password_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # "Log out everywhere" / 2FA enabled: sessions (and pending MFA logins) issued before this
+    # moment are rejected, same second-floor rule as password_changed_at. NULL = never revoked.
+    sessions_valid_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Legacy, informational only: admin rights are decided live by `admins.is_admin`; nothing
     # writes or trusts this column (it stays because migrations are additive-only).
     is_admin: Mapped[bool] = mapped_column(
