@@ -84,35 +84,47 @@ export function rowsFromPaste(text: string): BulkRow[] {
 const USERINFO_ERROR = 'url must not contain a username or password'
 const LOCAL_ERROR = 'url must not point to a local or private address'
 
-/** [network, prefix length] ranges that Python's `ipaddress` calls loopback/private/link-local/
- *  unspecified (same list as backend/app/service.py, whose answers testdata/target_url_vectors.json
- *  pins for both sides). */
-const PRIVATE_V4: [number, number][] = [
-  [0x00000000, 8], [0x0a000000, 8], [0x7f000000, 8], [0xa9fe0000, 16], [0xac100000, 12],
-  [0xc0000000, 29], [0xc00000aa, 31], [0xc0000200, 24], [0xc0a80000, 16], [0xc6120000, 15],
-  [0xc6336400, 24], [0xcb007100, 24], [0xf0000000, 4],
+/** The ONE list of address ranges refused as link targets: identical to LOCAL_V4 / LOCAL_V6 in
+ *  backend/app/service.py; testdata/target_url_vectors.json pins every range edge for both. */
+const LOCAL_V4 = [
+  '0.0.0.0/8', '10.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12',
+  '192.0.0.0/24', '192.0.2.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24',
+  '203.0.113.0/24', '240.0.0.0/4',
 ]
+const LOCAL_V6 = [
+  '::/128', '::1/128', 'fc00::/7', 'fe80::/10', '2001:db8::/32', '2002::/16', '100::/64',
+  '64:ff9b:1::/48',
+]
+/** IPv6 prefixes that carry an IPv4 address in their last 32 bits: classify that address instead. */
+const EMBEDS_V4 = ['::/96', '::ffff:0:0/96', '::ffff:0:0:0/96', '64:ff9b::/96']
 
-function isLocalV4(n: number): boolean {
-  return PRIVATE_V4.some(([net, bits]) => n >>> (32 - bits) === net >>> (32 - bits))
-}
-
-/** `host` is the WHATWG-normalised IPv6 text without brackets (compressed, lower case). */
-function isLocalV6(host: string): boolean {
+/** WHATWG-normalised IPv6 text (no brackets, compressed, lower case) to a 128-bit number. */
+function v6ToBigInt(host: string): bigint | undefined {
   const [head, tail] = host.split('::')
   const h = head ? head.split(':') : []
   const t = tail === undefined ? [] : tail ? tail.split(':') : []
-  const groups = (tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t])
-    .map((g) => parseInt(g, 16))
-  if (groups.length !== 8 || groups.some(Number.isNaN)) return true
-  const first = groups[0]!
-  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
-    return isLocalV4(groups[6]! * 65536 + groups[7]!) // ::ffff:a.b.c.d is a.b.c.d
-  }
-  if (groups.slice(0, 7).every((g) => g === 0) && groups[7]! <= 1) return true // :: and ::1
-  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80
-    || (first === 0x2001 && groups[1] === 0xdb8) || first === 0x2002
-    || (first === 0x100 && groups.slice(1, 4).every((g) => g === 0))
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t]
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/i.test(g))) return undefined
+  return groups.reduce((acc, g) => (acc << 16n) | BigInt(parseInt(g, 16)), 0n)
+}
+
+function inNet(value: bigint, bits: number, cidr: string): boolean {
+  const [addr, len] = cidr.split('/') as [string, string]
+  const net = addr.includes(':')
+    ? v6ToBigInt(addr)!
+    : addr.split('.').reduce((acc, p) => (acc << 8n) | BigInt(p), 0n)
+  const shift = BigInt(bits - Number(len))
+  return value >> shift === net >> shift
+}
+
+function isLocalV4(n: bigint): boolean {
+  return LOCAL_V4.some((c) => inNet(n, 32, c))
+}
+
+function isLocalV6(host: string): boolean {
+  const n = v6ToBigInt(host)
+  if (n === undefined || LOCAL_V6.some((c) => inNet(n, 128, c))) return true
+  return EMBEDS_V4.some((c) => inNet(n, 128, c)) && isLocalV4(n & 0xffffffffn)
 }
 
 /** Same rules as backend `service.validate_url` (the server stays the authority). */
@@ -137,7 +149,7 @@ export function validateUrl(url: string): string | undefined {
     if (isLocalV6(host.slice(1, -1))) return LOCAL_ERROR
   } else if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
     const [a, b, c, d] = host.split('.').map(Number) as [number, number, number, number]
-    if (isLocalV4(((a * 256 + b) * 256 + c) * 256 + d)) return LOCAL_ERROR
+    if (isLocalV4(BigInt(((a * 256 + b) * 256 + c) * 256 + d))) return LOCAL_ERROR
   }
 }
 
