@@ -108,3 +108,11 @@ func printLinkTable(w io.Writer, links []Link) {
 func newTable(w io.Writer) *tabwriter.Writer {
 	return tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 }
+
+// decodeBody unmarshals a successful response body, wrapping failures as "unexpected response".
+func decodeBody(raw []byte, v any) error {
+	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("unexpected response: %w", err)
+	}
+	return nil
+}

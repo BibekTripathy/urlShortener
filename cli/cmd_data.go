@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -76,8 +75,8 @@ func runStats(a *app, fs *flag.FlagSet, args []string) error {
 		OS        []bucket `json:"os"`
 		Sources   []bucket `json:"sources"`
 	}
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return fmt.Errorf("unexpected response: %w", err)
+	if err := decodeBody(raw, &s); err != nil {
+		return err
 	}
 	w := a.io.Stdout
 	fmt.Fprintf(w, "%s: %d human clicks in the last %d days (%d bot clicks excluded)\n", s.Code, s.Total, s.Days, s.Bots)
@@ -350,8 +349,8 @@ func runBulk(a *app, fs *flag.FlagSet, args []string) error {
 				} `json:"error"`
 			} `json:"results"`
 		}
-		if err := json.Unmarshal(raw, &resp); err != nil {
-			return fmt.Errorf("unexpected response: %w", err)
+		if err := decodeBody(raw, &resp); err != nil {
+			return err
 		}
 		for _, res := range resp.Results {
 			if res.Index < 0 || res.Index >= end-start {

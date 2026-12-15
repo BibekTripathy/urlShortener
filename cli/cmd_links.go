@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"net/url"
@@ -129,8 +128,8 @@ func (a *app) showLink(raw []byte) error {
 		return nil
 	}
 	var l Link
-	if err := json.Unmarshal(raw, &l); err != nil {
-		return fmt.Errorf("unexpected response: %w", err)
+	if err := decodeBody(raw, &l); err != nil {
+		return err
 	}
 	printLink(a.io.Stdout, l)
 	return nil
@@ -163,8 +162,8 @@ func runList(a *app, fs *flag.FlagSet, args []string) error {
 		Items []Link `json:"items"`
 		Total int    `json:"total"`
 	}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return fmt.Errorf("unexpected response: %w", err)
+	if err := decodeBody(raw, &out); err != nil {
+		return err
 	}
 	printLinkTable(a.io.Stdout, out.Items)
 	fmt.Fprintf(a.io.Stdout, "\n%d of %d links\n", len(out.Items), out.Total)
