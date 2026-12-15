@@ -25,12 +25,12 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import or_, update
 
 from . import auth, moderation, observability, service, threats
-from .cache import CachedLink, link_key
+from .cache import CachedLink
 from .clicks import SOURCE_RE, click_event
 from .context import AppContext, Ctx
 from .models import Link
 from .pages import esc, html_page
-from .resolve import live_entry, redirect_to
+from .resolve import cache_link, live_entry, redirect_to
 from .schemas import LINK_PASSWORD_MAX
 from .useragent import parse_ua
 
@@ -315,7 +315,7 @@ async def unlock(
         # has: refresh the entry and send the visitor back to GET /{code}, which applies
         # every check in its usual order.
         # A `set` of the database's state, not a delete: see cache.py (the refill race).
-        await ctx.cache.set(link_key(link.domain.hostname, link.code), service.cache_entry(link))
+        await cache_link(ctx, link)
         return redirect_to(form_action(code, src), 303)
 
     if not await auth.verify_password(link.password_hash, password):

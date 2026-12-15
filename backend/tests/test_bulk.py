@@ -8,8 +8,8 @@ from conftest import auth_headers, login_as, make_client, make_settings, registe
 from sqlalchemy import select
 from test_domains import FakeResolver, add_domain, verified_domain
 
-from app.main import csv_safe
 from app.models import Link
+from app.routes_links import csv_safe
 
 LINKS = "/api/v1/links"
 BULK = "/api/v1/links/bulk"
