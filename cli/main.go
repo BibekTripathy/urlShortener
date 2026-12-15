@@ -131,6 +131,7 @@ func run(streams IO, args []string) int {
 	fs.Usage = func() {}
 	fs.BoolVar(&a.json, "json", a.json, "machine-readable output (errors become JSON on stderr)")
 	fs.StringVar(&a.baseURL, "base-url", a.baseURL, "API base URL (overrides SHRT_BASE_URL and the config file)")
+	lf = linkFlags{}
 	if cmd.setup != nil {
 		cmd.setup(a, fs)
 	}

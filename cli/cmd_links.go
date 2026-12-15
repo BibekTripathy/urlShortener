@@ -9,7 +9,7 @@ import (
 )
 
 // Flag value holder. The commands table is static and a process runs exactly one command, so
-// one package-level struct is enough; every setup* function resets it, which also keeps the
+// one package-level struct is enough; run() resets it before every setup, which also keeps the
 // in-process tests (many runs, one process) from leaking flags between runs.
 type linkFlags struct {
 	alias          string
@@ -31,28 +31,29 @@ type linkFlags struct {
 
 var lf linkFlags
 
+// addDomainFlag registers --domain; each command words the help text for its own case.
+func addDomainFlag(fs *flag.FlagSet, help string) {
+	fs.IntVar(&lf.domain, "domain", 0, help)
+}
+
 func setupDomainOnly(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
-	fs.IntVar(&lf.domain, "domain", 0, "numeric domain id (see README: keys cannot list domains)")
+	addDomainFlag(fs, "numeric domain id (see README: keys cannot list domains)")
 }
 
 func setupCreate(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.alias, "alias", "", "custom short code (3-32 chars: letters, digits, - _)")
 	fs.IntVar(&lf.expiresIn, "expires-in", 0, "expire after this many days (1-3650)")
 	fs.IntVar(&lf.maxClicks, "max-clicks", 0, "stop redirecting after this many uses")
-	fs.IntVar(&lf.domain, "domain", 0, "numeric domain id (default: the primary domain)")
+	addDomainFlag(fs, "numeric domain id (default: the primary domain)")
 	fs.BoolVar(&lf.passwordStdin, "password-stdin", false, "read the link password from stdin (never from argv)")
 }
 
 func setupList(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.IntVar(&lf.limit, "limit", 20, "page size (1-100)")
 	fs.IntVar(&lf.offset, "offset", 0, "skip this many links")
 }
 
 func setupEdit(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.url, "url", "", "new target URL")
 	fs.StringVar(&lf.expiresAt, "expires-at", "", "new expiry, RFC 3339 (2030-01-02T15:04:05Z)")
 	fs.BoolVar(&lf.noExpiry, "no-expiry", false, "remove the expiry")
@@ -60,7 +61,7 @@ func setupEdit(a *app, fs *flag.FlagSet) {
 	fs.BoolVar(&lf.noMaxClicks, "no-max-clicks", false, "remove the use limit")
 	fs.BoolVar(&lf.passwordStdin, "password-stdin", false, "set a new password, read from stdin")
 	fs.BoolVar(&lf.removePassword, "remove-password", false, "remove the password")
-	fs.IntVar(&lf.domain, "domain", 0, "numeric domain id, when the code exists on several of your domains")
+	addDomainFlag(fs, "numeric domain id, when the code exists on several of your domains")
 }
 
 func domainQuery(domain int) url.Values {

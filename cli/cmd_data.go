@@ -12,21 +12,18 @@ import (
 )
 
 func setupStats(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.days, "days", "7", "window: 7, 30 or 90 days")
-	fs.IntVar(&lf.domain, "domain", 0, "numeric domain id")
+	addDomainFlag(fs, "numeric domain id")
 }
 
 func setupQR(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.out, "out", "", "file to write (required; - for stdout)")
 	fs.IntVar(&lf.size, "size", 0, "image size in pixels (64-2048; server default 256)")
 	fs.StringVar(&lf.format, "format", "", "svg or png (default: from the file extension, else svg)")
-	fs.IntVar(&lf.domain, "domain", 0, "numeric domain id")
+	addDomainFlag(fs, "numeric domain id")
 }
 
 func setupExport(a *app, fs *flag.FlagSet) {
-	lf = linkFlags{}
 	fs.StringVar(&lf.out, "out", "", "file to write (default: stdout)")
 }
 
