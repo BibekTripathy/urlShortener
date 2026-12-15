@@ -104,8 +104,8 @@ function errorMessage(status: number, body: { detail?: unknown } | null): string
       : `Request failed (${status})`
 }
 
-export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { redirectOn401 = true, ...init } = opts
+/** One fetch with the shared headers, credentials and error path; returns the OK response. */
+async function send(path: string, init: RequestInit, redirectOn401: boolean): Promise<Response> {
   const method = (init.method ?? 'GET').toUpperCase()
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) }
   if (init.body !== undefined) headers['Content-Type'] = 'application/json'
@@ -113,12 +113,17 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (!SAFE_METHODS.has(method)) headers['X-Requested-With'] = 'XMLHttpRequest'
 
   const res = await fetch(`${BASE}${path}`, { ...init, method, headers, credentials: 'include' })
-  const body = res.status === 204 ? null : await res.json().catch(() => null)
   if (!res.ok) {
     handle401(res.status, redirectOn401)
-    throw new ApiError(res.status, errorMessage(res.status, body))
+    throw new ApiError(res.status, errorMessage(res.status, await res.json().catch(() => null)))
   }
-  return body as T
+  return res
+}
+
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const { redirectOn401 = true, ...init } = opts
+  const res = await send(path, init, redirectOn401)
+  return (res.status === 204 ? null : await res.json().catch(() => null)) as T
 }
 
 /** What register / login / the MFA step return: just the identity. The account flags
@@ -226,14 +231,7 @@ export const QR_FORMATS: QrFormat[] = ['svg', 'png']
 export async function getQr(
   code: string, format: QrFormat = 'svg', size = 256, domainId?: number,
 ): Promise<Blob> {
-  const res = await fetch(
-    `${BASE}${linkPath(code, '/qr', { format, size, domain_id: domainId })}`,
-    { credentials: 'include' },
-  )
-  if (!res.ok) {
-    handle401(res.status, true)
-    throw new ApiError(res.status, errorMessage(res.status, await res.json().catch(() => null)))
-  }
+  const res = await send(linkPath(code, '/qr', { format, size, domain_id: domainId }), {}, true)
   return res.blob()
 }
 
