@@ -1,9 +1,18 @@
 """The wording of the account emails. Sending is `email.send_in_background`; building (and
 HTML-escaping) is `email.build`; this module only holds the texts and the link paths."""
 
-from . import email
+from typing import TYPE_CHECKING
+
+from fastapi import BackgroundTasks
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from . import email, tokens
 from .config import RESET_TOKEN_TTL_SECONDS, VERIFY_TOKEN_TTL_SECONDS, Settings
 from .email import Email
+from .models import User
+
+if TYPE_CHECKING:
+    from .context import AppContext
 
 VERIFY_PATH = "/app/verify-email"
 RESET_PATH = "/app/reset-password"
@@ -18,6 +27,16 @@ def verify_email(settings: Settings, to: str, token: str) -> Email:
             f"The link works once and expires in {hours} hours.",
         ],
         ("Confirm email", email.link_url(settings, VERIFY_PATH, token=token)),
+    )
+
+
+async def send_verification(
+    ctx: "AppContext", s: AsyncSession, background: BackgroundTasks, user: User
+) -> None:
+    """Issue a verify token and queue the mail (after the response)."""
+    token = await tokens.issue(s, user.id, tokens.VERIFY, VERIFY_TOKEN_TTL_SECONDS)
+    email.send_in_background(
+        background, ctx.email, verify_email(ctx.settings, user.email, token)
     )
 
 

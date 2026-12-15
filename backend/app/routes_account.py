@@ -14,7 +14,7 @@ from sqlalchemy import delete, update
 
 from . import account_emails, auth, crypto, email, observability, service, tokens, totp
 from .access import RequireUser, set_session_cookie
-from .config import RESET_TOKEN_TTL_SECONDS, VERIFY_TOKEN_TTL_SECONDS
+from .config import RESET_TOKEN_TTL_SECONDS
 from .context import AppContext, Ctx, Session
 from .models import RecoveryCode, User
 from .ratelimit import charge_all
@@ -64,10 +64,7 @@ async def resend_verification(
         ctx.email_limiter, f"resend:user:{user.id}", f"resend:ip:{ctx.client_ip(request)}"
     )
     if user.email_verified_at is None:  # already verified: same 202, nothing to send
-        token = await tokens.issue(s, user.id, tokens.VERIFY, VERIFY_TOKEN_TTL_SECONDS)
-        email.send_in_background(
-            background, ctx.email, account_emails.verify_email(ctx.settings, user.email, token)
-        )
+        await account_emails.send_verification(ctx, s, background, user)
     return {}
 
 

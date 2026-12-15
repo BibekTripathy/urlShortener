@@ -7,9 +7,8 @@ the verification, reset and 2FA management routes live in routes_account.py.
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy import select
 
-from . import account_emails, auth, email, service, tokens, totp
+from . import account_emails, auth, service, totp
 from .access import RequireUser, clear_session_cookie, set_session_cookie
-from .config import VERIFY_TOKEN_TTL_SECONDS
 from .context import Ctx, Session
 from .models import User, as_utc
 from .ratelimit import charge_all, too_many_requests
@@ -48,10 +47,7 @@ async def register(
     except service.LinkError as e:
         raise HTTPException(e.status, e.detail) from None
     # Sent even without a real sender (the console sender just logs): the flow stays the same.
-    token = await tokens.issue(s, user.id, tokens.VERIFY, VERIFY_TOKEN_TTL_SECONDS)
-    email.send_in_background(
-        background, ctx.email, account_emails.verify_email(ctx.settings, user.email, token)
-    )
+    await account_emails.send_verification(ctx, s, background, user)
     set_session_cookie(response, user, ctx.settings)
     return user_out(user)
 
