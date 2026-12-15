@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { deleteLink, updateLink, type Link, type UpdateLinkInput } from '../api'
+import { ConfirmDialog } from './ConfirmDialog'
+import { Modal } from './Modal'
 import { maxClicksProblem, passwordProblem } from '../linkLimits'
 import { shortHost } from '../links'
 
@@ -11,23 +12,6 @@ function toLocalInput(iso: string | null): string {
   if (Number.isNaN(d.getTime())) return ''
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-  // Portaled to <body> so it centers in the viewport and doesn't inherit table-cell styles.
-  return createPortal(
-    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div role="dialog" aria-modal="true" aria-label={label} className="modal card">
-        {children}
-      </div>
-    </div>,
-    document.body,
-  )
 }
 
 /** What the password control does on Save. Links that have one can keep, change or drop it. */
@@ -181,35 +165,21 @@ function EditDialog({ link, onClose, onSaved }: {
 function DeleteDialog({ link, onClose, onDeleted }: {
   link: Link; onClose: () => void; onDeleted: (code: string) => void
 }) {
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const short = shortHost(link.short_url)
-  const confirm = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await deleteLink(link.code, link.domain_id)
-      onDeleted(link.code)
-    } catch (err) {
-      setError((err as Error).message)
-      setBusy(false)
-    }
-  }
   return (
-    <Modal label={`Delete ${link.code}`} onClose={onClose}>
-      <h3>Delete {short}?</h3>
-      <p className="hint">
-        The short link stops working (visitors get “410 Gone”) and its stats are hidden.
-        The code stays reserved and can't be reused.
-      </p>
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="row actions">
-        <button type="button" className="danger" disabled={busy} onClick={confirm}>
-          {busy ? 'Deleting…' : 'Delete'}
-        </button>
-        <button type="button" className="ghost" onClick={onClose} autoFocus>Cancel</button>
-      </div>
-    </Modal>
+    <ConfirmDialog
+      label={`Delete ${link.code}`}
+      heading={<>Delete {shortHost(link.short_url)}?</>}
+      confirmLabel="Delete"
+      busyLabel="Deleting…"
+      onClose={onClose}
+      onConfirm={async () => {
+        await deleteLink(link.code, link.domain_id)
+        onDeleted(link.code)
+      }}
+    >
+      The short link stops working (visitors get “410 Gone”) and its stats are hidden.
+      The code stays reserved and can't be reused.
+    </ConfirmDialog>
   )
 }
 

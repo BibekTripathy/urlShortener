@@ -4,7 +4,7 @@ import {
   addDomain, ApiError, deleteDomain, listDomains, verifyDomain, type Domain, type DomainList,
 } from '../api'
 import { CopyButton } from '../components/CopyButton'
-import { Modal } from '../components/LinkActions'
+import { Modal } from '../components/Modal'
 import { useAuth } from '../useAuth'
 
 function DnsRecord({ type, name, value }: { type: string; name: string; value: string }) {

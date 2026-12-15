@@ -5,7 +5,7 @@ import {
   DISABLE_REASON_MAX, disableLink, dismissReports, enableLink, getReportDetail, listReportGroups,
   type ReportDetail, type ReportGroup, type ReportGroupPage, type ReportStatus,
 } from '../api-admin'
-import { Modal } from '../components/LinkActions'
+import { Modal } from '../components/Modal'
 import { useAuth } from '../useAuth'
 import './Moderation.css'
 
