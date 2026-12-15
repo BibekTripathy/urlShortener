@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # so the others must forget their copy quickly. Ignored with Redis (shared cache).
     memory_cache_ttl_multi_seconds: int = 5
     rate_limit_per_minute: int = 30
+    # Global budget of password-unlock attempts per link per minute, on top of the per-client
+    # one (LOGIN_RATE_LIMIT_PER_MINUTE): link passwords can be 4 characters, so many client
+    # addresses together must not be able to brute-force one link.
+    unlock_link_rate_limit_per_minute: int = 30
     # create_all at startup (tests/dev). None = on, except on Vercel.
     auto_create_tables: bool | None = None
     # `python -m app.init_db` (the Docker entrypoint) runs Alembic when this is on.

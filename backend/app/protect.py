@@ -17,6 +17,7 @@ redirector proxies these links to Python instead of serving them.
 """
 
 import ipaddress
+import math
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlencode
 
@@ -44,9 +45,6 @@ router = APIRouter()
 MAX_FORM_BYTES = 4096
 FORM_TYPE = "application/x-www-form-urlencoded"
 LIMIT_REACHED = "this link has reached its click limit"
-# The auth limiter counts per 60 s window (both implementations), so that is when a
-# blocked visitor can try again.
-RETRY_AFTER_SECONDS = 60
 
 FORM_CSS = """
 form { display: grid; gap: 8px; margin-top: 16px; }
@@ -289,10 +287,16 @@ async def unlock(
     # of the minute. Keyed per (client network, link): one attacker can't lock everyone
     # else out of a link, and a visitor who mistypes on one link isn't blocked on others.
     bucket = ip_bucket(ctx.client_ip(request))
-    if not await ctx.auth_limiter.allow(f"unlock:{bucket}:{entry.link_id}"):
+    # A second, global bucket per link (any client) stops many addresses from guessing one
+    # short password together. Both are always charged (no short-circuit), so a refusal by
+    # one never leaves the other uncounted.
+    per_client = await ctx.auth_limiter.allow(f"unlock:{bucket}:{entry.link_id}")
+    per_link = await ctx.unlock_limiter.allow(f"unlock:link:{entry.link_id}")
+    if not (per_client and per_link):
+        refusing = ctx.auth_limiter if not per_client else ctx.unlock_limiter
         return unlock_page(
             429, code, src, "Too many attempts. Wait a minute and try again.",
-            {"Retry-After": str(RETRY_AFTER_SECONDS)}, report,
+            {"Retry-After": str(math.ceil(refusing.window))}, report,
         )
 
     # The hash is only in the database (never cached). Read the row in its own short
