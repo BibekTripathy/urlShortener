@@ -1,9 +1,12 @@
+import ipaddress
 import logging
+import re
 import secrets
 import string
+import unicodedata
 from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from sqlalchemy import delete, func, literal_column, select
 from sqlalchemy.exc import IntegrityError
@@ -27,6 +30,83 @@ def new_code(length: int) -> str:
     return "".join(secrets.choice(ALPHABET) for _ in range(length))
 
 
+_NUMERIC_LABEL = re.compile(r"^(?:0[xX][0-9a-fA-F]*|[0-9]+)$")
+
+
+def _ipv4_part(label: str) -> int | None:
+    """One WHATWG IPv4 part: 0x.. hex, 0.. octal, otherwise decimal; None if invalid."""
+    try:
+        if label[:2] in ("0x", "0X"):
+            return int(label[2:] or "0", 16)
+        if len(label) > 1 and label[0] == "0":
+            return int(label, 8)
+        return int(label, 10)
+    except ValueError:  # e.g. "08" is not valid octal
+        return None
+
+
+def parse_ipv4_whatwg(host: str) -> ipaddress.IPv4Address | None | bool:
+    """Parse `host` the way browsers do (WHATWG URL "IPv4 parser").
+
+    Returns False when the host is not IPv4-shaped (its last dot-separated part, ignoring one
+    trailing dot, is not numeric: an ordinary name), None when it is IPv4-shaped but invalid
+    (browsers refuse such a URL), else the address. 1-4 parts, each decimal, 0x-hex or
+    0-octal; the last part fills all remaining bytes, so `2130706433`, `0x7f.1`,
+    `0177.0.0.1` and `127.1` are all 127.0.0.1."""
+    labels = host.split(".")
+    if labels[-1] == "" and len(labels) > 1:
+        labels.pop()
+    if not _NUMERIC_LABEL.match(labels[-1]):
+        return False
+    if len(labels) > 4:
+        return None
+    nums = [_ipv4_part(label) for label in labels]
+    if any(n is None for n in nums):
+        return None
+    *head, last = nums
+    assert last is not None
+    if any(n > 255 for n in head if n is not None) or last >= 256 ** (5 - len(nums)):
+        return None
+    value = last
+    for i, n in enumerate(head):
+        assert n is not None
+        value += n * 256 ** (3 - i)
+    return ipaddress.IPv4Address(value)
+
+
+def _is_local_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped  # ::ffff:127.0.0.1 is 127.0.0.1
+    return ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_unspecified
+
+
+def _check_target_host(raw_netloc: str, hostname: str) -> None:
+    """Reject deceptive (userinfo) and local/private link targets; no DNS lookups."""
+    # `\` is treated as `/` by browsers for http(s), so `https://paypal.com\@evil.example`
+    # goes to paypal.com there while urlsplit sees host evil.example: refuse both characters.
+    if "@" in raw_netloc or "\\" in raw_netloc:
+        raise LinkError(422, "url must not contain a username or password")
+    host = unicodedata.normalize("NFKC", unquote(hostname)).lower()  # browsers decode both
+    for dot in "\u3002\uff0e\uff61":
+        host = host.replace(dot, ".")
+    host = host.rstrip(".")
+    local = LinkError(422, "url must not point to a local or private address")
+    if host == "localhost" or host.endswith(".localhost"):
+        raise local
+    if ":" in host:  # IPv6 literal (urlsplit already stripped the brackets)
+        try:
+            ip: ipaddress.IPv4Address | ipaddress.IPv6Address | None | bool = ipaddress.IPv6Address(
+                host.split("%")[0])
+        except ValueError:
+            raise LinkError(422, "url must be an absolute http(s) URL") from None
+    else:
+        ip = parse_ipv4_whatwg(host)
+    if ip is None:
+        raise LinkError(422, "url must be an absolute http(s) URL")
+    if ip is not False and _is_local_ip(ip):  # type: ignore[arg-type]
+        raise local
+
+
 def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> None:
     """`own_hosts`: the primary host plus every verified custom domain (redirect loops)."""
     if len(url) > max_len:
@@ -37,6 +117,9 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
     hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
     if parts.hostname.rstrip(".").lower() in {h.lower() for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
+    if parts.username is not None or parts.password is not None:
+        raise LinkError(422, "url must not contain a username or password")
+    _check_target_host(parts.netloc, parts.hostname)
 
 
 def is_expired(expires_at: datetime | None) -> bool:

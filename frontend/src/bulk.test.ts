@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { RESERVED_ALIASES, checkRows, csvCell, parseCsv, rowsFromCsv, rowsFromPaste, toCsv } from './bulk'
+import { RESERVED_ALIASES, checkRows, csvCell, parseCsv, rowsFromCsv, rowsFromPaste, toCsv, validateUrl } from './bulk'
 
 describe('parseCsv', () => {
   it('splits plain records with LF and CRLF', () => {
@@ -88,6 +88,31 @@ describe('reserved aliases', () => {
   it("matches the backend's reserved aliases (testdata/reserved_aliases.json)", () => {
     const shared = JSON.parse(readFileSync(resolve(__dirname, '../../testdata/reserved_aliases.json'), 'utf8'))
     expect(RESERVED_ALIASES).toEqual(shared.reserved)
+  })
+})
+
+describe('target URLs (testdata/target_url_vectors.json)', () => {
+  const vectors: { url: string; ok: boolean; reason?: string }[] = JSON.parse(
+    readFileSync(resolve(__dirname, '../../testdata/target_url_vectors.json'), 'utf8'),
+  ).vectors
+  const messages: Record<string, string> = {
+    userinfo: 'url must not contain a username or password',
+    local: 'url must not point to a local or private address',
+    invalid: 'not an http(s) URL',
+  }
+
+  it('has vectors for every reason', () => {
+    expect(vectors.length).toBeGreaterThanOrEqual(40)
+    expect(new Set(vectors.map((v) => v.reason))).toEqual(new Set([undefined, ...Object.keys(messages)]))
+  })
+
+  it.each(vectors.map((v) => [v.url, v] as const))('%s', (_url, v) => {
+    expect(validateUrl(v.url)).toBe(v.ok ? undefined : messages[v.reason!])
+  })
+
+  it('shows the error in the preview', () => {
+    const checked = checkRows([{ line: 1, url: 'https://paypal.com@evil.example', alias: '', days: '' }])
+    expect(checked[0]!.errors).toEqual(['url must not contain a username or password'])
   })
 })
 
