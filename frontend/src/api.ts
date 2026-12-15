@@ -126,6 +126,14 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   return (res.status === 204 ? null : await res.json().catch(() => null)) as T
 }
 
+/** Request with a JSON body (omitted when `body` is undefined); `opts` carries redirectOn401. */
+export const json = <T>(
+  method: string, path: string, body?: unknown, opts: { redirectOn401?: boolean } = {},
+) =>
+  request<T>(path, {
+    ...opts, method, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+
 /** What register / login / the MFA step return: just the identity. The account flags
  *  (verified, 2FA, admin) come only from `me()`, which the auth provider calls afterwards. */
 export interface BasicUser {
@@ -140,20 +148,14 @@ export interface MfaRequired {
 }
 
 export const register = (input: Credentials) =>
-  request<BasicUser>('/api/v1/auth/register', {
-    method: 'POST', body: JSON.stringify(input), redirectOn401: false,
-  })
+  json<BasicUser>('POST', '/api/v1/auth/register', input, { redirectOn401: false })
 
 export const login = (input: Credentials) =>
-  request<BasicUser | MfaRequired>('/api/v1/auth/login', {
-    method: 'POST', body: JSON.stringify(input), redirectOn401: false,
-  })
+  json<BasicUser | MfaRequired>('POST', '/api/v1/auth/login', input, { redirectOn401: false })
 
 /** Login step two: a 6-digit authenticator code or a recovery code. */
 export const loginMfa = (code: string) =>
-  request<BasicUser>('/api/v1/auth/login/mfa', {
-    method: 'POST', body: JSON.stringify({ code }), redirectOn401: false,
-  })
+  json<BasicUser>('POST', '/api/v1/auth/login/mfa', { code }, { redirectOn401: false })
 
 export const logout = () =>
   request<null>('/api/v1/auth/logout', { method: 'POST', redirectOn401: false })
@@ -166,7 +168,7 @@ export const me = () =>
   })
 
 export const createLink = (input: CreateLinkInput) =>
-  request<Link>('/api/v1/links', { method: 'POST', body: JSON.stringify(input) })
+  json<Link>('POST', '/api/v1/links', input)
 
 export const listLinks = (limit = 20, offset = 0) =>
   request<LinkPage>(`/api/v1/links?limit=${limit}&offset=${offset}`)
@@ -187,9 +189,7 @@ export const getLink = (code: string, domainId?: number) =>
   request<Link>(linkPath(code, '', { domain_id: domainId }))
 
 export const updateLink = (code: string, input: UpdateLinkInput, domainId?: number) =>
-  request<Link>(linkPath(code, '', { domain_id: domainId }), {
-    method: 'PATCH', body: JSON.stringify(input),
-  })
+  json<Link>('PATCH', linkPath(code, '', { domain_id: domainId }), input)
 
 /** Soft delete: the short link then answers 410 Gone and its code can't be reused. */
 export const deleteLink = (code: string, domainId?: number) =>
@@ -256,7 +256,7 @@ export interface DomainList {
 export const listDomains = () => request<DomainList>('/api/v1/domains')
 
 export const addDomain = (hostname: string) =>
-  request<Domain>('/api/v1/domains', { method: 'POST', body: JSON.stringify({ hostname }) })
+  json<Domain>('POST', '/api/v1/domains', { hostname })
 
 /** Checks DNS; a 422 ApiError's message says which record is missing. */
 export const verifyDomain = (id: number) =>
@@ -286,7 +286,7 @@ export interface BulkResponse {
 
 /** Up to 100 links in one request; always 200 with a result per item, in order. */
 export const createLinksBulk = (items: CreateLinkInput[]) =>
-  request<BulkResponse>('/api/v1/links/bulk', { method: 'POST', body: JSON.stringify({ items }) })
+  json<BulkResponse>('POST', '/api/v1/links/bulk', { items })
 
 /** CSV of all my links (a plain GET download: the session cookie authenticates it). */
 export const EXPORT_CSV_URL = `${BASE}/api/v1/links/export.csv`
