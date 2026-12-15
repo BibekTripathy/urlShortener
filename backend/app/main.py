@@ -311,9 +311,6 @@ def create_app(
             domain_id, commit=commit, password=body.password, max_clicks=body.max_clicks,
         )
 
-    async def cache_link(link: Link) -> None:
-        await resolve.cache_link(ctx, link)  # see there for why it is a `set`, not a delete
-
     async def own_hosts(s: AsyncSession) -> set[str]:
         # Loop check: neither the primary host (or its aliases) nor any verified custom domain.
         return await service.verified_hosts(s) | primary_hosts
@@ -335,7 +332,7 @@ def create_app(
 
         async def work() -> LinkOut:
             link = await new_link(s, principal, body, await own_hosts(s))
-            await cache_link(link)
+            await resolve.cache_link(ctx, link)
             return to_out(link)
 
         return await guard(work)()
@@ -388,7 +385,7 @@ def create_app(
             results[index] = BulkResult(index=index, ok=True)
         await s.commit()
         for index, link in created:
-            await cache_link(link)
+            await resolve.cache_link(ctx, link)
             results[index].link = to_out(link)
         done = [r for r in results if r is not None]  # every index was filled above
         return BulkOut(results=done, created=len(created), failed=len(done) - len(created))
@@ -498,7 +495,7 @@ def create_app(
         # rescan flag) may have landed since, and the UPDATE above only wrote our own columns.
         # Re-read so the cache entry cannot overwrite that decision with a stale `f=0`.
         await s.refresh(link)
-        await cache_link(link)  # after the commit, on that host's key
+        await resolve.cache_link(ctx, link)  # after the commit, on that host's key
         return to_out(link, await clicks.pending(link.id))
 
     @app.delete("/api/v1/links/{code}", status_code=204)
@@ -507,7 +504,7 @@ def create_app(
     ) -> Response:
         link = await owned_link(code, principal, s, domain_id)
         await service.soft_delete_link(s, link)
-        await cache_link(link)  # a tombstone: redirects answer 410 from the cache
+        await resolve.cache_link(ctx, link)  # a tombstone: redirects answer 410 from the cache
         return Response(status_code=204)
 
     @app.get("/api/v1/links/{code}/stats", response_model=LinkStats)

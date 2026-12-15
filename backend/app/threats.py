@@ -36,12 +36,12 @@ from fastapi.responses import Response
 from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import moderation, observability
+from . import moderation, observability, resolve
 from .cache import CachedLink, link_key
 from .context import AppContext, Ctx
 from .models import Domain, Link, ThreatUrl
 from .pages import esc, html_page
-from .service import LinkError, cache_entry
+from .service import LinkError
 from .threat_feeds import (
     SAFE_BROWSING_BATCH,
     SourceError,
@@ -414,7 +414,7 @@ async def _recache(ctx: AppContext, applied: list[_Change]) -> None:
             ids = [c.link_id for c in applied]
             links = list(await s.scalars(select(Link).where(Link.id.in_(ids))))
         for link in links:
-            await ctx.cache.set(link_key(link.domain.hostname, link.code), cache_entry(link))
+            await resolve.cache_link(ctx, link)
     except Exception as exc:  # noqa: BLE001
         # The flags are committed either way. Fall back to dropping the keys so the next
         # redirect re-reads the database; if Redis is down, the cache TTL catches up.
