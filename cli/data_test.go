@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -359,7 +360,7 @@ func TestBulkChunksAtServerLimit(t *testing.T) {
 		json.NewDecoder(r.Body).Decode(&req)
 		var res []string
 		for i := range req.Items {
-			res = append(res, `{"index":`+itoa(i)+`,"ok":true,"link":`+linkJSON+`}`)
+			res = append(res, `{"index":`+strconv.Itoa(i)+`,"ok":true,"link":`+linkJSON+`}`)
 		}
 		io.WriteString(w, `{"results":[`+strings.Join(res, ",")+`]}`)
 	}
@@ -378,8 +379,6 @@ func TestBulkChunksAtServerLimit(t *testing.T) {
 	}
 	mustContain(t, out, "250 created, 0 failed")
 }
-
-func itoa(i int) string { b, _ := json.Marshal(i); return string(b) }
 
 func TestBulkServerErrorStopsWithItsExitCode(t *testing.T) {
 	h := newHarness(t)
