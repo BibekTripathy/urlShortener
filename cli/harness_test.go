@@ -93,6 +93,14 @@ func (h *harness) run(args ...string) (code int, stdout, stderr string) {
 	return code, out.String(), errb.String()
 }
 
+// login answers the verification call with an empty link list, feeds the test key on stdin
+// and runs `shrt auth login`.
+func (h *harness) login() (code int, out, errOut string) {
+	h.reply(200, `{"items":[],"total":0}`)
+	h.stdin = testKey + "\n"
+	return h.run("auth", "login")
+}
+
 func (h *harness) only() rec {
 	h.t.Helper()
 	h.mu.Lock()

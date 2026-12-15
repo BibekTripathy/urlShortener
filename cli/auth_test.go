@@ -10,10 +10,8 @@ import (
 
 func TestLoginReadsKeyFromStdinVerifiesAndSaves(t *testing.T) {
 	h := newHarness(t)
-	h.reply(200, `{"items":[],"total":0}`)
 	delete(h.env, "SHRT_API_KEY")
-	h.stdin = testKey + "\n"
-	code, out, errOut := h.run("auth", "login")
+	code, out, errOut := h.login()
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
@@ -96,9 +94,7 @@ func TestConfigPermissions(t *testing.T) {
 		t.Skip("POSIX modes")
 	}
 	h := newHarness(t)
-	h.reply(200, `{"items":[],"total":0}`)
-	h.stdin = testKey + "\n"
-	if code, _, e := h.run("auth", "login"); code != 0 {
+	if code, _, e := h.login(); code != 0 {
 		t.Fatal(e)
 	}
 	fi, err := os.Stat(h.configFile())
