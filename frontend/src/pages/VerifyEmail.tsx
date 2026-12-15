@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { verifyEmail } from '../api-account'
 import { useAuth } from '../useAuth'
 import { useUrlToken } from '../useUrlToken'
+import { errorText } from '../errorText'
 
 type Phase = 'working' | 'done' | 'failed'
 
@@ -24,7 +25,7 @@ export default function VerifyEmail() {
       () => { setPhase('done'); void refresh().catch(() => undefined) },
       (e: unknown) => {
         setPhase('failed')
-        setMessage(e instanceof Error ? e.message : 'Something went wrong.')
+        setMessage(errorText(e, 'Something went wrong.'))
       },
     )
   }, [token, refresh])

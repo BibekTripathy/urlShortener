@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { FieldErrors } from '../validation'
+import { errorText } from '../errorText'
 
 interface Props {
   title: string
@@ -32,7 +33,7 @@ export function AuthForm({ title, submitLabel, busyLabel, withConfirm, validate,
     try {
       await onSubmit(email.trim(), password)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
       setBusy(false)
     }
   }

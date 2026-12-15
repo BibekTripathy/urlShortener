@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { createLink, listDomains, type Link } from '../api'
 import { maxClicksProblem, passwordProblem } from '../linkLimits'
+import { errorText } from '../errorText'
 
 interface DomainChoice { id: number; hostname: string }
 
@@ -73,7 +74,7 @@ export function ShortenForm({ onCreated }: { onCreated: (l: Link) => void }) {
       setPassword('')
       setMaxClicks('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

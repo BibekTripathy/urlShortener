@@ -4,6 +4,7 @@ import { createLinksBulk, listDomains, type BulkItemResult } from '../api'
 import { BULK_MAX, checkRows, rowsFromCsv, rowsFromPaste, toCsv, type BulkRow } from '../bulk'
 import { saveBlob } from '../download'
 import { useAuth } from '../useAuth'
+import { errorText } from '../errorText'
 
 interface DomainChoice { id: number; hostname: string }
 interface Outcome { row: BulkRow; result: BulkItemResult }
@@ -62,7 +63,7 @@ export default function Bulk() {
       })))
       setOutcomes(res.results.map((result) => ({ row: valid[result.index], result })))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(errorText(err))
     } finally {
       setBusy(false)
     }

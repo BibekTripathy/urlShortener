@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { resendVerification } from '../api-account'
 import { useAuth } from '../useAuth'
 import './VerifyBanner.css'
+import { errorText } from '../errorText'
 
 // Shown only where verification is enforced (a real mail sender is configured): otherwise
 // there would be no way to act on it. Shell mounts it above the page for logged-in users.
@@ -20,7 +21,7 @@ export default function VerifyBanner() {
       setState('sent')
     } catch (e) {
       setState('idle')
-      setError(e instanceof Error ? e.message : 'Something went wrong')
+      setError(errorText(e))
     }
   }
 
