@@ -67,7 +67,7 @@ func yesNo(b bool) string {
 }
 
 func kv(w io.Writer, rows [][2]string) {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	tw := newTable(w)
 	for _, r := range rows {
 		fmt.Fprintf(tw, "%s:\t%s\n", r[0], r[1])
 	}
@@ -96,10 +96,15 @@ func printLink(w io.Writer, l Link) {
 }
 
 func printLinkTable(w io.Writer, links []Link) {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	tw := newTable(w)
 	fmt.Fprintln(tw, "CODE\tSHORT URL\tCLICKS\tEXPIRES\tTARGET")
 	for _, l := range links {
 		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\n", l.Code, l.ShortURL, l.Clicks, orDash(l.ExpiresAt), l.URL)
 	}
 	tw.Flush()
+}
+
+// newTable returns the tabwriter every table in the CLI uses.
+func newTable(w io.Writer) *tabwriter.Writer {
+	return tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 }

@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 )
 
 func setupStats(a *app, fs *flag.FlagSet) {
@@ -82,7 +81,7 @@ func runStats(a *app, fs *flag.FlagSet, args []string) error {
 	}
 	w := a.io.Stdout
 	fmt.Fprintf(w, "%s: %d human clicks in the last %d days (%d bot clicks excluded)\n", s.Code, s.Total, s.Days, s.Bots)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	tw := newTable(w)
 	fmt.Fprintln(tw, "\nDATE\tCLICKS")
 	for _, d := range s.ByDay {
 		fmt.Fprintf(tw, "%s\t%d\n", d.Date, d.Count)
@@ -95,7 +94,7 @@ func runStats(a *app, fs *flag.FlagSet, args []string) error {
 		if len(sec.rows) == 0 {
 			continue
 		}
-		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		tw := newTable(w)
 		fmt.Fprintf(tw, "\n%s\tCLICKS\n", sec.title)
 		for _, b := range sec.rows {
 			fmt.Fprintf(tw, "%s\t%d\n", b.Name, b.Count)
@@ -386,7 +385,7 @@ func printBulk(a *app, reports []bulkReport) (failed int) {
 		a.printJSON(map[string]any{"results": reports, "created": len(reports) - failed, "failed": failed})
 		return failed
 	}
-	tw := tabwriter.NewWriter(a.io.Stdout, 0, 0, 2, ' ', 0)
+	tw := newTable(a.io.Stdout)
 	fmt.Fprintln(tw, "LINE\tRESULT\tDETAIL")
 	for _, r := range reports {
 		if r.OK {
