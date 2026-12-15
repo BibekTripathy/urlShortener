@@ -12,7 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from . import auth
 from .cache import TOMBSTONE, CachedLink
-from .models import Click, Domain, Link, User
+from .models import Click, Domain, Link, User, as_utc
 
 log = logging.getLogger(__name__)
 ALPHABET = string.ascii_letters + string.digits
@@ -42,9 +42,7 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
 def is_expired(expires_at: datetime | None) -> bool:
     if expires_at is None:
         return False
-    if expires_at.tzinfo is None:  # SQLite drops tzinfo
-        expires_at = expires_at.replace(tzinfo=UTC)
-    return expires_at <= datetime.now(UTC)
+    return as_utc(expires_at) <= datetime.now(UTC)
 
 
 async def create_link(
