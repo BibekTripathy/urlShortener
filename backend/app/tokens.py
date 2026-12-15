@@ -13,20 +13,20 @@ Design, in one place so it can be explained:
   newest emailed link works (a forgotten, older reset link in someone's inbox goes dead).
 """
 
-import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import crypto
 from .models import UserToken
 
 VERIFY, RESET = "verify", "reset"
 
 
 def hash_token(raw: str) -> str:
-    return hashlib.sha256(raw.encode()).hexdigest()
+    return crypto.sha256_hex(raw)
 
 
 async def issue(s: AsyncSession, user_id: int, kind: str, ttl_seconds: int) -> str:

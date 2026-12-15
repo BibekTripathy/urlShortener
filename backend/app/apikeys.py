@@ -13,8 +13,9 @@ speed is a feature: every API request hashes the presented key and looks it up b
 `key_hash` index (no per-row salt, so no table scan, and no timing-sensitive comparison).
 """
 
-import hashlib
 import secrets
+
+from . import crypto
 
 KEY_PREFIX = "shrt"
 _PREFIX_HEX_LEN = 8  # 4 random bytes
@@ -29,7 +30,7 @@ def generate() -> tuple[str, str, str]:
 
 
 def hash_key(full_key: str) -> str:
-    return hashlib.sha256(full_key.encode()).hexdigest()
+    return crypto.sha256_hex(full_key)
 
 
 def parse(token: str) -> str | None:
