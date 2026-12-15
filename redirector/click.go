@@ -106,17 +106,30 @@ const sourceChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456
 // transaction is what keeps the two in step with the flusher's atomic drain (it takes the
 // list and the hash together in its own MULTI), so a click is never counted without its row
 // or vice versa.
-func recordClick(ctx context.Context, rdb redis.Cmdable, e clickEvent) error {
+//
+// The list is capped at max entries (bug 5b): LTRIM keeps the newest, so a stopped flusher
+// or CLICK_MODE=direct cannot grow it without bound. HINCRBY is untouched, so links.clicks
+// stays exact and only analytics rows are dropped. It returns how many events this call
+// pushed over the cap (0 when none, or when the transaction failed).
+func recordClick(ctx context.Context, rdb redis.Cmdable, e clickEvent, max int64) (dropped int64, err error) {
 	payload, err := json.Marshal(e)
 	if err != nil {
-		return err
+		return 0, err
 	}
+	var pushed *redis.IntCmd
 	_, err = rdb.TxPipelined(ctx, func(p redis.Pipeliner) error {
-		p.RPush(ctx, clickEventsKey, payload)
+		pushed = p.RPush(ctx, clickEventsKey, payload)
+		p.LTrim(ctx, clickEventsKey, -max, -1)
 		if e.counted() {
 			p.HIncrBy(ctx, clickPendingKey, strconv.FormatInt(e.LinkID, 10), 1)
 		}
 		return nil
 	})
-	return err
+	if err != nil {
+		return 0, err
+	}
+	if n := pushed.Val() - max; n > 0 {
+		dropped = n
+	}
+	return dropped, nil
 }
