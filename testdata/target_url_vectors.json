@@ -172,6 +172,20 @@
     {"url": "http://127.0.0.1\ud82f\udca0/", "ok": false, "reason": "local"},
     {"url": "http://127.0.0.1\u2064/", "ok": false, "reason": "local"},
     {"url": "http://[::1\u2064]/", "ok": false, "reason": "invalid"},
-    {"url": "https://b\u00fccher\u2064.example/", "ok": true}
+    {"url": "https://b\u00fccher\u2064.example/", "ok": true},
+    {"url": "http://example.com:abc/", "ok": false, "reason": "invalid"},
+    {"url": "http://example.com:99999/", "ok": false, "reason": "invalid"},
+    {"url": "http://example.com:65536/", "ok": false, "reason": "invalid"},
+    {"url": "http://example.com:-1/", "ok": false, "reason": "invalid"},
+    {"url": "http://example.com:\u0668\u0660/", "ok": false, "reason": "invalid"},
+    {"url": "http://[v1.x]/", "ok": false, "reason": "invalid"},
+    {"url": "http://[1.2.3.4]/", "ok": false, "reason": "invalid"},
+    {"url": "http://[example.com]/", "ok": false, "reason": "invalid"},
+    {"url": "http://[fe80::1%25eth0]/", "ok": false, "reason": "invalid"},
+    {"url": "http://example.com:65535/x", "ok": true},
+    {"url": "http://example.com:0/x", "ok": true},
+    {"url": "http://example.com:/x", "ok": true},
+    {"url": "http://example.com:080/x", "ok": true},
+    {"url": "http://[2001:4860:4860::8888]:443/", "ok": true}
   ]
 }

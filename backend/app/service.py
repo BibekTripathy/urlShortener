@@ -156,10 +156,18 @@ def validate_url(url: str, max_len: int, own_hosts: str | Collection[str]) -> No
     try:  # urlsplit and .hostname raise ValueError for malformed brackets (`http://[::1`)
         parts = urlsplit(url)
         hostname, username, password = parts.hostname, parts.username, parts.password
+        _ = parts.port  # ValueError for a non-numeric or out-of-range port; browsers refuse those
     except ValueError:
         raise LinkError(422, "url must be an absolute http(s) URL") from None
     if parts.scheme not in ("http", "https") or not hostname:
         raise LinkError(422, "url must be an absolute http(s) URL")
+    if "[" in parts.netloc:  # a bracketed host must be a plain IPv6 literal (no IPvFuture, no zone)
+        try:
+            if "%" in hostname:
+                raise ValueError
+            ipaddress.IPv6Address(hostname)
+        except ValueError:
+            raise LinkError(422, "url must be an absolute http(s) URL") from None
     hosts = {own_hosts} if isinstance(own_hosts, str) else set(own_hosts)
     if _map_host(hostname) in {h.lower().rstrip(".") for h in hosts}:
         raise LinkError(422, "cannot shorten links to this service")
