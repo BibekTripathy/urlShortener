@@ -8,9 +8,14 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy import select
 
 from . import account_emails, auth, service, totp
-from .access import RequireUser, clear_session_cookie, set_session_cookie
+from .access import (
+    RequireUser,
+    clear_session_cookie,
+    issued_before_revocation,
+    set_session_cookie,
+)
 from .context import Ctx, Session
-from .models import User, as_utc
+from .models import User
 from .ratelimit import charge_all, too_many_requests
 from .schemas import (
     LoginIn,
@@ -92,11 +97,11 @@ async def login_mfa(
         raise too_many_requests(ctx.auth_limiter, "too many attempts, try again later")
     pending = totp.read_mfa_cookie(request, ctx.settings)
     user = await s.get(User, pending[0]) if pending else None
-    changed = as_utc(user.password_changed_at) if user else None
     if (
         pending is None or user is None or user.totp_enabled_at is None
-        # A password change/reset between the two steps cancels the half-finished login.
-        or (changed is not None and pending[1] < int(changed.timestamp()))
+        # A password change/reset or a "log out everywhere" between the two steps cancels the
+        # half-finished login.
+        or issued_before_revocation(user, pending[1])
     ):
         raise HTTPException(401, "login expired, start again")
     if not await ctx.auth_limiter.allow(f"mfa:user:{user.id}"):

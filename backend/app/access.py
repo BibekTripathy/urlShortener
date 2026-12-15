@@ -70,6 +70,18 @@ def clear_session_cookie(response: Response, settings: Settings) -> None:
     )
 
 
+def issued_before_revocation(user: User, iat: int) -> bool:
+    """True when a session / pending-MFA cookie issued at `iat` was revoked: by a password
+    change or reset, or by "log out everywhere" / enabling 2FA. `iat` has second resolution,
+    so compare against the floor of the revocation time: the cookie re-issued by the very
+    request that caused it carries the same second and must survive."""
+    for moment in (user.password_changed_at, user.sessions_valid_after):
+        moment = as_utc(moment)
+        if moment is not None and iat < int(moment.timestamp()):
+            return True
+    return False
+
+
 async def session_principal(request: Request, ctx: Ctx, s: Session) -> Principal:
     """The cookie path: 401 without a cookie, 403 without the CSRF header on a mutating
     method, 401 for a bad / expired / superseded token or an unknown user."""
@@ -86,11 +98,7 @@ async def session_principal(request: Request, ctx: Ctx, s: Session) -> Principal
     if user is None:
         raise HTTPException(401, "not authenticated")
     assert claims is not None
-    changed = as_utc(user.password_changed_at)
-    # A password change or reset logs out every session issued before it. `iat` has second
-    # resolution, so compare against the floor of the change time: the cookie re-issued by
-    # the very request that changed the password carries the same second and must survive.
-    if changed is not None and claims[1] < int(changed.timestamp()):
+    if issued_before_revocation(user, claims[1]):
         raise HTTPException(401, "not authenticated")
     observability.annotate(request, user_id=user.id)
     return Principal(user)
