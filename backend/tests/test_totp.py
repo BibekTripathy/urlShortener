@@ -37,7 +37,10 @@ async def enrol(client, mail=None, email=EMAIL):
     secret = setup.json()["secret"]
     r = await client.post(f"{P}/2fa/enable", json={"code": code_at(secret)}, headers=h)
     assert r.status_code == 200, r.text
-    return token, secret, r.json()["recovery_codes"]
+    # Enabling 2FA revokes older sessions (bug 4); the response carries this device's new cookie.
+    fresh = session_token(r)
+    assert fresh
+    return fresh, secret, r.json()["recovery_codes"]
 
 
 def mfa_cookie(response) -> str | None:
@@ -110,7 +113,8 @@ async def test_setup_again_replaces_a_pending_secret_but_not_an_enabled_one(clie
     first = (await client.post(f"{P}/2fa/setup", headers=h)).json()["secret"]
     second = (await client.post(f"{P}/2fa/setup", headers=h)).json()["secret"]
     assert first != second
-    await client.post(f"{P}/2fa/enable", json={"code": code_at(second)}, headers=h)
+    enabled = await client.post(f"{P}/2fa/enable", json={"code": code_at(second)}, headers=h)
+    h = auth_headers(session_token(enabled))  # enabling re-issues this device's cookie
     assert (await client.post(f"{P}/2fa/setup", headers=h)).status_code == 409
     assert (await client.post(
         f"{P}/2fa/enable", json={"code": code_at(second, 1)}, headers=h)).status_code == 409
