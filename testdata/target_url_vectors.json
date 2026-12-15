@@ -164,6 +164,14 @@
     {"url": "http://[::1\u00ad]/", "ok": false, "reason": "invalid"},
     {"url": "http://[::1]x/", "ok": false, "reason": "invalid"},
     {"url": "http://[zz]/", "ok": false, "reason": "invalid"},
-    {"url": "https://example.com/a\\b", "ok": true}
+    {"url": "https://example.com/a\\b", "ok": true},
+    {"url": "http://local\u2064host/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\udb40\udd00/", "ok": false, "reason": "local"},
+    {"url": "http://127\u180f.0.0.1/", "ok": false, "reason": "local"},
+    {"url": "http://localhost\u180f/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\ud82f\udca0/", "ok": false, "reason": "local"},
+    {"url": "http://127.0.0.1\u2064/", "ok": false, "reason": "local"},
+    {"url": "http://[::1\u2064]/", "ok": false, "reason": "invalid"},
+    {"url": "https://b\u00fccher\u2064.example/", "ok": true}
   ]
 }
