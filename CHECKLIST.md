@@ -519,3 +519,51 @@ Merged to `dev` as a refactor series (`c46281e..beeba55`). Every item is a refac
 - C9: `maskKey` output differs (`shrt_abcdef01_***` vs the login message `shrt_abcdef01***`)
 - C10: help text is pinned by a test
 - Not covered by the vectors: the nginx request-ID pattern (low)
+
+## Security and robustness fixes (2026-12-15)
+
+Branch `claude/wizardly-lovelace-ts4c34`, range `1dc7ae2..HEAD`. Root causes, failing tests before each fix and the fixes are in `results/DEVLOG.md`, section "Security and robustness fixes (bug list, 2026-12-15)".
+
+**Bug 1: short cache TTL without Redis when several instances run** (2c31704)
+- [x] `WORKERS` (default 1) and `MEMORY_CACHE_TTL_MULTI_SECONDS` (default 5) settings; with no Redis and (`VERCEL` or `WORKERS` > 1) the in-process cache uses the short TTL, with one startup WARNING that rate limits are per instance
+- [x] Tests: another instance stops serving a stale plain entry; the Vercel and workers cases use the short TTL; the settings tests
+- Production (Upstash Redis) is not affected. The dev Vercel project (no Redis) is.
+
+**Bug 2: password unlock could be brute-forced from many addresses** (e62da2b)
+- [x] Global per-link bucket `unlock:link:{id}` (`UNLOCK_LINK_RATE_LIMIT_PER_MINUTE`, default 30), charged with the per-client bucket, no short-circuit
+- [x] Tests: many addresses share one link budget; the correct password is refused while the link bucket is spent (pinned trade-off); the limit is configurable
+- Open decision: the 4-character minimum password (CURRENT_PLAN)
+
+**Bug 3: deceptive and local/private target URLs were accepted** (4901751, cde63f0, 3400a6c, 6d3962f and follow-ups)
+- [x] `validate_url` (create, bulk, PATCH) refuses userinfo (422), local and private targets (422) and malformed hosts (422, not a 500)
+- [x] One range table in `service.py` and `bulk.ts`; the Bulk preview applies the same rules
+- [x] `testdata/target_url_vectors.json` run by the Python tests and the vitest suite (every range edge, invisible characters, IPv4 forms)
+- [x] Not retroactive; CGNAT, Teredo and DNS names are not blocked (README, Target URL rules)
+- [x] `test_threats.py` spelling variant changed from a userinfo URL to a trailing-dot spelling
+
+**Bug 4: sessions could not be revoked** (d08260f, f72ec89, 168390a)
+- [x] Migration `0008_sessions_valid_after` (additive); `init_db` stamps `0007` for `create_all` databases without the column
+- [x] `POST /api/v1/auth/sessions/revoke-all` (cookie only, CSRF, `204`, re-issues this device's cookie)
+- [x] Enabling 2FA sets `sessions_valid_after` and re-issues the cookie
+- [x] Settings > Security has the "Log out everywhere" button
+- [x] Tests: `test_fix_revoke_sessions.py`; the 2FA tests use the re-issued cookie (168390a)
+
+**Bug 5a: `allow_all` can spend the key bucket on a refused call** (fced819)
+- [x] Documented in the `allow_all` docstring and in README (Rate limiting); behaviour unchanged, pinned by `tests/test_allow_all.py`
+
+**Bug 5b: the Redis click-event list had no bound** (01e0f9c, 72eb890, 4effc63)
+- [x] Redirector: `RPUSH` then `LTRIM` in one `MULTI`, `CLICK_EVENTS_MAX` (default 100000); dropped events are counted and logged once per throttle window
+- [x] API: `RedisClickBuffer` capped by `click_events_max` (default 100000); `links.clicks` totals stay exact
+- [x] `CLICK_EVENTS_MAX` and `click_events_max` must be positive; a bad value fails at startup
+- [x] `docker-compose.yml` passes `CLICK_EVENTS_MAX` to the `api` and `redirector` services (set both from one value)
+
+**5c: batched pending clicks**
+- [x] Already done in the dedup cleanup (B16); nothing to change
+
+**5d: register answers 409 for a taken email**
+- [x] Accepted and documented (README, Enumeration policy); no code change. Open decision: email-gated signup (CURRENT_PLAN)
+
+**Manual checks (dev, after deploy)**
+- [ ] On dev, "Log out everywhere" logs out a second browser (sign in on two browsers, press the button in one, reload the other)
+- [ ] On dev, enabling 2FA logs out the other sessions; the browser that enabled it stays signed in
+- [ ] The migration `0008` runs on the dev Neon database on deploy (the `users.sessions_valid_after` column exists afterwards)

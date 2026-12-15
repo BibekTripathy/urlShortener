@@ -8,6 +8,7 @@
 - **M8:** merged into `dev` and live. Open: the manual checks in CHECKLIST.
 - **Privacy notice:** ships in v0.2.3: the `/app/privacy` page, its links and the docs (see CHECKLIST, "Privacy notice (v0.2.3)").
 - **Dedup cleanup (no behaviour change), on `dev`:** a refactor series (`c46281e..beeba55`) that removes duplicated helpers in the backend, frontend, redirector and CLI, moves the link and domain routes to `routes_links.py`, and adds shared vectors for short codes and cache keys. Tests: backend 1116 passed (2 skipped), frontend 214, redirector 52, CLI 53. See CHECKLIST, "Dedup cleanup (no behaviour change)", and the skipped items below.
+- **Security and robustness fixes (bug list, 2026-12-15), on `dev` (from `1dc7ae2`):** five bugs fixed: the short in-process cache TTL when several instances run without Redis (`MEMORY_CACHE_TTL_MULTI_SECONDS`), a global per-link password-unlock budget (`UNLOCK_LINK_RATE_LIMIT_PER_MINUTE`), target URL validation (userinfo, local and private targets, malformed hosts, shared vectors in `testdata/target_url_vectors.json`), revocable sessions ("log out everywhere" and sessions stamped on 2FA enable, migration `0008`), and the capped Redis click-event list (`CLICK_EVENTS_MAX`). Root causes and tests are in `results/DEVLOG.md`; the checklist is CHECKLIST, "Security and robustness fixes (2026-12-15)". Open: the three manual checks on dev. Bug 5a is documented, not changed; 5c was already done (B16).
 
 **Deploys.** Two Vercel projects, both linked to `BibekTripathy/urlShortener` and using the same `vercel.json`: `urlshortener` (production) builds only `main` and serves `s.bibektripathy.com`; `urlshortener-dev` (dev website, created 2026-12-10) builds `dev` and serves `shrtdev.bibektripathy.com`. The release flow: bump the version on `dev`, fast-forward `main` to `dev`, then tag `vX.Y.Z` on `main`. The production branch of `urlshortener` is `main`, already set: a push to `main` built and went live automatically. See README, [Two projects: production and dev](README.md#two-projects-production-and-dev).
 
@@ -259,6 +260,11 @@ Done on `dev` (`c46281e..beeba55`). Items and IDs are in CHECKLIST, "Dedup clean
 - Redirector: G1, G4.
 - CLI: C3, C9, C10.
 - Not covered by the shared vectors: the nginx request-ID pattern (low).
+
+## Open decisions
+
+- **5d: register enumeration.** `POST /register` answers `409` for a taken email, so it reveals that an address is registered. Accepted and documented (README, Enumeration policy); register is rate limited per IP and per email. The alternative, email-gated signup (no account until the address is verified, no auto-login), was considered and not taken.
+- **Minimum link-password length.** Link passwords can be 4 characters. The per-link unlock budget (30 a minute) still allows about 43,000 guesses a day against one link. Raising the minimum is the owner's decision.
 
 ## Open bugs
 
