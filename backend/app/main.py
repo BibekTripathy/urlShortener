@@ -37,11 +37,9 @@ from . import email as mail
 from .access import Principal, RequireUser, RequireVerifiedUser, require_link_scope
 from .cache import Cache, MemoryCache, RedisCache, link_key
 from .clicks import (
-    SOURCE_RE,  # noqa: F401 - re-exported (moved to clicks.py in M7)
     ClickBuffer,
     MemoryClickBuffer,
     RedisClickBuffer,
-    click_event,  # noqa: F401 - re-exported (moved to clicks.py in M7)
     flush,
     flush_forever,
 )
