@@ -30,6 +30,7 @@ from .models import Click, Link
 from .useragent import parse_ua
 
 log = logging.getLogger(__name__)
+DROP_WARN_SECONDS = 60  # at most one "events dropped" warning per process per this long
 # Keyed by link id since M5 (codes are only unique per domain). New key names, so events
 # buffered by an older worker in the code-keyed format are never misread.
 PENDING = "clicks:pending:id"  # hash link_id -> counted (non-bot) clicks not in links.clicks
@@ -134,15 +135,37 @@ class RedisClickBuffer:
     event list and the pending counters are always taken together: no click is lost or
     double-counted, even with several workers flushing at once."""
 
-    def __init__(self, redis) -> None:
+    def __init__(self, redis, max_events: int = 100_000) -> None:
         self._r = redis
+        self.max_events = max_events  # cap of the EVENTS list (the newest are kept)
+        self.dropped_total = 0  # events trimmed by the cap since this process started
+        self._unreported = 0  # dropped since the last warning
+        self._last_warned: float | None = None
 
     async def record(self, event: ClickEvent) -> None:
         async with self._r.pipeline(transaction=True) as p:
             p.rpush(EVENTS, event.dumps())
+            # Bound the list in the same transaction: if the flusher is stopped (or the Go
+            # redirector keeps pushing in CLICK_MODE=direct) it must not grow forever. Only
+            # analytics rows are lost; the PENDING counters below stay exact.
+            p.ltrim(EVENTS, -self.max_events, -1)
             if event.counted:
                 p.hincrby(PENDING, str(event.link_id), 1)
-            await p.execute()
+            length = (await p.execute())[0]
+        dropped = max(0, length - self.max_events)
+        if dropped:
+            self._note_dropped(dropped)
+
+    def _note_dropped(self, n: int) -> None:
+        self.dropped_total += n
+        self._unreported += n
+        now = time.monotonic()
+        if self._last_warned is None or now - self._last_warned >= DROP_WARN_SECONDS:
+            log.warning(
+                "click event list is full (%d): dropped %d oldest event(s) since the last "
+                "warning; is the flusher running?", self.max_events, self._unreported,
+            )
+            self._unreported, self._last_warned = 0, now
 
     async def pending(self, link_id: int) -> int:
         return int(await self._r.hget(PENDING, str(link_id)) or 0)

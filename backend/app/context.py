@@ -48,6 +48,7 @@ class AppContext:
     verification_required: bool
     email_limiter: Limiter  # hourly budget for forgot-password / resend-verification
     report_limiter: Limiter  # hourly budget for public abuse reports, per client network
+    unlock_limiter: Limiter  # per-link budget of unlock attempts, across all clients
     primary_domain_id: int | None = None  # set at startup (lifespan)
     primary_hosts: set[str] = field(init=False)
     scheme: str = field(init=False)  # of BASE_URL: the scheme of custom-domain short URLs

@@ -83,6 +83,7 @@ def create_app(
     auth_limiter: Limiter
     email_limiter: Limiter
     report_limiter: Limiter
+    unlock_limiter: Limiter
     clicks: ClickBuffer
     hour = 3600  # the email and report budgets are per hour, the others per minute
     if redis is not None:
@@ -91,13 +92,25 @@ def create_app(
         auth_limiter = RedisRateLimiter(redis, settings.login_rate_limit_per_minute)
         email_limiter = RedisRateLimiter(redis, settings.email_rate_limit_per_hour, hour)
         report_limiter = RedisRateLimiter(redis, settings.report_rate_limit_per_hour, hour)
-        clicks = RedisClickBuffer(redis)
+        unlock_limiter = RedisRateLimiter(redis, settings.unlock_link_rate_limit_per_minute)
+        clicks = RedisClickBuffer(redis, settings.click_events_max)
     else:
-        cache = MemoryCache(settings.cache_max_items, settings.cache_ttl_seconds)
+        cache_ttl = settings.cache_ttl_seconds
+        if settings.vercel or settings.workers > 1:
+            # Several instances, no shared cache: an edit/delete only reaches the instance
+            # that handled it, so keep each in-process entry short-lived.
+            cache_ttl = settings.memory_cache_ttl_multi_seconds
+            log.warning(
+                "several instances may run without Redis: the in-process cache uses a short "
+                "TTL (%ss) and rate limits are per instance (set REDIS_URL to share them)",
+                cache_ttl,
+            )
+        cache = MemoryCache(settings.cache_max_items, cache_ttl)
         limiter = MemoryRateLimiter(settings.rate_limit_per_minute)
         auth_limiter = MemoryRateLimiter(settings.login_rate_limit_per_minute)
         email_limiter = MemoryRateLimiter(settings.email_rate_limit_per_hour, hour)
         report_limiter = MemoryRateLimiter(settings.report_rate_limit_per_hour, hour)
+        unlock_limiter = MemoryRateLimiter(settings.unlock_link_rate_limit_per_minute)
         clicks = MemoryClickBuffer()
     # Wrapped at construction so "rate-limit rejections" are counted without touching any
     # call site (a no-op until the metrics land).
@@ -105,6 +118,7 @@ def create_app(
     auth_limiter = observability.observe_limiter(auth_limiter, "auth")
     email_limiter = observability.observe_limiter(email_limiter, "email")
     report_limiter = observability.observe_limiter(report_limiter, "report")
+    unlock_limiter = observability.observe_limiter(unlock_limiter, "unlock")
     own_host = host_of(settings.base_url)
     # Vercel's deployment / branch / production *.vercel.app hosts serve the primary
     # domain's links too. They are aliases, not custom domains.
@@ -127,6 +141,7 @@ def create_app(
             else sender.delivers
         ),
         email_limiter=email_limiter, report_limiter=report_limiter,
+        unlock_limiter=unlock_limiter,
     )
 
     primary_hosts = ctx.primary_hosts
