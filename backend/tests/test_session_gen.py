@@ -27,6 +27,13 @@ def mint(client, gen=None, iat=None, user_id: int = 1) -> str:
     return jwt.encode(payload, client.app.state.ctx.settings.secret_key, algorithm="HS256")
 
 
+def _start_of_second() -> None:
+    """Sleep into the first half of a fresh second, so mint and revoke share one second."""
+    frac = time.time() % 1
+    if frac > 0.5:
+        time.sleep(1 - frac + 0.01)
+
+
 def claims(client, token: str) -> dict:
     key = client.app.state.ctx.settings.secret_key
     return jwt.decode(token, key, algorithms=["HS256"])
@@ -44,6 +51,7 @@ async def sessions_valid_after(client, user_id: int = 1):
 
 async def test_a_cookie_minted_in_the_same_second_as_revoke_all_is_rejected(client):
     await register(client)
+    _start_of_second()
     same_second = mint(client, gen=0, iat=datetime.fromtimestamp(int(time.time()), UTC))
     assert (await client.get(ME, headers=auth_headers(same_second))).status_code == 200
     r = await client.post(REVOKE, headers=auth_headers(mint(client, gen=0)))
@@ -56,6 +64,7 @@ async def test_a_cookie_minted_in_the_same_second_as_revoke_all_is_rejected(clie
 
 async def test_a_cookie_minted_in_the_same_second_as_2fa_enable_is_rejected(client):
     await register(client)
+    _start_of_second()
     same_second = mint(client, gen=0)
     setup = await client.post(f"{P}/2fa/setup", headers=auth_headers(same_second))
     secret = setup.json()["secret"]
@@ -63,6 +72,9 @@ async def test_a_cookie_minted_in_the_same_second_as_2fa_enable_is_rejected(clie
         f"{P}/2fa/enable", json={"code": code_at(secret)}, headers=auth_headers(same_second)
     )
     assert r.status_code == 200, r.text
+    # Guard: the minted cookie really shares the revocation's second (iat-only would pass it).
+    floor = int((await sessions_valid_after(client)).replace(tzinfo=UTC).timestamp())
+    assert claims(client, same_second)["iat"] >= floor
     assert (await client.get(ME, headers=auth_headers(mint(client, gen=0)))).status_code == 401
     fresh = session_token(r)
     assert claims(client, fresh)["gen"] == await gen_of(client) == 1
