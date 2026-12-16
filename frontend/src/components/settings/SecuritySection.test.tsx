@@ -129,9 +129,13 @@ describe('settings → log out everywhere', () => {
   it('calls the API and confirms', async () => {
     const fetchMock = mockApi({ 'GET /api/v1/auth/me': [200, user], [URL]: [204, null] })
     renderAt('/app/settings')
-    expect(await screen.findByText(/Signs out every other browser and device/)).toBeInTheDocument()
+    expect(await screen.findByText(/Signs out every other browser session/)).toBeInTheDocument()
+    expect(screen.getByText((_, el) =>
+      el?.tagName === 'P' && /API keys are not revoked/.test(el.textContent ?? ''))).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'API keys' })
+    expect(link).toHaveAttribute('href', '#api-keys-heading')
     await userEvent.click(screen.getByRole('button', { name: 'Log out everywhere' }))
-    expect(await screen.findByText('Other devices were logged out.')).toBeInTheDocument()
+    expect(await screen.findByText('Other browser sessions were logged out. API keys still work.')).toBeInTheDocument()
     expect(callsTo(fetchMock, URL)).toHaveLength(1)
     expect(screen.getByRole('heading', { name: 'Security' })).toBeInTheDocument()
   })
@@ -141,6 +145,6 @@ describe('settings → log out everywhere', () => {
     renderAt('/app/settings')
     await userEvent.click(await screen.findByRole('button', { name: 'Log out everywhere' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('too many attempts')
-    expect(screen.queryByText('Other devices were logged out.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Other browser sessions were logged out. API keys still work.')).not.toBeInTheDocument()
   })
 })
