@@ -602,7 +602,7 @@ Commits: backend `0de3ba0`, `88a2602`; frontend `b07914d`; "Log out everywhere" 
 ---
 
 ## Release v0.2.4
-- [x] version bumped to 0.2.4 (`chore: bump version to 0.2.4` on `release-v0.2.4`, from `8ced7d2`)
-- [ ] `main` fast-forwarded to `dev`
-- [ ] production deployed from `main` and verified
-- [ ] tag `v0.2.4` pushed
+- [x] version bumped to 0.2.4 (`d63f2ae`, on `dev` from `8ced7d2`)
+- [x] `main` fast-forwarded to `dev` (`54a2079`, 2026-12-16)
+- [x] production deployed from `main` and verified (`/healthz` ok, `/openapi.json` reports 0.2.4; tests before release: backend 1699 passed (2 skipped), frontend 423, redirector 55, CLI 53)
+- [x] tag `v0.2.4` pushed
