@@ -48,7 +48,8 @@ class User(Base):
         DateTime(timezone=True), nullable=True
     )
     # Sessions issued before this moment are rejected (password change / reset logs out
-    # every other device). Compared with the JWT `iat` at second resolution.
+    # every other device). Compared with the JWT `iat` at second resolution, so it is the
+    # second layer: the same-second gap is closed by `session_gen`, which the same UPDATE bumps.
     password_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -57,9 +58,9 @@ class User(Base):
     sessions_valid_after: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # Session generation: bumped (in SQL) by "log out everywhere" and 2FA enable. Session and
-    # pending-MFA cookies carry it as `gen`; a mismatch is a 401. Unlike the `iat` comparison
-    # above it has no same-second gap. Password change / reset do not touch it.
+    # Session generation: bumped (in SQL) by all four revocation paths: "log out everywhere",
+    # 2FA enable, password change and password reset. Session and pending-MFA cookies carry it
+    # as `gen`; a mismatch is a 401. Unlike the `iat` comparison above it has no same-second gap.
     session_gen: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default="0", default=0
     )
