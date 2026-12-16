@@ -100,10 +100,10 @@ async def test_init_db_stamps_head_for_current_dev_db(tmp_path):
     # A dev DB built by create_all with the current models: everything present, stamp head.
     path, url, _ = _urls(tmp_path)
     with sqlite3.connect(path) as conn:
-        # `users.sessions_valid_after` is the newest sentinel (see init_db.migrate).
+        # `users.session_gen` is the newest sentinel (see init_db.migrate).
         conn.execute(
             "CREATE TABLE users (id INTEGER PRIMARY KEY, email_verified_at TEXT, "
-            "sessions_valid_after TEXT)"
+            "sessions_valid_after TEXT, session_gen INTEGER NOT NULL DEFAULT 0)"
         )
         conn.execute(
             "CREATE TABLE links (id INTEGER PRIMARY KEY, code TEXT, deleted_at TEXT, uses INT)"
@@ -485,8 +485,44 @@ async def test_init_db_pre_revocation_create_all_db_is_stamped_0007_and_gets_the
         conn.execute("DROP TABLE alembic_version")
     assert "sessions_valid_after" not in _columns(sync_url, "users")
     assert await migrate(url) == "stamped 0007, upgraded"
-    assert _version(path) == _head() == "0008"
+    assert _version(path) == _head() == "0009"
     assert "sessions_valid_after" in _columns(sync_url, "users")
+
+
+async def test_init_db_pre_session_gen_create_all_db_is_stamped_0008_and_gets_the_column(tmp_path):
+    # A dev DB built by create_all before `users.session_gen` existed has sessions_valid_after,
+    # so stamping head would skip 0009 and the app would crash on the column.
+    path, url, sync_url = _urls(tmp_path)
+    await asyncio.to_thread(command.upgrade, alembic_config(url), "0008")
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE alembic_version")
+    assert "session_gen" not in _columns(sync_url, "users")
+    assert await migrate(url) == "stamped 0008, upgraded"
+    assert _version(path) == _head() == "0009"
+    assert "session_gen" in _columns(sync_url, "users")
+
+
+def test_upgrade_0009_adds_a_not_null_column_defaulting_to_0_and_downgrades(tmp_path):
+    path, url, sync_url = _urls(tmp_path)
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0008")
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO users (email, password_hash, created_at) VALUES ('a@example.com', 'x', '2026-01-01')"
+        )
+    command.upgrade(cfg, "head")
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT session_gen FROM users").fetchone() == (0,)
+        # The previous release's INSERT names no new column and must keep working.
+        conn.execute(
+            "INSERT INTO users (email, password_hash, created_at) VALUES ('b@example.com', 'x', '2026-01-01')"
+        )
+        assert conn.execute("SELECT session_gen FROM users WHERE email='b@example.com'").fetchone() == (0,)
+    info = {c["name"]: c for c in inspect(create_engine(sync_url)).get_columns("users")}
+    assert info["session_gen"]["nullable"] is False
+    command.downgrade(cfg, "0008")  # development only
+    assert "session_gen" not in _columns(sync_url, "users")
+    command.upgrade(cfg, "head")
 
 
 def test_upgrade_0008_adds_a_nullable_column_and_downgrades(tmp_path):

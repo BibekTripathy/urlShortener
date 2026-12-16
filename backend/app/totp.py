@@ -29,7 +29,7 @@ from fastapi import Request, Response
 from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import crypto
+from . import auth, crypto
 from .config import MFA_PENDING_TTL_SECONDS, Settings
 from .models import RecoveryCode, User
 
@@ -163,7 +163,10 @@ def _mfa_key(settings: Settings) -> bytes:
 def set_mfa_cookie(response: Response, user: User, settings: Settings) -> None:
     now = int(time.time())
     token = jwt.encode(
-        {"sub": str(user.id), "iat": now, "exp": now + MFA_PENDING_TTL_SECONDS, "typ": "mfa"},
+        {
+            "sub": str(user.id), "iat": now, "exp": now + MFA_PENDING_TTL_SECONDS, "typ": "mfa",
+            "gen": user.session_gen,
+        },
         _mfa_key(settings), algorithm="HS256",
     )
     response.set_cookie(
@@ -179,8 +182,9 @@ def clear_mfa_cookie(response: Response, settings: Settings) -> None:
     )
 
 
-def read_mfa_cookie(request: Request, settings: Settings) -> tuple[int, int] | None:
-    """(user id, issued-at) from a valid `shrt_mfa` cookie, else None."""
+def read_mfa_cookie(request: Request, settings: Settings) -> tuple[int, int, int | None] | None:
+    """(user id, issued-at, gen) from a valid `shrt_mfa` cookie, else None. `gen` is None when
+    the claim is present but not an int; a missing one is 0 (cookie from before session_gen)."""
     token = request.cookies.get(MFA_COOKIE)
     if not token:
         return None
@@ -191,6 +195,6 @@ def read_mfa_cookie(request: Request, settings: Settings) -> tuple[int, int] | N
         )
         if payload.get("typ") != "mfa":
             return None
-        return int(payload["sub"]), int(payload["iat"])
+        return int(payload["sub"]), int(payload["iat"]), auth.claim_gen(payload)
     except (jwt.InvalidTokenError, ValueError, TypeError):
         return None

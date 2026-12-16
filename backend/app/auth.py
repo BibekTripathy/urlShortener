@@ -47,22 +47,39 @@ async def verify_dummy(password: str) -> None:
     await verify_password(await asyncio.to_thread(_dummy_hash), password)
 
 
-def create_token(user_id: int, secret: str, days: int) -> str:
+def create_token(user_id: int, secret: str, days: int, gen: int = 0) -> str:
+    """`gen` is the user's `session_gen`: a later revocation bumps it and so kills this cookie."""
     now = datetime.now(UTC)
-    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(days=days)}
+    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(days=days), "gen": gen}
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
+
+
+def claim_gen(payload: dict) -> int | None:
+    """The `gen` claim as an int; a missing claim (cookies issued before session_gen existed)
+    is 0. None for anything else (a bool is an int to Python, but never a real generation)."""
+    if "gen" not in payload:
+        return 0
+    gen = payload["gen"]
+    return gen if isinstance(gen, int) and not isinstance(gen, bool) else None
+
+
+def decode_session(token: str, secret: str) -> tuple[int, int, int | None] | None:
+    """(user id, issued-at epoch seconds, gen) from a valid token; None if expired, tampered
+    or malformed. `gen` is None when the claim is present but not an int: reject, don't crash."""
+    try:
+        payload = jwt.decode(
+            token, secret, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]}
+        )
+        return int(payload["sub"]), int(payload.get("iat", 0)), claim_gen(payload)
+    except (jwt.InvalidTokenError, ValueError, TypeError):
+        return None
 
 
 def decode_claims(token: str, secret: str) -> tuple[int, int] | None:
     """(user id, issued-at epoch seconds) from a valid token; None if expired, tampered or
     malformed. The `iat` lets access.py reject sessions issued before a password change."""
-    try:
-        payload = jwt.decode(
-            token, secret, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]}
-        )
-        return int(payload["sub"]), int(payload.get("iat", 0))
-    except (jwt.InvalidTokenError, ValueError, TypeError):
-        return None
+    claims = decode_session(token, secret)
+    return (claims[0], claims[1]) if claims else None
 
 
 def decode_token(token: str, secret: str) -> int | None:

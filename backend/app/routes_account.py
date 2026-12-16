@@ -149,8 +149,14 @@ async def revoke_all_sessions(principal: RequireUser, ctx: Ctx, s: Session) -> R
     response and stays signed in."""
     user = principal.user
     await charge_all(ctx.auth_limiter, f"revoke:user:{user.id}")
-    user.sessions_valid_after = datetime.now(UTC)
+    # The counter is bumped in SQL (atomic, no lost update), then read back for the new cookie:
+    # a cookie minted in this same second still dies, which `sessions_valid_after` alone can't do.
+    await s.execute(
+        update(User).where(User.id == user.id)
+        .values(sessions_valid_after=datetime.now(UTC), session_gen=User.session_gen + 1)
+    )
     await s.commit()
+    await s.refresh(user)  # the Core UPDATE left the identity-mapped row stale
     out = Response(status_code=204)
     set_session_cookie(out, user, ctx.settings)
     return out
@@ -195,6 +201,7 @@ async def totp_enable(
             # Turning 2FA on logs every other session out: one that predates the second factor
             # (e.g. an attacker's) must not survive it. This device gets a fresh cookie below.
             sessions_valid_after=datetime.now(UTC),
+            session_gen=User.session_gen + 1,  # SQL increment: also kills same-second cookies
         )
     )
     if result.rowcount != 1:
@@ -202,6 +209,7 @@ async def totp_enable(
         raise HTTPException(409, "two-factor authentication is already enabled")
     codes = await totp.replace_recovery_codes(s, user.id)
     await s.commit()
+    await s.refresh(user)  # the Core UPDATE left the identity-mapped row stale (new session_gen)
     set_session_cookie(response, user, ctx.settings)
     email.send_in_background(background, ctx.email, account_emails.totp_enabled_email(user.email))
     return TotpEnableOut(recovery_codes=codes)

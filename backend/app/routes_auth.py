@@ -101,6 +101,8 @@ async def login_mfa(
         pending is None or user is None or user.totp_enabled_at is None
         # A password change/reset or a "log out everywhere" between the two steps cancels the
         # half-finished login.
+        # ... and so does a revocation, including one in the same second (session_gen).
+        or pending[2] != user.session_gen
         or issued_before_revocation(user, pending[1])
     ):
         raise HTTPException(401, "login expired, start again")
