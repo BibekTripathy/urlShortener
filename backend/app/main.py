@@ -178,7 +178,7 @@ def create_app(
         await cache.close()
         await db.dispose()
 
-    app = FastAPI(title="urlShortener API", version="0.2.3", lifespan=lifespan)
+    app = FastAPI(title="urlShortener API", version="0.2.4", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
