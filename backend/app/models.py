@@ -57,6 +57,12 @@ class User(Base):
     sessions_valid_after: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Session generation: bumped (in SQL) by "log out everywhere" and 2FA enable. Session and
+    # pending-MFA cookies carry it as `gen`; a mismatch is a 401. Unlike the `iat` comparison
+    # above it has no same-second gap. Password change / reset do not touch it.
+    session_gen: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0", default=0
+    )
     # Legacy, informational only: admin rights are decided live by `admins.is_admin`; nothing
     # writes or trusts this column (it stays because migrations are additive-only).
     is_admin: Mapped[bool] = mapped_column(
