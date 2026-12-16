@@ -38,7 +38,6 @@ async def test_a_cookie_minted_in_the_same_second_as_a_password_change_is_reject
     token = await register(client)
     _start_of_second()
     same_second = mint(client, gen=0, iat=datetime.fromtimestamp(int(time.time()), UTC))
-    assert (await client.get(ME, headers=auth_headers(same_second))).status_code == 200
     r = await _change(client, token)
     assert r.status_code == 200, r.text
     # Guard: the minted cookie really shares the change's second.
@@ -70,10 +69,11 @@ async def test_a_cookie_minted_in_the_same_second_as_a_password_reset_is_rejecte
 ):
     client = strict_client
     await register(client)
+    await client.post(FORGOT, json={"email": "user@example.com"})
+    raw = mail.token("reset")  # slow setup first: only mint and reset share the window
     _start_of_second()
     same_second = mint(client, gen=0, iat=datetime.fromtimestamp(int(time.time()), UTC))
-    assert (await client.get(ME, headers=auth_headers(same_second))).status_code == 200
-    r = await _reset(client, mail)
+    r = await client.post(RESET, json={"token": raw, "password": NEW})
     assert r.status_code == 204
     assert session_token(r) is None  # still no cookie from a reset
     assert claims(client, same_second)["iat"] >= await changed_floor(client)
@@ -83,16 +83,43 @@ async def test_a_cookie_minted_in_the_same_second_as_a_password_reset_is_rejecte
     assert (await client.get(ME, headers=auth_headers(session_token(ok)))).status_code == 200
 
 
-async def test_reset_keeps_the_verified_stamp_and_the_new_hash_alongside_the_bump(
+async def _row(client):
+    async with client.app.state.db.sessionmaker() as s:
+        user = await s.get(User, 1)
+        return user.password_hash, user.email_verified_at, user.session_gen
+
+
+async def test_reset_marks_the_mailbox_verified_changes_the_hash_and_bumps_the_gen(
     strict_client, mail
 ):
     client = strict_client
     await register(client)
+    old_hash, verified, gen = await _row(client)
+    assert verified is None and gen == 0
     assert (await _reset(client, mail)).status_code == 204
+    new_hash, verified, gen = await _row(client)
+    assert new_hash != old_hash and verified is not None and gen == 1
+    login = "/api/v1/auth/login"
+    assert (await client.post(login, json={"email": "user@example.com", "password": PASSWORD})
+            ).status_code == 401
+    assert (await client.post(login, json={"email": "user@example.com", "password": NEW})
+            ).status_code == 200
+
+
+async def test_reset_leaves_an_already_verified_stamp_alone_and_still_bumps_the_gen(
+    strict_client, mail
+):
+    client = strict_client
+    await register(client)
+    stamp = datetime(2026, 1, 2, 3, 4, 5)
     async with client.app.state.db.sessionmaker() as s:
         user = await s.get(User, 1)
-        assert user.email_verified_at is not None and user.session_gen == 1
-        assert user.password_changed_at is not None
+        user.email_verified_at = stamp
+        await s.commit()
+    old_hash, _, _ = await _row(client)
+    assert (await _reset(client, mail)).status_code == 204
+    new_hash, verified, gen = await _row(client)
+    assert verified.replace(tzinfo=None) == stamp and gen == 1 and new_hash != old_hash
 
 
 async def test_a_pending_mfa_cookie_from_before_a_reset_is_rejected_even_in_the_same_second(
@@ -100,11 +127,13 @@ async def test_a_pending_mfa_cookie_from_before_a_reset_is_rejected_even_in_the_
 ):
     client = strict_client
     _, secret, _ = await enrol(client)
+    await client.post(FORGOT, json={"email": "user@example.com"})
+    raw = mail.token("reset")
     _start_of_second()
-    pending = mfa_cookie(await password_step(client))
+    pending = mfa_cookie(await password_step(client))  # login (Argon2) is the one slow step
     key = totp.crypto.derive_key(client.app.state.ctx.settings.secret_key, "mfa-cookie-v1")
     iat = jwt.decode(pending, key, algorithms=["HS256"])["iat"]
-    assert (await _reset(client, mail)).status_code == 204
+    assert (await client.post(RESET, json={"token": raw, "password": NEW})).status_code == 204
     assert iat >= await changed_floor(client)  # same second: only the gen can catch it
     done = await finish(client, pending, code_at(secret, 1))
     assert (done.status_code, done.json()["detail"]) == (401, "login expired, start again")
