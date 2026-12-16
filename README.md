@@ -201,7 +201,7 @@ browser ──► nginx (web)
 Creating and viewing links requires an account. Sessions are a JWT (HS256, claims `sub`, `iat`, `exp` and `gen`) in the cookie `shrt_session` (httpOnly, `SameSite=Lax`, `Path=/`, `Secure` unless
 `COOKIE_SECURE=false`, lifetime `SESSION_DAYS`, 7 by default). The `iat` (issued-at) claim is what
 lets a password change or reset sign out every older session: a cookie issued before the user's
-last password change is rejected. "Log out everywhere" and enabling 2FA do the same through `users.sessions_valid_after` and `users.session_gen` (see [Verification, passwords and 2FA](#verification-passwords-and-2fa-a)). **CSRF:** every cookie-authenticated `POST`/`PATCH`/`PUT`/`DELETE`
+last password change is rejected. "Log out everywhere" and enabling 2FA do the same through `users.sessions_valid_after` and `users.session_gen`, which password change and reset also bump (see [Verification, passwords and 2FA](#verification-passwords-and-2fa-a)). **CSRF:** every cookie-authenticated `POST`/`PATCH`/`PUT`/`DELETE`
 must send `X-Requested-With: XMLHttpRequest`, otherwise `403`. `GET` requests are never checked.
 
 (M8) The link endpoints (`/api/v1/links…`) also accept an **API key**: `Authorization: Bearer shrt_…`
@@ -770,16 +770,18 @@ covers recovery codes (64 random bits each, single use, attempt-limited) and API
 
 **Sessions and password changes.** The session cookie is a JWT with an `iat`. Reset and change
 set `users.password_changed_at`; `access.session_principal` rejects any cookie issued before it,
-which logs out every other device. `iat` has one-second resolution, so the comparison uses the
-floor of the change time: the cookie re-issued by the very request that changed the password
-carries the same second and survives. Reset does not log the user in and does not skip 2FA. A
+which logs out every other device. `iat` has one-second resolution, so that comparison uses the
+floor of the change time and on its own would let a cookie issued in the same second survive. So
+the same UPDATE that stamps `password_changed_at` also does `session_gen = session_gen + 1` (see
+below), and change-password re-issues this device's cookie with the new `gen`; a cookie issued in
+the same second as a change or reset is rejected. Reset does not log the user in and does not skip 2FA. A
 "password changed" notice is emailed in both cases. A half-finished 2FA login is cancelled if the
 password changes between its two steps, and a password login that is still *in flight* when a reset
 lands is refused too: Argon2 is slow, so `login` re-reads the stored hash after verifying and
 answers `401` (same as a wrong password) if it moved, otherwise the cookie it issued would carry an
-`iat` at or after `password_changed_at` and survive the reset. Password change and reset do not bump `session_gen` (see below), so for them the same-second tolerance applies.
+`iat` at or after `password_changed_at` and survive the reset. Reset issues no cookie, so nothing is re-issued there.
 
-**Log out everywhere (`sessions_valid_after`).** `POST /api/v1/auth/sessions/revoke-all` (cookie-only, CSRF header required, `204`) sets `users.sessions_valid_after = now` and re-issues the caller's own cookie. This device stays signed in, and every other session stops working. Enabling 2FA (`/2fa/enable`) sets the same column in the same guarded update and re-issues the cookie, so the device that turned 2FA on stays in and earlier sessions (an attacker's, say) are out. `access.session_principal` and the second login step reject a cookie whose `iat` is below the floor of `max(password_changed_at, sessions_valid_after)`. Both floors compare at second resolution, like the password rule, so on their own a cookie issued in the same second as the revoke would survive. To close that gap every session cookie and pending 2FA cookie also carries a `gen` claim, which must equal `users.session_gen`. "Log out everywhere" and enabling 2FA increment `session_gen` in the same SQL statement that sets the floor, and re-issue the caller's cookie with the new value, so a cookie issued in the same second is rejected. A missing `gen` claim counts as 0, so cookies from before migration `0009` keep working until the next revocation; a `gen` that is not an integer is rejected. A pending 2FA login from before a revoke cannot finish. API keys are not affected; they have their own revoke. Settings > Security has the **Log out everywhere** button. Migration `0008` adds the nullable `sessions_valid_after` column and migration `0009` adds `users.session_gen` (`INTEGER NOT NULL`, server default 0); both are additive, see [Database migrations](#database-migrations).
+**Log out everywhere (`sessions_valid_after`).** `POST /api/v1/auth/sessions/revoke-all` (cookie-only, CSRF header required, `204`) sets `users.sessions_valid_after = now` and re-issues the caller's own cookie. This device stays signed in, and every other session stops working. Enabling 2FA (`/2fa/enable`) sets the same column in the same guarded update and re-issues the cookie, so the device that turned 2FA on stays in and earlier sessions (an attacker's, say) are out. `access.session_principal` and the second login step reject a cookie whose `iat` is below the floor of `max(password_changed_at, sessions_valid_after)`. Both floors compare at second resolution, like the password rule, so on their own a cookie issued in the same second as the revoke would survive. To close that gap every session cookie and pending 2FA cookie also carries a `gen` claim, which must equal `users.session_gen`. Every revocation path (log out everywhere, enabling 2FA, password change and password reset) increments `session_gen` in the same SQL statement that sets its floor, and re-issue the caller's cookie with the new value, so a cookie issued in the same second is rejected (the `iat` floors stay as a second layer). A missing `gen` claim counts as 0, so cookies from before migration `0009` keep working until the next revocation; a `gen` that is not an integer is rejected. A pending 2FA login from before any of these cannot finish. API keys are not affected; they have their own revoke. Settings > Security has the **Log out everywhere** button. Migration `0008` adds the nullable `sessions_valid_after` column and migration `0009` adds `users.session_gen` (`INTEGER NOT NULL`, server default 0); both are additive, see [Database migrations](#database-migrations).
 
 **Enumeration policy.** Nothing reveals whether an address has an account. `forgot-password`
 always answers `202` with an identical body; the lookup, token insert and mail all happen in a
@@ -1489,7 +1491,7 @@ revisions form one linear chain:
 | `0006_access_and_threats` | `threat_urls`, link password hash, `max_clicks`, `uses`, `flagged_at`, `flag_reason` |
 | `0007_accounts_api_abuse` | account columns on `users` (email verification, password change time, 2FA), `links.disabled_at` / `disabled_reason`, tables `api_keys`, `user_tokens`, `recovery_codes`, `reports` |
 | `0008_sessions_valid_after` | `users.sessions_valid_after` (nullable, additive): set by "log out everywhere" and by enabling 2FA; sessions issued before it are rejected |
-| `0009_session_gen` | `users.session_gen` (`INTEGER NOT NULL`, server default 0, additive): the generation a session or pending-2FA cookie must carry; "log out everywhere" and enabling 2FA increment it, so same-second cookies are rejected too |
+| `0009_session_gen` | `users.session_gen` (`INTEGER NOT NULL`, server default 0, additive): the generation a session or pending-2FA cookie must carry; "log out everywhere", enabling 2FA, password change and password reset increment it, so same-second cookies are rejected too |
 
 `app.init_db` handles databases that `create_all` built (dev and tests): one without `users.session_gen` is stamped `0008` (if it has `users.sessions_valid_after`) or `0007` (if not) before upgrading, so the newer migrations add their columns; one that has `users.session_gen` is stamped to head. The migration URL is `DATABASE_URL_UNPOOLED` when it is set (DDL should not go through
 PgBouncer), else `DATABASE_URL`. The Vercel build step looks at one more variable, see
