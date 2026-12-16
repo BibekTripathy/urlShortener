@@ -5,7 +5,7 @@ moderation. It has four parts:
 
 | Part | Folder | What it is |
 |---|---|---|
-| **FastAPI backend** | `backend/` | The REST API (`/api/v1`), the redirect logic, the database (SQLAlchemy 2 async, Alembic migrations `0001`–`0008`), the cache, email, threat scanning, logs and metrics. Python, managed with `uv` |
+| **FastAPI backend** | `backend/` | The REST API (`/api/v1`), the redirect logic, the database (SQLAlchemy 2 async, Alembic migrations `0001`–`0009`), the cache, email, threat scanning, logs and metrics. Python, managed with `uv` |
 | **React frontend** | `frontend/` | A Vite, React 19 and TypeScript single-page app served under `/app`. It talks to the backend only through the REST API |
 | **Go redirector** | `redirector/` | A small service that answers cached redirects for plain links itself and proxies everything else to the backend. Docker deploy only |
 | **Go CLI** | `cli/` | `shrt`, a static command-line client for the API that signs in with an API key. It has its own short [README](cli/README.md) that defers to the [CLI section](#command-line-tool-c) here |
@@ -198,11 +198,10 @@ browser ──► nginx (web)
 
 ## API (v1)
 
-Creating and viewing links requires an account. Sessions are a JWT (HS256, claims `sub`, `iat` and
-`exp`) in the cookie `shrt_session` (httpOnly, `SameSite=Lax`, `Path=/`, `Secure` unless
+Creating and viewing links requires an account. Sessions are a JWT (HS256, claims `sub`, `iat`, `exp` and `gen`) in the cookie `shrt_session` (httpOnly, `SameSite=Lax`, `Path=/`, `Secure` unless
 `COOKIE_SECURE=false`, lifetime `SESSION_DAYS`, 7 by default). The `iat` (issued-at) claim is what
 lets a password change or reset sign out every older session: a cookie issued before the user's
-last password change is rejected. "Log out everywhere" and enabling 2FA do the same through `users.sessions_valid_after` (see [Verification, passwords and 2FA](#verification-passwords-and-2fa-a)). **CSRF:** every cookie-authenticated `POST`/`PATCH`/`PUT`/`DELETE`
+last password change is rejected. "Log out everywhere" and enabling 2FA do the same through `users.sessions_valid_after` and `users.session_gen` (see [Verification, passwords and 2FA](#verification-passwords-and-2fa-a)). **CSRF:** every cookie-authenticated `POST`/`PATCH`/`PUT`/`DELETE`
 must send `X-Requested-With: XMLHttpRequest`, otherwise `403`. `GET` requests are never checked.
 
 (M8) The link endpoints (`/api/v1/links…`) also accept an **API key**: `Authorization: Bearer shrt_…`
@@ -219,7 +218,7 @@ address to create links, domains or API keys"); reading, editing and deleting st
 | `POST` | `/api/v1/auth/login` | – | body `{email, password}` → `200` user + cookie, or `200 {"mfa_required": true}` + a `shrt_mfa` cookie when 2FA is on (see the `login/mfa` row) · `401` "invalid email or password" (same for unknown email) · `429` |
 | `POST` | `/api/v1/auth/logout` | none (a cookie is optional) | `204` always, clears the cookie; it needs no session. `403` only when a session cookie is sent without the CSRF header |
 | `GET` | `/api/v1/auth/me` | cookie | current user (`id`, `email`, `created_at`, and (M8) the account state `email_verified`, `totp_enabled`, `is_admin`, `verification_required`; register and login keep returning just `id`, `email`, `created_at`) · `401` if not logged in |
-| `POST` | `/api/v1/links` | cookie + CSRF, or Bearer `links:write` | body `{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}` → `201` link owned by you (field rules: [Link fields and limits](#link-fields-and-limits)). `password` 4–128 chars (stored as an Argon2 hash; links report only `has_password`), `max_clicks` 1–1,000,000. `409` alias taken, `429` over the per-user budget. `422` if the URL is on a threat feed (see [Malicious-URL scanning](#malicious-url-scanning)). `403` if the email is unverified and verification is required. `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host, plus `has_password`, `max_clicks`, `uses`, `flagged`, `flag_reason`, and (M8) `disabled` / `disabled_reason` (a moderator disabled it; `flagged` stays threat-feed-only) |
+| `POST` | `/api/v1/links` | cookie + CSRF, or Bearer `links:write` | body `{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}` → `201` link owned by you (field rules: [Link fields and limits](#link-fields-and-limits)). `password` 8–128 chars for a new password (stored as an Argon2 hash; links report only `has_password`), `max_clicks` 1–1,000,000. `409` alias taken, `429` over the per-user budget. `422` if the URL is on a threat feed (see [Malicious-URL scanning](#malicious-url-scanning)). `403` if the email is unverified and verification is required. `domain_id` = one of your **verified** custom domains (`404` if not yours, `422` if unverified); omitted = the primary host. Links carry `domain_id`, `domain` (hostname) and `short_url` on that host, plus `has_password`, `max_clicks`, `uses`, `flagged`, `flag_reason`, and (M8) `disabled` / `disabled_reason` (a moderator disabled it; `flagged` stays threat-feed-only) |
 | `GET` | `/api/v1/links?limit=20&offset=0` | cookie, or Bearer `links:read` | `{items, total}`: your links, newest first, `limit` ≤ 100 |
 | `POST` | `/api/v1/links/bulk` | cookie + CSRF, or Bearer `links:write` | body `{items: [{url, alias?, expires_in_days?, domain_id?, password?, max_clicks?}, …]}` (each item takes the same fields as a create) with 1–100 items (else `422`; `403` if the email is unverified and verification is required) → always `200` `{results: [{index, ok, link?, error?: {status, detail}}], created, failed}` in input order. See below |
 | `GET` | `/api/v1/links/export.csv` | cookie, or Bearer `links:read` | CSV download (`Content-Disposition: attachment; filename="links.csv"`, `Cache-Control: no-store`) of all your non-deleted links, oldest first: `short_url, code, domain, url, clicks, created_at, expires_at`. See below |
@@ -247,7 +246,7 @@ address to create links, domains or API keys"); reading, editing and deleting st
 | `POST` | `/api/v1/auth/change-password` | cookie + CSRF | body `{current_password, new_password}` → `200` user + fresh cookie · `403` wrong current password · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
 | `POST` | `/api/v1/auth/2fa/setup` | cookie + CSRF | `200` secret, `otpauth_uri`, QR · `409` already on. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
 | `POST` | `/api/v1/auth/2fa/enable` | cookie + CSRF | body `{code}` → `200` ten recovery codes (shown once) · `400` bad code · `409` · `429`. It also signs out every other session and re-issues this device's cookie. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
-| `POST` | `/api/v1/auth/sessions/revoke-all` | cookie + CSRF | `204`: signs out every other session ("log out everywhere"); this device's cookie is re-issued · `401` for an API key · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
+| `POST` | `/api/v1/auth/sessions/revoke-all` | cookie + CSRF | `204`: signs out every other session ("log out everywhere"), increments the session generation (`users.session_gen`) and re-issues this device's cookie; API keys are not revoked · `401` for an API key · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
 | `POST` | `/api/v1/auth/2fa/disable` | cookie + CSRF | body `{password, code}` → `204` · `403` wrong password or code · `409` off · `429`. See [Verification, passwords and 2FA](#verification-passwords-and-2fa-a) |
 | `POST` | `/api/v1/keys` | cookie + CSRF | body `{name, scopes, expires_in_days?}` → `201` with the key, shown once · `403` unverified email · `409` 25 active keys · `422` · `429`. See [API keys](#api-keys-b) |
 | `GET` | `/api/v1/keys` | cookie | `200` your keys (prefix, scopes, dates; never the key) |
@@ -279,7 +278,7 @@ view or manage them. Login and register are rate-limited per IP **and** per emai
 | `alias` | Optional, 3–32 characters from `A-Z a-z 0-9 _ -`; an empty string means "no alias". The reserved words `api`, `app`, `docs`, `redoc`, `openapi.json`, `healthz`, `assets`, `static`, `favicon.ico` and `metrics` (case-insensitive) are `422 alias is reserved`: they collide with service paths. A taken alias is `409`, and a deleted link keeps its code reserved. Without an alias the code is `CODE_LENGTH` (7) random base62 characters, with five attempts before a `503` |
 | `expires_in_days` | Optional whole number, 1–3650 (about ten years), on create and bulk. `PATCH` takes an absolute `expires_at` instead (in the future, at most 3650 days ahead) |
 | `domain_id` | Optional: one of your **verified** custom domains. Omitted means the primary host |
-| `password` | Optional, 4–128 characters |
+| `password` | Optional, 8–128 characters for a new password (links made before the minimum rose to 8 may have 4–7 and still unlock) |
 | `max_clicks` | Optional, 1–1,000,000 |
 | bulk | 1–100 items per request, each with the fields above |
 
@@ -534,7 +533,7 @@ would block the `303` to the (external) target. A `GET` spends nothing: no use, 
 2. The link is resolved exactly like `GET` (`404` / `410`); flagged or disabled → `403`; no password → `405`
    with `Allow: GET` (`POST` only means "unlock"; `GET` stays the one way into other links).
 3. An empty password re-renders the form with `400`, without charging the rate limit or running
-   Argon2 (it can never be right: passwords have 4–128 characters).
+   Argon2 (it can never be right: no link has an empty password). Passwords set since the minimum rose to 8 are 8–128 characters; older links may have 4–7 and unlock as before.
 4. **Rate limit** per (client network, link) on the login limiter's budget (`LOGIN_RATE_LIMIT_PER_MINUTE`,
    default 10): charged *before* verifying, so every guess counts and the next attempt in that
    minute is `429` (form + `Retry-After: 60`) even with the right password. A second, **global per-link** bucket, `unlock:link:{id}`, is charged too, on its own limiter with `UNLOCK_LINK_RATE_LIMIT_PER_MINUTE` (default 30). Both buckets are always charged (no short-circuit). When either refuses, the same `429` page is returned, with `Retry-After` from the limiter that refused. The client network is
@@ -553,7 +552,7 @@ would block the `303` to the (external) target. A `GET` spends nothing: no use, 
    `GET`, never re-sending the password) with `no-store`. Nothing is remembered: the next visit
    asks again. The target URL comes from the database row, never from the cache.
 
-**Trade-off of the per-link bucket.** Anyone can lock a link's real visitors out of unlocking for a minute: 30 attempts from any addresses make the link answer `429` to everyone, and a correct password is refused while that minute's bucket is spent. This is deliberate and pinned by a test. Correct passwords also count against the budget. A 4-character password still allows about 43,000 guesses a day through this budget (30 a minute). Raising the minimum length is an open decision for the owner (see CURRENT_PLAN).
+**Trade-off of the per-link bucket.** Anyone can lock a link's real visitors out of unlocking for a minute: 30 attempts from any addresses make the link answer `429` to everyone, and a correct password is refused while that minute's bucket is spent. This is deliberate and pinned by a test. Correct passwords also count against the budget. At 4 characters a password still allowed about 43,000 guesses a day through this budget (30 a minute). The minimum for new passwords is therefore 8 (decided, see CURRENT_PLAN); links created with 4–7 characters before that keep unlocking as before.
 
 **Spending a use** is one atomic statement, the first of its own transaction, committed at once:
 
@@ -637,7 +636,7 @@ API (all their paths are redirects).
 
 **Security at a glance** (each point links to the details):
 
-- **Passwords and sessions:** Argon2 hashes; the session is an httpOnly JWT cookie, and a password change or reset signs out every other device, and **Log out everywhere** does so on demand ([sessions](#verification-passwords-and-2fa-a)).
+- **Passwords and sessions:** Argon2 hashes; the session is an httpOnly JWT cookie, and a password change or reset signs out every other device, and **Log out everywhere** does so on demand, without revoking API keys ([sessions](#verification-passwords-and-2fa-a)).
 - **One-time tokens:** verify and reset tokens are random, stored only as a SHA-256 hash, single use and short-lived; the SPA removes them from the address bar after reading them ([tokens](#verification-passwords-and-2fa-a)).
 - **2FA:** TOTP with a replay guard, ASCII-digit codes only, ten single-use recovery codes, and a signed short-lived cookie between the two login steps ([2FA](#verification-passwords-and-2fa-a)).
 - **API keys:** hashed, only a prefix is shown afterwards, scoped, usable on the link endpoints only and managed with the browser session only ([API keys](#api-keys-b)).
@@ -778,16 +777,16 @@ carries the same second and survives. Reset does not log the user in and does no
 password changes between its two steps, and a password login that is still *in flight* when a reset
 lands is refused too: Argon2 is slow, so `login` re-reads the stored hash after verifying and
 answers `401` (same as a wrong password) if it moved, otherwise the cookie it issued would carry an
-`iat` at or after `password_changed_at` and survive the reset.
+`iat` at or after `password_changed_at` and survive the reset. Password change and reset do not bump `session_gen` (see below), so for them the same-second tolerance applies.
 
-**Log out everywhere (`sessions_valid_after`).** `POST /api/v1/auth/sessions/revoke-all` (cookie-only, CSRF header required, `204`) sets `users.sessions_valid_after = now` and re-issues the caller's own cookie. This device stays signed in, and every other session stops working. Enabling 2FA (`/2fa/enable`) sets the same column in the same guarded update and re-issues the cookie, so the device that turned 2FA on stays in and earlier sessions (an attacker's, say) are out. `access.session_principal` and the second login step reject a cookie whose `iat` is below the floor of `max(password_changed_at, sessions_valid_after)`. That is compared at second resolution, like the password rule, so a cookie issued in the same second as the revoke survives. A pending 2FA login from before a revoke cannot finish. API keys are not affected; they have their own revoke. Settings > Security has the **Log out everywhere** button. Migration `0008` adds the nullable column (additive); see [Database migrations](#database-migrations).
+**Log out everywhere (`sessions_valid_after`).** `POST /api/v1/auth/sessions/revoke-all` (cookie-only, CSRF header required, `204`) sets `users.sessions_valid_after = now` and re-issues the caller's own cookie. This device stays signed in, and every other session stops working. Enabling 2FA (`/2fa/enable`) sets the same column in the same guarded update and re-issues the cookie, so the device that turned 2FA on stays in and earlier sessions (an attacker's, say) are out. `access.session_principal` and the second login step reject a cookie whose `iat` is below the floor of `max(password_changed_at, sessions_valid_after)`. Both floors compare at second resolution, like the password rule, so on their own a cookie issued in the same second as the revoke would survive. To close that gap every session cookie and pending 2FA cookie also carries a `gen` claim, which must equal `users.session_gen`. "Log out everywhere" and enabling 2FA increment `session_gen` in the same SQL statement that sets the floor, and re-issue the caller's cookie with the new value, so a cookie issued in the same second is rejected. A missing `gen` claim counts as 0, so cookies from before migration `0009` keep working until the next revocation; a `gen` that is not an integer is rejected. A pending 2FA login from before a revoke cannot finish. API keys are not affected; they have their own revoke. Settings > Security has the **Log out everywhere** button. Migration `0008` adds the nullable `sessions_valid_after` column and migration `0009` adds `users.session_gen` (`INTEGER NOT NULL`, server default 0); both are additive, see [Database migrations](#database-migrations).
 
 **Enumeration policy.** Nothing reveals whether an address has an account. `forgot-password`
 always answers `202` with an identical body; the lookup, token insert and mail all happen in a
 background task, so even the response *time* is independent of the answer, and the rate-limit
 buckets (per IP and per email) are charged for every call. Verify and reset use one message for
 unknown, used and expired tokens. Login hides an unknown email behind a dummy Argon2 verify
-(M7), and a wrong password never reveals whether 2FA is on. **Accepted exception:** `register` answers `409` for a taken email, so it does reveal that an address is registered. It is rate limited per IP and per email, and login and forgot-password do not leak. An email-gated signup (no account until the address is verified, no auto-login) was considered and not taken. It is an open decision (see CURRENT_PLAN).
+(M7), and a wrong password never reveals whether 2FA is on. **Accepted exception:** `register` answers `409` for a taken email, so it does reveal that an address is registered. It is rate limited per IP and per email, and login and forgot-password do not leak. An email-gated signup (no account until the address is verified, no auto-login) was considered and not taken. It was considered and not taken; accepting the `409` is decided (see CURRENT_PLAN).
 
 **2FA (`totp.py`).** Standard TOTP (RFC 6238, `pyotp`): 30-second steps, 6 digits, the previous
 and next step accepted for clock drift. A code must be ASCII digits (a non-ASCII digit such as `٣` used to crash the
@@ -1490,8 +1489,9 @@ revisions form one linear chain:
 | `0006_access_and_threats` | `threat_urls`, link password hash, `max_clicks`, `uses`, `flagged_at`, `flag_reason` |
 | `0007_accounts_api_abuse` | account columns on `users` (email verification, password change time, 2FA), `links.disabled_at` / `disabled_reason`, tables `api_keys`, `user_tokens`, `recovery_codes`, `reports` |
 | `0008_sessions_valid_after` | `users.sessions_valid_after` (nullable, additive): set by "log out everywhere" and by enabling 2FA; sessions issued before it are rejected |
+| `0009_session_gen` | `users.session_gen` (`INTEGER NOT NULL`, server default 0, additive): the generation a session or pending-2FA cookie must carry; "log out everywhere" and enabling 2FA increment it, so same-second cookies are rejected too |
 
-`app.init_db` handles databases that `create_all` built (dev and tests): one without `users.sessions_valid_after` is stamped `0007` before upgrading, so `0008` adds the column, and one that has it is stamped to head. The migration URL is `DATABASE_URL_UNPOOLED` when it is set (DDL should not go through
+`app.init_db` handles databases that `create_all` built (dev and tests): one without `users.session_gen` is stamped `0008` (if it has `users.sessions_valid_after`) or `0007` (if not) before upgrading, so the newer migrations add their columns; one that has `users.session_gen` is stamped to head. The migration URL is `DATABASE_URL_UNPOOLED` when it is set (DDL should not go through
 PgBouncer), else `DATABASE_URL`. The Vercel build step looks at one more variable, see
 [Deploy on Vercel](#deploy-on-vercel).
 
@@ -1509,7 +1509,9 @@ The checks run in this order and the first match wins:
 
 | What the database has | Stamped as |
 |---|---|
-| `links.uses`, and `users.email_verified_at` (a current `create_all` DB) | `head` |
+| `links.uses` and `users.session_gen` (a current `create_all` DB) | `head` |
+| `links.uses`, `users.sessions_valid_after`, but no `users.session_gen` | `0008` |
+| `links.uses`, `users.email_verified_at`, but no `users.sessions_valid_after` | `0007` |
 | `links.uses`, but no `users.email_verified_at` (an M7 DB) | `0006` |
 | a `domains` table (but no `links.uses`) | `0005` |
 | `links.deleted_at`, no `domains` table (pre-M5) | `0004` |
