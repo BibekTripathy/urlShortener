@@ -102,13 +102,14 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST --data-urlencode password=x $B/$code)" = 405
           # Password link: the cache entry says "protected", so the redirector proxies it and
           # Python serves the unlock form; the right password gets a 303 to the target
+          # link passwords need at least 8 characters (LINK_PASSWORD_MIN)
           curl -fsS "${H[@]}" -XPOST $B/api/v1/links \
-            -d '{"url":"https://example.com/secret","alias":"pwsmoke","password":"ci-pass"}' > /dev/null
+            -d '{"url":"https://example.com/secret","alias":"pwsmoke","password":"ci-pass-1"}' > /dev/null
           hp=$(hdrs $B/pwsmoke)
           grep -qx 'HTTP/1.1 200 OK' <<<"$hp"
           test "$(grep -ci '^x-served-by:' <<<"$hp")" = 0
           test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST --data-urlencode password=wrong $B/pwsmoke)" = 401
-          hu=$(hdrs -XPOST --data-urlencode password=ci-pass $B/pwsmoke)
+          hu=$(hdrs -XPOST --data-urlencode password=ci-pass-1 $B/pwsmoke)
           grep -qx 'HTTP/1.1 303 See Other' <<<"$hu"
           grep -qixF 'location: https://example.com/secret' <<<"$hu"
           # One-time link: a link-preview bot doesn't spend the use, the first visit does
