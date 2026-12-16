@@ -11,7 +11,7 @@ moderation. It has four parts:
 | **Go CLI** | `cli/` | `shrt`, a static command-line client for the API that signs in with an API key. It has its own short [README](cli/README.md) that defers to the [CLI section](#command-line-tool-c) here |
 
 **Production:** https://s.bibektripathy.com, a Vercel "services" project with Neon Postgres and Upstash
-Redis. Production runs release **v0.2.3** from `main`. It contains everything in v0.2.2, plus the privacy notice (the `/app/privacy` page, its footer and sidebar links, the data-collection hints and the README privacy section). Release v0.2.2 itself contained everything in v0.2.1 (M8: email
+Redis. Production runs release **v0.2.4** from `main`. It contains everything in v0.2.3, plus the security and robustness fixes, the link password minimum, the "log out everywhere" wording and session generation (see [Versions and releases](#versions-and-releases)). Release v0.2.3 itself contained everything in v0.2.2, plus the privacy notice (the `/app/privacy` page, its footer and sidebar links, the data-collection hints and the README privacy section). Release v0.2.2 itself contained everything in v0.2.1 (M8: email
 verification, password reset, 2FA, API keys and the CLI, abuse reports and the admin queue, structured
 logs and metrics, plus Resend email retries with idempotency keys), the README rewrite that documents
 every feature, and the `shrt.bibektripathy.com` 308 redirect to `s.bibektripathy.com`. Development
@@ -1900,7 +1900,7 @@ migrated database:
 are per function instance: limits are approximate and an edited/deleted link can be served from
 another instance's cache for up to `CACHE_TTL_SECONDS` (default 1 h; lower it if that matters).
 Add Upstash Redis from the Vercel Marketplace and set `REDIS_URL` to share them. Services are in
-beta. This configuration is deployed: production (https://s.bibektripathy.com, release v0.2.3 from `main`)
+beta. This configuration is deployed: production (https://s.bibektripathy.com, release v0.2.4 from `main`)
 runs on Vercel. Production deploys from `main`, the Vercel project's production branch (a Vercel project
 setting, not something stored in this repository). Pushes to `dev` deploy the dev website, which has its own database (no Redis); see [Two projects](#two-projects-production-and-dev).
 
@@ -2043,19 +2043,27 @@ Not backend settings fields, but part of running the project.
   - the `shrt.bibektripathy.com` 308 redirect to `s.bibektripathy.com`, configured on Vercel (DNS is live and the certificate was issued on 2026-12-10);
   - the Bulk page fix: the frontend reserved-alias list includes `metrics`, kept in sync with the backend by the shared `testdata/reserved_aliases.json` check;
   - version strings bumped to `0.2.2` in `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json` and `package-lock.json`, and in the FastAPI app (`info.version` in `/openapi.json`).
-- **`v0.2.3`** is the current production release, on `main`. It contains:
+- **`v0.2.3`** was production before v0.2.4 (commit `c5017e7`). It contains:
   - everything in v0.2.2;
   - the privacy notice: the `/app/privacy` page, the "Privacy" links in the public footer and the logged-in sidebar, the data-collection hint under the shorten box and on Home, and the note on LinkStats;
   - the README "Privacy and data collected" section, including the nginx self-hosting caveat;
   - the dev project docs: the separate dev Vercel project `urlshortener-dev` (shrtdev.bibektripathy.com) with its own Neon database and no Redis;
   - version strings bumped to `0.2.3` in `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json` and `package-lock.json`, and in the FastAPI app (`info.version` in `/openapi.json`).
+- **`v0.2.4`** is the current production release, on `main`. It contains:
+  - everything in v0.2.3;
+  - the security and robustness fixes from the 2026-12-15 bug list: the short in-process cache TTL when several instances run without Redis (`MEMORY_CACHE_TTL_MULTI_SECONDS`), a global per-link password-unlock budget (`UNLOCK_LINK_RATE_LIMIT_PER_MINUTE`), target URL validation, revocable sessions (migration `0008`), and the capped Redis click-event list (`CLICK_EVENTS_MAX`);
+  - the dedup cleanup, a refactor with no behaviour change;
+  - link passwords must be at least 8 characters for new links (up to 128); links with 4–7 character passwords still unlock;
+  - the "log out everywhere" wording now says it does not revoke API keys;
+  - session generation (migration `0009`, `users.session_gen`): "log out everywhere", enabling 2FA, password change and password reset bump it, so same-second cookies are rejected;
+  - version strings bumped to `0.2.4` in `backend/pyproject.toml`, `backend/uv.lock`, `frontend/package.json` and `package-lock.json`, and in the FastAPI app (`info.version` in `/openapi.json`).
 - **Release workflow.** Development happens on `dev`. A push to `dev` deploys the dev website, `shrtdev.bibektripathy.com` (project `urlshortener-dev`, see [Two projects](#two-projects-production-and-dev)). A release:
   1. bumps the version on `dev`;
   2. fast-forwards `main` to `dev`;
   3. tags `vX.Y.Z` on `main`.
 
   Production deploys from `main`. The Vercel project's production branch must be `main` (Settings → Environments → Production → Branch Tracking); this is the intended setting.
-- **Version strings.** The code's version strings match the current release (`0.2.3`). Bump them with each release, in the files listed above, so `/openapi.json` and the package files do not disagree with the tag.
+- **Version strings.** The code's version strings match the current release (`0.2.4`). Bump them with each release, in the files listed above, so `/openapi.json` and the package files do not disagree with the tag.
 - CLI releases are separate: a pushed tag `cli/vX.Y.Z` publishes the `shrt` binaries.
 - Rollback uses **Instant Rollback only**, never a rebuild of an older release. Schema compatibility matters: once the database is at the newest migration (currently `0009`), roll production back only with Vercel's Instant Rollback (see the [M8 rollout notes](#m8-rollout-notes)).
 

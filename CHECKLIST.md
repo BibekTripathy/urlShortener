@@ -598,3 +598,11 @@ Commits: backend `0de3ba0`, `88a2602`; frontend `b07914d`; "Log out everywhere" 
 - [x] Change-password re-issues this device's cookie with the new `gen`; reset still issues no cookie and does not log in
 - [x] The `password_changed_at` `iat` check (`access.issued_before_revocation`) is kept as a second layer
 - [x] Tests: `test_session_gen_passwords.py` (`test_a_cookie_minted_in_the_same_second_as_a_password_change_is_rejected`, `test_a_cookie_minted_in_the_same_second_as_a_password_reset_is_rejected`, `test_the_cookie_reissued_by_change_password_carries_the_new_gen_and_works`, `test_a_pending_mfa_cookie_from_before_a_reset_is_rejected_even_in_the_same_second`, `test_a_password_change_and_a_reset_each_bump_session_gen_by_one`, `test_reset_keeps_the_verified_stamp_and_the_new_hash_alongside_the_bump`); `test_session_gen.py` `test_a_password_change_bumps_session_gen_and_reissues_the_cookie`; `test_m8_foundation.py` `test_password_change_invalidates_older_sessions_by_the_clock_floor`
+
+---
+
+## Release v0.2.4
+- [x] version bumped to 0.2.4 (`chore: bump version to 0.2.4` on `release-v0.2.4`, from `8ced7d2`)
+- [ ] `main` fast-forwarded to `dev`
+- [ ] production deployed from `main` and verified
+- [ ] tag `v0.2.4` pushed
