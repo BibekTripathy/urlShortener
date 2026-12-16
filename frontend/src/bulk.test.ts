@@ -116,6 +116,31 @@ describe('target URLs (testdata/target_url_vectors.json)', () => {
   })
 })
 
+describe('row passwords', () => {
+  const row = (password?: string) => ({ line: 1, url: 'https://a.example/', alias: '', days: '', password })
+  const message = 'Password must be 8–128 characters.'
+
+  it('flags a 7-character password', () => {
+    expect(checkRows([row('abcdefg')])[0]!.errors).toEqual([message])
+  })
+
+  it('accepts 8 characters, and no password at all', () => {
+    expect(checkRows([row('abcdefgh'), row(''), row(undefined)]).map((r) => r.errors)).toEqual([[], [], []])
+  })
+
+  it('counts spaces and does not trim', () => {
+    expect(checkRows([row('       a')])[0]!.errors).toEqual([]) // 7 spaces + a
+    expect(checkRows([row('        ')])[0]!.errors).toEqual([]) // 8 spaces
+    expect(checkRows([row('abc   ')])[0]!.errors).toEqual([message])
+  })
+
+  it('counts code points and flags more than 128', () => {
+    expect(checkRows([row('🔑'.repeat(7))])[0]!.errors).toEqual([message])
+    expect(checkRows([row('🔑'.repeat(8))])[0]!.errors).toEqual([])
+    expect(checkRows([row('x'.repeat(129))])[0]!.errors).toEqual([message])
+  })
+})
+
 describe('results CSV', () => {
   it('guards formula cells and quotes', () => {
     expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)

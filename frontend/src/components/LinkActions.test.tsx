@@ -356,11 +356,20 @@ describe('edit dialog: max clicks and password', () => {
     const pw = within(dialog).getByLabelText('Set password')
     expect(pw).toHaveAttribute('type', 'password')
     expect(pw).toHaveAttribute('autocomplete', 'new-password')
-    await userEvent.type(pw, 'letmein')
+    await userEvent.type(pw, 'letmein1')
     await save(dialog)
     await closed()
-    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ password: 'letmein' })
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ password: 'letmein1' })
     expect(within(linksRegion()).getByRole('img', { name: 'Password protected' })).toBeInTheDocument()
+  })
+
+  it('rejects a 7-character password', async () => {
+    const fetchMock = setup(mkLink('aaa'))
+    const dialog = await openEdit()
+    await userEvent.type(within(dialog).getByLabelText('Set password'), 'letmein')
+    await save(dialog)
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Password must be 8–128 characters.')
+    expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
   })
 
   it('rejects a short password', async () => {
@@ -368,7 +377,7 @@ describe('edit dialog: max clicks and password', () => {
     const dialog = await openEdit()
     await userEvent.type(within(dialog).getByLabelText('Set password'), 'abc')
     await save(dialog)
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Password must be 4–128 characters.')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Password must be 8–128 characters.')
     expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
   })
 
@@ -382,6 +391,17 @@ describe('edit dialog: max clicks and password', () => {
     expect(callsTo(fetchMock, 'PATCH /api/v1/links/aaa')).toHaveLength(0)
   })
 
+  it('edits another field of a link with a password and keeps it, with no password sent', async () => {
+    // Old links may have a 4-7 character password: it is never re-validated unless changed.
+    const fetchMock = setup(mkLink('aaa', { has_password: true }))
+    const dialog = await openEdit()
+    expect(within(dialog).getByLabelText('Password')).toHaveDisplayValue('Keep current password')
+    await userEvent.type(within(dialog).getByLabelText('Max clicks'), '5')
+    await save(dialog)
+    await closed()
+    expect(bodyOf(fetchMock, 'PATCH /api/v1/links/aaa')).toEqual({ max_clicks: 5 })
+  })
+
   it('changes an existing password', async () => {
     const fetchMock = setup(mkLink('aaa', { has_password: true }))
     const dialog = await openEdit()
@@ -389,7 +409,7 @@ describe('edit dialog: max clicks and password', () => {
     const pw = within(dialog).getByLabelText('New password')
     expect(pw).toHaveAttribute('autocomplete', 'new-password')
     await save(dialog) // still empty: refused
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Password must be 4–128 characters.')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Password must be 8–128 characters.')
     await userEvent.type(pw, 'brand new')
     await save(dialog)
     await closed()

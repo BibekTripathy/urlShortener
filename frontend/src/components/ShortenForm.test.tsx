@@ -61,13 +61,14 @@ describe('ShortenForm access options', () => {
 
   it.each([
     ['too short', 'abc'],
+    ['one short of the minimum (7)', 'abcdefg'],
     ['too long', 'x'.repeat(129)],
   ])('rejects a password that is %s without calling the API', async (_label, pw) => {
     const { fetchMock } = setup()
     await fillAndOpen()
     await userEvent.type(screen.getByLabelText('Password'), pw)
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Password must be 4–128 characters.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Password must be 8–128 characters.')
     expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
     expect(callsTo(fetchMock, 'POST /api/v1/links')).toHaveLength(0)
   })
@@ -75,10 +76,28 @@ describe('ShortenForm access options', () => {
   it('counts characters like the server (an emoji is one)', async () => {
     const { fetchMock } = setup()
     await fillAndOpen()
-    await userEvent.type(screen.getByLabelText('Password'), '🔑🔑🔑🔑')
+    await userEvent.type(screen.getByLabelText('Password'), '🔑🔑🔑🔑🔑🔑🔑🔑')
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(callsTo(fetchMock, 'POST /api/v1/links')).toHaveLength(1))
-    expect(sentBody(fetchMock).password).toBe('🔑🔑🔑🔑')
+    expect(sentBody(fetchMock).password).toBe('🔑🔑🔑🔑🔑🔑🔑🔑')
+  })
+
+  it('rejects 7 emoji (7 characters, although 28 UTF-16 units)', async () => {
+    const { fetchMock } = setup()
+    await fillAndOpen()
+    await userEvent.type(screen.getByLabelText('Password'), '🔑🔑🔑🔑🔑🔑🔑')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Password must be 8–128 characters.')
+    expect(callsTo(fetchMock, 'POST /api/v1/links')).toHaveLength(0)
+  })
+
+  it('sends a password of exactly 8 characters, spaces included and not trimmed', async () => {
+    const { fetchMock } = setup()
+    await fillAndOpen()
+    await userEvent.type(screen.getByLabelText('Password'), ' abcdef ')
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(callsTo(fetchMock, 'POST /api/v1/links')).toHaveLength(1))
+    expect(sentBody(fetchMock).password).toBe(' abcdef ')
   })
 
   it.each(['0', '1000001', '1.5', '-3', 'ten'])('rejects max clicks %j', async (value) => {

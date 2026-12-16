@@ -42,6 +42,7 @@ export default function Bulk() {
         url: r.url,
         alias: r.alias || undefined,
         expires_in_days: r.days ? Number(r.days) : undefined,
+        password: r.password || undefined,
         domain_id: chosenDomainId,
       })))
       setOutcomes(res.results.map((result) => ({ row: valid[result.index], result })))

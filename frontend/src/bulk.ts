@@ -1,5 +1,7 @@
 /** Bulk creation helpers: CSV parsing, row validation and the results CSV. */
 
+import { passwordProblem } from './linkLimits'
+
 export const BULK_MAX = 100
 const MAX_DAYS = 3650
 const ALIAS_RE = /^[A-Za-z0-9_-]{3,32}$/
@@ -16,6 +18,8 @@ export interface BulkRow {
   url: string
   alias: string
   days: string
+  /** Optional link password (no source sets it yet). Empty or absent = none; never trimmed. */
+  password?: string
 }
 
 export interface CheckedRow extends BulkRow {
@@ -166,12 +170,16 @@ function validateDays(days: string): string | undefined {
   if (!/^\d+$/.test(days) || n < 1 || n > MAX_DAYS) return `days must be a whole number 1-${MAX_DAYS}`
 }
 
+function validatePassword(password: string | undefined): string | undefined {
+  return password ? (passwordProblem(password) ?? undefined) : undefined
+}
+
 /** Flags every problem the server would reject, plus repeated aliases and the 100 limit. */
 export function checkRows(rows: BulkRow[]): CheckedRow[] {
   const seen = new Set<string>()
   let valid = 0
   return rows.map((row) => {
-    const errors = [validateUrl(row.url), validateAlias(row.alias), validateDays(row.days)]
+    const errors = [validateUrl(row.url), validateAlias(row.alias), validateDays(row.days), validatePassword(row.password)]
       .filter((e): e is string => Boolean(e))
     if (row.alias && !errors.length) {
       if (seen.has(row.alias)) errors.push('alias repeated in this batch')
