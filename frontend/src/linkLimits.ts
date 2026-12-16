@@ -1,7 +1,7 @@
 // Same limits as the API (backend/app/schemas.py: LINK_PASSWORD_MIN/MAX, MAX_CLICKS_LIMIT),
 // shared by the create and edit forms so a mistake shows at once, before a round trip.
 // The server still validates everything.
-const PW_MIN = 4
+const PW_MIN = 8
 const PW_MAX = 128
 const MAX_CLICKS = 1_000_000
 
