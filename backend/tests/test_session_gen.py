@@ -178,7 +178,7 @@ async def test_a_non_int_gen_in_a_pending_mfa_cookie_is_a_401_not_a_500(client):
         assert (done.status_code, done.json()["detail"]) == (401, "login expired, start again")
 
 
-async def test_a_password_change_does_not_touch_session_gen(client):
+async def test_a_password_change_bumps_session_gen_and_reissues_the_cookie(client):
     token = await register(client)
     r = await client.post(
         f"{P}/change-password",
@@ -186,9 +186,9 @@ async def test_a_password_change_does_not_touch_session_gen(client):
         headers=auth_headers(token),
     )
     assert r.status_code == 200, r.text
-    assert await gen_of(client) == 0
+    assert await gen_of(client) == 1
     fresh = session_token(r)
-    assert claims(client, fresh)["gen"] == 0
+    assert claims(client, fresh)["gen"] == 1
     assert (await client.get(ME, headers=auth_headers(fresh))).status_code == 200
 
 

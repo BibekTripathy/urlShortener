@@ -10,7 +10,7 @@ from conftest import PASSWORD, auth_headers, register, session_token
 from sqlalchemy import select
 from test_password_reset import CHANGE, FORGOT, ME, NEW, RESET
 from test_session_gen import _start_of_second, claims, gen_of, mint
-from test_totp import P, code_at, enrol, finish, mfa_cookie, password_step
+from test_totp import code_at, enrol, finish, mfa_cookie, password_step
 
 from app import totp
 from app.models import User

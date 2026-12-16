@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy import delete, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import account_emails, auth, crypto, email, observability, service, tokens, totp
 from .access import RequireUser, set_session_cookie
@@ -97,11 +98,21 @@ async def forgot_password(
     return {}
 
 
-async def _set_password(user: User, new_password: str) -> None:
-    """Store the new hash and stamp `password_changed_at`: access.session_principal then
-    rejects every session cookie issued before this moment (global logout)."""
-    user.password_hash = await auth.hash_password(new_password)
-    user.password_changed_at = datetime.now(UTC)
+async def _set_password(s: AsyncSession, user: User, new_password: str, **extra: object) -> None:
+    """Store the new hash, stamp `password_changed_at` and bump `session_gen` in ONE UPDATE:
+    access.session_principal then rejects every session cookie issued before this moment
+    (global logout), including one minted in the same second, which the whole-second iat
+    floor alone cannot tell apart. The bump is SQL (atomic, no lost update); the row is
+    refreshed afterwards because the Core UPDATE leaves the identity-mapped object stale."""
+    await s.execute(
+        update(User).where(User.id == user.id).values(
+            password_hash=await auth.hash_password(new_password),
+            password_changed_at=datetime.now(UTC),
+            session_gen=User.session_gen + 1,
+            **extra,
+        )
+    )
+    await s.refresh(user)
 
 
 @router.post("/reset-password", status_code=204)
@@ -112,10 +123,10 @@ async def reset_password(
     user = await s.get(User, user_id) if user_id is not None else None
     if user is None:
         raise HTTPException(400, BAD_LINK)
-    await _set_password(user, body.password)
+    # An unverified mailbox is marked verified in the same UPDATE: it just proved itself.
+    verified = {} if user.email_verified_at is not None else {"email_verified_at": datetime.now(UTC)}
+    await _set_password(s, user, body.password, **verified)
     await tokens.retire_all(s, user.id, tokens.RESET)
-    if user.email_verified_at is None:
-        user.email_verified_at = datetime.now(UTC)  # the mailbox just proved itself
     await s.commit()
     email.send_in_background(background, ctx.email, account_emails.password_changed_email(user.email))
     # Deliberately no login and no 2FA bypass: the user logs in normally afterwards.
@@ -132,11 +143,12 @@ async def change_password(
     if not await auth.verify_password(user.password_hash, body.current_password):
         # 403, not 401: the SPA treats any 401 as "session expired" and logs out.
         raise HTTPException(403, "current password is incorrect")
-    await _set_password(user, body.new_password)
+    await _set_password(s, user, body.new_password)
     # An emailed reset link requested before this change must not outlive it.
     await tokens.retire_all(s, user.id, tokens.RESET)
     await s.commit()
-    # Every other device is now logged out; this one gets a fresh cookie in the same response.
+    # Every other device is now logged out; this one gets a fresh cookie (new gen) in the same
+    # response.
     set_session_cookie(response, user, ctx.settings)
     email.send_in_background(background, ctx.email, account_emails.password_changed_email(user.email))
     return user_out(user)
