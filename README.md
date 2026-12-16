@@ -2055,7 +2055,7 @@ Not backend settings fields, but part of running the project.
   Production deploys from `main`. The Vercel project's production branch must be `main` (Settings → Environments → Production → Branch Tracking); this is the intended setting.
 - **Version strings.** The code's version strings match the current release (`0.2.3`). Bump them with each release, in the files listed above, so `/openapi.json` and the package files do not disagree with the tag.
 - CLI releases are separate: a pushed tag `cli/vX.Y.Z` publishes the `shrt` binaries.
-- Rollback uses **Instant Rollback only**, never a rebuild of an older release. Schema compatibility matters: once the database is at migration `0007`, roll production back only with Vercel's Instant Rollback (see the [M8 rollout notes](#m8-rollout-notes)).
+- Rollback uses **Instant Rollback only**, never a rebuild of an older release. Schema compatibility matters: once the database is at the newest migration (currently `0009`), roll production back only with Vercel's Instant Rollback (see the [M8 rollout notes](#m8-rollout-notes)).
 
 ## License
 
