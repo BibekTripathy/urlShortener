@@ -55,7 +55,9 @@ class Principal:
 def set_session_cookie(response: Response, user: User, settings: Settings) -> None:
     response.set_cookie(
         auth.COOKIE_NAME,
-        auth.create_token(user.id, settings.secret_key, settings.session_days),
+        auth.create_token(
+            user.id, settings.secret_key, settings.session_days, user.session_gen
+        ),
         max_age=settings.session_days * 86400,
         path="/",
         httponly=True,
@@ -93,12 +95,13 @@ async def session_principal(request: Request, ctx: Ctx, s: Session) -> Principal
         request.headers.get(auth.CSRF_HEADER) != auth.CSRF_VALUE
     ):
         raise HTTPException(403, f"missing {auth.CSRF_HEADER} header")
-    claims = auth.decode_claims(token, ctx.settings.secret_key)
+    claims = auth.decode_session(token, ctx.settings.secret_key)
     user = await s.get(User, claims[0]) if claims is not None else None
     if user is None:
         raise HTTPException(401, "not authenticated")
     assert claims is not None
-    if issued_before_revocation(user, claims[1]):
+    # `gen` must match exactly: it closes the same-second gap `iat` leaves (see session_gen).
+    if claims[2] != user.session_gen or issued_before_revocation(user, claims[1]):
         raise HTTPException(401, "not authenticated")
     observability.annotate(request, user_id=user.id)
     return Principal(user)
