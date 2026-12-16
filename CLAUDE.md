@@ -57,6 +57,8 @@ do the work.
   - **Context:** what it needs to know from the conversation or the codebase.
   - **Done when:** the condition that marks its work finished.
   - **Rules:** the authorship rules above, verbatim, for any agent that commits.
+- **Agent worktrees must branch from `dev`, never `main`.** Each agent checks
+  `git merge-base --is-ancestor origin/dev HEAD` before its first commit.
 - **The orchestrator does only orchestration:**
   - plan the work and assign each piece;
   - merge the agents' branches and resolve conflicts;
