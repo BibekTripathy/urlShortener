@@ -61,15 +61,16 @@ async def test_cookie_session_is_not_accepted_as_a_bearer_credential(client):
     assert r.status_code == 401
 
 
-async def test_password_change_invalidates_older_sessions_but_not_the_same_second(client):
+async def test_password_change_invalidates_older_sessions_by_the_clock_floor(client):
     token = await register(client)
     me = "/api/v1/auth/me"
     assert (await client.get(me, headers=auth_headers(token))).status_code == 200
 
     now = datetime.now(UTC)
     async with client.app.state.db.sessionmaker() as s:
-        # A change in the same second the cookie was issued: the cookie re-issued by that
-        # very request must survive (second-resolution floor comparison).
+        # The iat floor alone (no gen bump here): a floor in the cookie's own second is
+        # tolerated (second-resolution comparison). Real password changes also bump
+        # session_gen, which closes that gap (test_session_gen_passwords.py).
         await s.execute(update(User).values(password_changed_at=now))
         await s.commit()
     assert (await client.get(me, headers=auth_headers(token))).status_code == 200

@@ -587,6 +587,14 @@ Commits: backend `0de3ba0`, `88a2602`; frontend `b07914d`; "Log out everywhere" 
 - [x] Migration `0009_session_gen` (additive): `users.session_gen`, `INTEGER NOT NULL` with server default 0; `init_db` stamps a `create_all` DB with `session_gen` as head, and one with `sessions_valid_after` but no `session_gen` as `0008` before upgrading
 - [x] Session and pending-2FA cookies carry a `gen` claim; a cookie whose `gen` differs from `users.session_gen` is rejected; a missing claim counts as 0 (cookies from before the deploy keep working until the next revocation); a non-integer `gen` is rejected
 - [x] "Log out everywhere" and 2FA enable increment `session_gen` atomically in SQL and re-issue the current cookie with the new value, so a cookie issued in the same second as the revocation is rejected
-- [x] Password change and reset do not bump `session_gen` (decided); their `password_changed_at` check, and `sessions_valid_after`, are unchanged
+- [x] Password change and reset did not bump `session_gen` at first; superseded, see "Password change and reset bump the session generation (2026-12-16)" below. Their `password_changed_at` check, and `sessions_valid_after`, are unchanged
 - [x] Tests: `backend/tests/test_session_gen.py`, `backend/tests/test_migrations.py`
 - [ ] On dev, a session cookie issued in the same second as "Log out everywhere" is rejected (manual check)
+
+## Password change and reset bump the session generation (2026-12-16)
+
+**Same-second revocation is closed for every path** (80c91b1, d6e542c)
+- [x] Password change and password reset set `password_hash`, `password_changed_at` and `session_gen = session_gen + 1` in one SQL UPDATE (reset also sets `email_verified_at` in it when unset), then refresh the row
+- [x] Change-password re-issues this device's cookie with the new `gen`; reset still issues no cookie and does not log in
+- [x] The `password_changed_at` `iat` check (`access.issued_before_revocation`) is kept as a second layer
+- [x] Tests: `test_session_gen_passwords.py` (`test_a_cookie_minted_in_the_same_second_as_a_password_change_is_rejected`, `test_a_cookie_minted_in_the_same_second_as_a_password_reset_is_rejected`, `test_the_cookie_reissued_by_change_password_carries_the_new_gen_and_works`, `test_a_pending_mfa_cookie_from_before_a_reset_is_rejected_even_in_the_same_second`, `test_a_password_change_and_a_reset_each_bump_session_gen_by_one`, `test_reset_keeps_the_verified_stamp_and_the_new_hash_alongside_the_bump`); `test_session_gen.py` `test_a_password_change_bumps_session_gen_and_reissues_the_cookie`; `test_m8_foundation.py` `test_password_change_invalidates_older_sessions_by_the_clock_floor`
