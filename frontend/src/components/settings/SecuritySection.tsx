@@ -97,14 +97,17 @@ function LogOutEverywhere() {
   return (
     <div className="card stack" role="group" aria-labelledby="logout-all-heading">
       <h3 id="logout-all-heading">Log out everywhere</h3>
-      <p className="hint">Signs out every other browser and device. You stay signed in here.</p>
+      <p className="hint">
+        Signs out every other browser session. You stay signed in here. API keys are not revoked:
+        delete them in <a href="#api-keys-heading">API keys</a> below.
+      </p>
       <div className="row">
         <button type="button" className="danger" onClick={submit} disabled={busy}>
           {busy ? 'Logging out…' : 'Log out everywhere'}
         </button>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
-      {done && <p role="status" className="notice">Other devices were logged out.</p>}
+      {done && <p role="status" className="notice">Other browser sessions were logged out. API keys still work.</p>}
     </div>
   )
 }
