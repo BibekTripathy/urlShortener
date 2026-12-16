@@ -1,4 +1,4 @@
-# urlShortener — current plan (as of 2026-12-15)
+# urlShortener — current plan (as of 2026-12-16)
 
 ## Where things stand
 
@@ -7,6 +7,7 @@
 - **`main`:** the production branch, tagged `v0.2.3`. It replaces the v0.1 prototype that it held before.
 - **M8:** merged into `dev` and live. Open: the manual checks in CHECKLIST.
 - **Privacy notice:** ships in v0.2.3: the `/app/privacy` page, its links and the docs (see CHECKLIST, "Privacy notice (v0.2.3)").
+- **Link password minimum, logout wording and session generation (2026-12-16), on `dev`:** new link passwords must be 8–128 characters (was 4; links with 4–7 characters still unlock). "Log out everywhere" says it does not revoke API keys. Migration `0009` adds `users.session_gen`, so "log out everywhere" and enabling 2FA also reject same-second cookies; password change and reset keep the second-resolution check. See CHECKLIST, "Link password minimum, logout wording, session generation (2026-12-16)".
 - **Dedup cleanup (no behaviour change), on `dev`:** a refactor series (`c46281e..beeba55`) that removes duplicated helpers in the backend, frontend, redirector and CLI, moves the link and domain routes to `routes_links.py`, and adds shared vectors for short codes and cache keys. Tests: backend 1116 passed (2 skipped), frontend 214, redirector 52, CLI 53. See CHECKLIST, "Dedup cleanup (no behaviour change)", and the skipped items below.
 - **Security and robustness fixes (bug list, 2026-12-15), on `dev` (from `1dc7ae2`):** five bugs fixed: the short in-process cache TTL when several instances run without Redis (`MEMORY_CACHE_TTL_MULTI_SECONDS`), a global per-link password-unlock budget (`UNLOCK_LINK_RATE_LIMIT_PER_MINUTE`), target URL validation (userinfo, local and private targets, malformed hosts, shared vectors in `testdata/target_url_vectors.json`), revocable sessions ("log out everywhere" and sessions stamped on 2FA enable, migration `0008`), and the capped Redis click-event list (`CLICK_EVENTS_MAX`). Root causes and tests are in `results/DEVLOG.md`; the checklist is CHECKLIST, "Security and robustness fixes (2026-12-15)". Open: the three manual checks on dev. Bug 5a is documented, not changed; 5c was already done (B16).
 
@@ -23,6 +24,10 @@
 3. **Email verification and password reset deferred.** They will use Resend later (M8). Leave room for `users.email_verified_at`. Done in M8.
 4. **No unique-visitor tracking.** Totals and per-day counts only.
 5. **Deploy after all features are built.**
+6. **Register `409` for a taken email is accepted.** `POST /register` reveals that an address is registered. It is rate limited per IP and per email (README, Enumeration policy). Email-gated signup (no account until verified, no auto-login) was considered and not taken.
+7. **Existing links are not rechecked** against the new target-URL rules. The rules apply to new and edited URLs only.
+8. **Link password minimum is 8** for new passwords (max 128, spaces kept, not stripped). Existing shorter passwords (4–7 characters) keep working.
+9. **Session revocation scope.** Password change and reset keep the second-resolution `iat` check; only "log out everywhere" and enabling 2FA bump `users.session_gen`.
 
 ## Build order
 
@@ -263,8 +268,7 @@ Done on `dev` (`c46281e..beeba55`). Items and IDs are in CHECKLIST, "Dedup clean
 
 ## Open decisions
 
-- **5d: register enumeration.** `POST /register` answers `409` for a taken email, so it reveals that an address is registered. Accepted and documented (README, Enumeration policy); register is rate limited per IP and per email. The alternative, email-gated signup (no account until the address is verified, no auto-login), was considered and not taken.
-- **Minimum link-password length.** Link passwords can be 4 characters. The per-link unlock budget (30 a minute) still allows about 43,000 guesses a day against one link. Raising the minimum is the owner's decision.
+None. The register enumeration and link-password minimum questions are decided (see Decisions 6 and 8).
 
 ## Open bugs
 

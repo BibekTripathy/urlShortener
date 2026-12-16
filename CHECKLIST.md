@@ -532,7 +532,7 @@ Branch `claude/wizardly-lovelace-ts4c34`, range `1dc7ae2..HEAD`. Root causes, fa
 **Bug 2: password unlock could be brute-forced from many addresses** (e62da2b)
 - [x] Global per-link bucket `unlock:link:{id}` (`UNLOCK_LINK_RATE_LIMIT_PER_MINUTE`, default 30), charged with the per-client bucket, no short-circuit
 - [x] Tests: many addresses share one link budget; the correct password is refused while the link bucket is spent (pinned trade-off); the limit is configurable
-- Open decision: the 4-character minimum password (CURRENT_PLAN)
+- [x] Resolved: the link password minimum is 8 for new passwords (4–7 character links keep working); see "Link password minimum, logout wording, session generation (2026-12-16)"
 
 **Bug 3: deceptive and local/private target URLs were accepted** (4901751, cde63f0, 3400a6c, 6d3962f and follow-ups)
 - [x] `validate_url` (create, bulk, PATCH) refuses userinfo (422), local and private targets (422) and malformed hosts (422, not a 500)
@@ -561,9 +561,32 @@ Branch `claude/wizardly-lovelace-ts4c34`, range `1dc7ae2..HEAD`. Root causes, fa
 - [x] Already done in the dedup cleanup (B16); nothing to change
 
 **5d: register answers 409 for a taken email**
-- [x] Accepted and documented (README, Enumeration policy); no code change. Open decision: email-gated signup (CURRENT_PLAN)
+- [x] Accepted and documented (README, Enumeration policy); no code change. Email-gated signup was considered and not taken (CURRENT_PLAN, Decisions)
 
 **Manual checks (dev, after deploy)**
 - [ ] On dev, "Log out everywhere" logs out a second browser (sign in on two browsers, press the button in one, reload the other)
 - [ ] On dev, enabling 2FA logs out the other sessions; the browser that enabled it stays signed in
 - [ ] The migration `0008` runs on the dev Neon database on deploy (the `users.sessions_valid_after` column exists afterwards)
+
+## Link password minimum, logout wording, session generation (2026-12-16)
+
+Commits: backend `0de3ba0`, `88a2602`; frontend `b07914d`; "Log out everywhere" wording `0fcd080`; session generation `9d594e5`, `39f37eb`. Docs: this section and the README and CURRENT_PLAN updates.
+
+**Link password minimum is 8 (was 4)** (0de3ba0, 88a2602, b07914d)
+- [x] Passwords are 8–128 characters, spaces kept and not stripped; the check applies to NEW passwords only (create, PATCH setting a password, bulk items). Existing 4–7 character links still unlock (the unlock form has no minimum; an empty password is still `400`)
+- [x] Tests: `backend/tests/test_link_password_min.py`
+- [x] Frontend shared limit in `linkLimits.ts` ("Password must be 8–128 characters."), used by the create and edit forms and by a per-row check in the Bulk preview (only rows that carry a password; the Bulk page has no password column yet)
+- [x] Tests: `linkLimits.test.ts`, `bulk.test.ts`, `ShortenForm.test.tsx`, `LinkActions.test.tsx`
+- [x] CLI unchanged; the server validates
+
+**Log out everywhere says what it does** (0fcd080)
+- [x] Settings > Security: it signs out every other browser session, does not revoke API keys, and links to the API keys section
+- [x] Test: `SecuritySection.test.tsx`
+
+**Session generation closes the same-second gap** (9d594e5, 39f37eb)
+- [x] Migration `0009_session_gen` (additive): `users.session_gen`, `INTEGER NOT NULL` with server default 0; `init_db` stamps a `create_all` DB with `session_gen` as head, and one with `sessions_valid_after` but no `session_gen` as `0008` before upgrading
+- [x] Session and pending-2FA cookies carry a `gen` claim; a cookie whose `gen` differs from `users.session_gen` is rejected; a missing claim counts as 0 (cookies from before the deploy keep working until the next revocation); a non-integer `gen` is rejected
+- [x] "Log out everywhere" and 2FA enable increment `session_gen` atomically in SQL and re-issue the current cookie with the new value, so a cookie issued in the same second as the revocation is rejected
+- [x] Password change and reset do not bump `session_gen` (decided); their `password_changed_at` check, and `sessions_valid_after`, are unchanged
+- [x] Tests: `backend/tests/test_session_gen.py`, `backend/tests/test_migrations.py`
+- [ ] On dev, a session cookie issued in the same second as "Log out everywhere" is rejected (manual check)
