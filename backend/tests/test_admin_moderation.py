@@ -302,13 +302,13 @@ async def test_owners_cannot_re_enable_and_editing_the_url_keeps_it_disabled(wor
 
 async def test_a_disabled_password_link_is_still_403_and_cannot_be_unlocked(world):
     c = world
-    await c.post(LINKS, json={"url": "https://example.com/p", "alias": "pwl", "password": "pw12pw"},
+    await c.post(LINKS, json={"url": "https://example.com/p", "alias": "pwl", "password": "pw12pw12"},
                  headers=c.owner)
     assert (await c.get("/pwl")).status_code == 200  # the unlock form
     await c.post(f"{ADMIN}/links/{await lid(c, 'pwl')}/disable", json={"reason": "x"},
                  headers=c.admin)
     assert (await c.get("/pwl")).status_code == 403
-    r = await c.post("/pwl", data={"password": "pw12pw"})
+    r = await c.post("/pwl", data={"password": "pw12pw12"})
     assert r.status_code == 403 and "location" not in r.headers
 
 
@@ -372,7 +372,7 @@ async def test_the_403_page_on_a_custom_host_still_links_to_the_primary_report_p
 
 async def test_the_unlock_page_has_the_report_link_and_stays_escaped(world):
     c = world
-    await c.post(LINKS, json={"url": "https://example.com/p", "alias": "pwl", "password": "pw12pw"},
+    await c.post(LINKS, json={"url": "https://example.com/p", "alias": "pwl", "password": "pw12pw12"},
                  headers=c.owner)
     for page in (await c.get("/pwl"), await c.post("/pwl", data={"password": "nope1234"})):
         assert 'href="http://sho.rt/app/report?url=http%3A%2F%2Fsho.rt%2Fpwl"' in page.text

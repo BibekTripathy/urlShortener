@@ -40,17 +40,17 @@ async def test_password_is_stored_as_argon2_hash_only(auth_client):
 
 
 async def test_password_and_max_clicks_bounds(auth_client):
-    for bad in ({"password": "abc"}, {"password": "x" * 129},
+    for bad in ({"password": "abc"}, {"password": "1234567"}, {"password": "x" * 129},
                 {"max_clicks": 0}, {"max_clicks": 1_000_001}):
         r = await auth_client.post(LINKS, json={"url": "https://example.com/", **bad})
         assert r.status_code == 422, bad
-    ok = {"url": "https://example.com/", "password": "abcd", "max_clicks": 1_000_000}
+    ok = {"url": "https://example.com/", "password": "abcd1234", "max_clicks": 1_000_000}
     assert (await auth_client.post(LINKS, json=ok)).status_code == 201
 
 
 async def test_patch_sets_and_removes_password_and_limit(auth_client):
     await auth_client.post(LINKS, json={"url": "https://example.com/", "alias": "gated"})
-    r = await auth_client.patch(f"{LINKS}/gated", json={"password": "letmein", "max_clicks": 5})
+    r = await auth_client.patch(f"{LINKS}/gated", json={"password": "letmein1", "max_clicks": 5})
     assert r.status_code == 200, r.text
     assert (r.json()["has_password"], r.json()["max_clicks"]) == (True, 5)
 
@@ -86,7 +86,7 @@ async def test_editing_url_clears_flag(auth_client):
 
 
 async def test_cache_entry_carries_flags(auth_client):
-    body = {"url": "https://example.com/", "alias": "both", "password": "pw12", "max_clicks": 2}
+    body = {"url": "https://example.com/", "alias": "both", "password": "pw12pw12", "max_clicks": 2}
     await auth_client.post(LINKS, json=body)
     entry = await auth_client.app.state.cache.get(link_key("sho.rt", "both"))
     assert entry == CachedLink("https://example.com/", None, entry.link_id,
@@ -107,7 +107,7 @@ async def test_flagged_link_is_never_redirected(auth_client):
 
 async def test_flag_beats_password(auth_client):
     # A flagged target is disabled for everyone: knowing the password must not help.
-    body = {"url": "https://example.com/", "alias": "flp", "password": "pw12"}
+    body = {"url": "https://example.com/", "alias": "flp", "password": "pw12pw12"}
     await auth_client.post(LINKS, json=body)
     async with auth_client.app.state.db.sessionmaker() as s:
         await s.execute(update(Link).where(Link.code == "flp").values(
@@ -120,7 +120,7 @@ async def test_flag_beats_password(auth_client):
 
 async def test_protected_link_never_redirects_without_unlock(auth_client):
     # Whatever protect.py serves on GET, it never sends the visitor to the target.
-    body = {"url": "https://example.com/", "alias": "pwd", "password": "pw12"}
+    body = {"url": "https://example.com/", "alias": "pwd", "password": "pw12pw12"}
     assert (await auth_client.post(LINKS, json=body)).status_code == 201
     r = await auth_client.get("/pwd")
     assert r.status_code not in (301, 302, 303, 307, 308)

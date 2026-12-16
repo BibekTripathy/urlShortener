@@ -39,9 +39,11 @@ RESERVED = {
     "favicon.ico", "metrics",
 }
 
-# Link passwords are a light gate for a shared link, not account credentials, hence the
-# low minimum; the upper bound keeps Argon2 input (and the unlock form body) small.
-LINK_PASSWORD_MIN, LINK_PASSWORD_MAX = 4, 128
+# Link passwords are a light gate for a shared link, not account credentials. The minimum
+# was 4 and is 8 now; it is checked on NEW passwords only (create, PATCH, bulk), so older
+# links may still have a 4-7 character one and unlock as before. The upper bound keeps
+# Argon2 input (and the unlock form body) small.
+LINK_PASSWORD_MIN, LINK_PASSWORD_MAX = 8, 128
 MAX_CLICKS_LIMIT = 1_000_000
 
 

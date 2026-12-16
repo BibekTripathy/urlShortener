@@ -277,8 +277,9 @@ async def unlock(
     password = parse_qs(form).get("password", [""])[0]
     if not password:
         # 400, not 401: nothing was checked. Not charged to the limiter and no Argon2
-        # work: an empty password can never be right (minimum 4 characters), so there is
-        # nothing to guess. Usually just Enter on an empty field without browser checks.
+        # work: an empty password can never be right (every link password has at least one
+        # character; new ones need 8, older links may have 4), so there is nothing to guess.
+        # Usually just Enter on an empty field without browser checks.
         return unlock_page(400, code, src, "Enter the password.", report_url=report)
 
     # Charge the limiter BEFORE verifying, so every guess counts, right or wrong: once the

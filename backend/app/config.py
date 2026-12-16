@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     memory_cache_ttl_multi_seconds: int = Field(5, gt=0)
     rate_limit_per_minute: int = 30
     # Global budget of password-unlock attempts per link per minute, on top of the per-client
-    # one (LOGIN_RATE_LIMIT_PER_MINUTE): link passwords can be 4 characters, so many client
-    # addresses together must not be able to brute-force one link.
+    # one (LOGIN_RATE_LIMIT_PER_MINUTE): links created before the minimum became 8 may still have a 4
+    # character password, so many client addresses together must not be able to brute-force one link.
     unlock_link_rate_limit_per_minute: int = Field(30, gt=0)
     # create_all at startup (tests/dev). None = on, except on Vercel.
     auto_create_tables: bool | None = None

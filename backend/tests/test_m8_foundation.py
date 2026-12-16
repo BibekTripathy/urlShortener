@@ -383,11 +383,11 @@ async def test_reserve_use_refuses_a_disabled_link(auth_client):
 
 
 async def test_unlock_refuses_a_disabled_link_even_with_a_stale_cache_entry(auth_client):
-    await _create(auth_client, "dis6", password="pw12pw")
+    await _create(auth_client, "dis6", password="pw12pw12")
     app = auth_client.app
     assert await app.state.cache.get(link_key("sho.rt", "dis6"))  # cached as not-flagged
     await _disable(app, "dis6")  # behind the cache's back: the entry still says f=0
-    r = await auth_client.post("/dis6", data={"password": "pw12pw"})
+    r = await auth_client.post("/dis6", data={"password": "pw12pw12"})
     # The stale-entry branch refreshes the cache and bounces to GET, which now shows 403.
     assert r.status_code == 303 and "location" in r.headers
     assert (await app.state.cache.get(link_key("sho.rt", "dis6"))).flagged is True
